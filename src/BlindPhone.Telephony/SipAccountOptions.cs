@@ -13,6 +13,26 @@ public enum SipTransportKind
 
     /// <summary>TLS. Segnalazione cifrata, raccomandato in produzione.</summary>
     Tls,
+
+    /// <summary>
+    /// UDP, con le chiamate che passano a TCP quando l'invito è troppo grande per UDP.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Applica la RFC 3261 §18.1.1: un messaggio
+    /// che supera di poco i 1300 byte va mandato su un trasporto con controllo di
+    /// congestione, perché su UDP si spezza in frammenti IP e diversi concentratori VPN e
+    /// router domestici i frammenti li scartano.
+    /// </para>
+    /// <para>
+    /// <b>C'entra con ICE.</b> Con ICE acceso la postazione annuncia gli indirizzi di tutte
+    /// le sue schede di rete, e un invito con VPN, Wi-Fi e adattatori virtuali supera la
+    /// soglia: la chiamata uscente non parte, e solo da casa. La registrazione e i messaggi
+    /// piccoli restano su UDP; passa a TCP la sola chiamata il cui invito è grande, per
+    /// tutto il suo dialogo. Vedi <see cref="SipTelephonyEngine"/>.
+    /// </para>
+    /// </remarks>
+    UdpTcp,
 }
 
 // La politica di cifratura vive nel dominio, in BlindPhone.Core.Domain.SrtpPolicy:
@@ -108,8 +128,135 @@ public sealed record SipAccountOptions
     /// </remarks>
     public SrtpPolicy Srtp { get; init; } = SrtpPolicy.Disabled;
 
-    /// <summary>Registrar di riserva, usato in caso di fallimento del primario.</summary>
+    /// <summary>Registrar di riserva, usato quando il primario non risponde.</summary>
+    /// <remarks>
+    /// <para>
+    /// Fino alla 1.0.25.3 questa proprietà era dichiarata e non letta da nessuno: il
+    /// ripiego che prometteva non esisteva. Lo ha trovato l'analisi
+    /// docs/ANALISI-ACCOUNT-SIP.md (§7), e la decisione D7 è stata di realizzarlo.
+    /// </para>
+    /// <para>
+    /// Il motore ci passa dopo <see cref="BackupFailoverAttempts"/> tentativi falliti per
+    /// mancata risposta o errore del server, mai per credenziali rifiutate; e mentre ci sta
+    /// riprova il primario ogni <see cref="PrimaryRetryInterval"/>, per tornarci appena
+    /// risponde.
+    /// </para>
+    /// </remarks>
     public string? BackupRegistrar { get; init; }
+
+    /// <summary>
+    /// Password da mandare al registrar di riserva.
+    /// </summary>
+    /// <remarks>
+    /// È la stessa dell'account, ma letta dal deposito protetto <b>per l'indirizzo della
+    /// riserva</b>: un secondo server è un secondo destinatario, e la password lo raggiunge
+    /// solo se qualcuno, dal pannello, l'ha salvata con quell'indirizzo scritto davanti.
+    /// Vuota significa che la riserva non si usa, e il motore lo scrive nel registro.
+    /// </remarks>
+    public string BackupPassword { get; init; } = string.Empty;
+
+    /// <summary>Tentativi falliti consecutivi dopo i quali si passa alla riserva.</summary>
+    public const int BackupFailoverAttempts = 2;
+
+    /// <summary>Ogni quanto riprovare il registrar principale mentre si è sulla riserva.</summary>
+    public static TimeSpan PrimaryRetryInterval { get; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Se l'account ha una riserva utilizzabile: indirizzo e password per lei.</summary>
+    public bool HasUsableBackup =>
+        !string.IsNullOrWhiteSpace(BackupRegistrar)
+        && !string.Equals(BackupRegistrar.Trim(), EffectiveRegistrar.Trim(), StringComparison.OrdinalIgnoreCase)
+        && BackupPassword.Length > 0;
+
+    /// <summary>
+    /// Se accettare chiamate e sondaggi solo dagli indirizzi del centralino.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Contro le <b>chiamate fantasma</b>: gli scanner SIP che percorrono Internet mandano
+    /// inviti a qualunque porta risponda, e una postazione raggiungibile da fuori — da casa,
+    /// con un router che apre le porte da solo — squilla di notte per «100» o per numeri
+    /// senza senso. Acceso, un invito che non viene da dominio, registrar, riserva o proxy
+    /// si rifiuta con <c>403</c> prima che la chiamata esista: non squilla e non si annuncia.
+    /// </para>
+    /// <para>
+    /// <b>Spento di partenza</b> (decisione D5): un centralino in cluster può mandare le
+    /// chiamate da un indirizzo diverso da quello che riceve la registrazione, e su una
+    /// postazione che funziona oggi nessuna chiamata deve sparire a un aggiornamento.
+    /// </para>
+    /// </remarks>
+    public bool AcceptCallsOnlyFromServer { get; init; }
+
+    /// <summary>Come mandare i toni dei tasti. Vedi <see cref="Core.Domain.DtmfMethod"/>.</summary>
+    public DtmfMethod DtmfMethod { get; init; } = DtmfMethod.Auto;
+
+    /// <summary>Regole di composizione dell'account. Vedi <see cref="Core.Domain.DialingRules"/>.</summary>
+    public DialingRules Dialing { get; init; } = DialingRules.None;
+
+    /// <summary>
+    /// Prima porta dell'intervallo per l'audio; zero lascia la scelta alla libreria.
+    /// </summary>
+    /// <remarks>
+    /// Viene dalla sezione «rete» della postazione e non dall'account: le regole del firewall
+    /// e della qualità del servizio riguardano la macchina. Serve ai criteri QoS di Windows
+    /// distribuiti via GPO, che marcano il traffico di un programma su un intervallo di porte:
+    /// con porte casuali l'amministratore di rete non ha niente su cui scrivere la regola.
+    /// </remarks>
+    public int RtpPortMin { get; init; }
+
+    /// <summary>Ultima porta dell'intervallo per l'audio; zero lascia la scelta alla libreria.</summary>
+    public int RtpPortMax { get; init; }
+
+    /// <summary>Porte più basse accettate per l'intervallo audio: sotto stanno i servizi di sistema.</summary>
+    public const int MinRtpPort = 1024;
+
+    /// <summary>
+    /// Ampiezza minima dell'intervallo audio, in porte.
+    /// </summary>
+    /// <remarks>
+    /// Ogni flusso audio prende una porta pari, e la successiva resta per il controllo:
+    /// venti porte bastano a dieci flussi, cioè alle chiamate contemporanee di un posto
+    /// operatore con una conferenza e una consultazione aperte, con margine per le porte
+    /// che il sistema tiene occupate.
+    /// </remarks>
+    public const int MinRtpPortSpan = 20;
+
+    /// <summary>Se l'intervallo audio è configurato e utilizzabile.</summary>
+    public bool HasRtpPortRange =>
+        RtpPortMin >= MinRtpPort && RtpPortMax <= 65535 && RtpPortMax - RtpPortMin + 1 >= MinRtpPortSpan;
+
+    /// <summary>
+    /// Come presentarsi al centralino nell'intestazione <c>User-Agent</c>. Vuoto lascia il
+    /// valore della libreria.
+    /// </summary>
+    /// <remarks>
+    /// Fino alla 1.0.25.3 il centralino vedeva ogni postazione come
+    /// <c>sipsorcery_v10.0.17.0</c>, e nei suoi registri l'assistenza non distingueva
+    /// BlindPhone da qualunque altro programma costruito sulla stessa libreria. Il valore
+    /// predefinito lo compone l'applicazione, <c>BlindPhone/</c> seguito dalla versione
+    /// (decisione D4); lo si sostituisce solo dal file di configurazione.
+    /// </remarks>
+    public string UserAgent { get; init; } = string.Empty;
+
+    /// <summary>Durata predefinita della registrazione, in secondi.</summary>
+    public const int DefaultRegistrationExpiry = 300;
+
+    /// <summary>Durata più breve accettata dal pannello, in secondi.</summary>
+    public const int MinRegistrationExpiry = 60;
+
+    /// <summary>Durata più lunga accettata dal pannello, in secondi.</summary>
+    public const int MaxRegistrationExpiry = 3600;
+
+    /// <summary>
+    /// La durata della registrazione che il motore chiede davvero, riportata nei limiti.
+    /// </summary>
+    /// <remarks>
+    /// Come per il segnale di mantenimento: il pannello rifiuta i valori fuori dai limiti, ma
+    /// la configurazione può arrivare da un file scritto a mano. Una registrazione di un
+    /// secondo sarebbe un REGISTER al secondo da ogni postazione dell'ente.
+    /// </remarks>
+    public int EffectiveRegistrationExpiry => RegistrationExpiry <= 0
+        ? DefaultRegistrationExpiry
+        : Math.Clamp(RegistrationExpiry, MinRegistrationExpiry, MaxRegistrationExpiry);
 
     /// <summary>
     /// Server STUN con cui scoprire l'indirizzo pubblico del flusso audio, come lo

@@ -1162,14 +1162,44 @@ public sealed class CallSessionManager : IAsyncDisposable
     /// <summary>Compone un numero.</summary>
     /// <param name="destination">Numero o interno da chiamare.</param>
     /// <param name="cancellationToken">Token di annullamento.</param>
-    /// <returns>Identificativo della chiamata creata.</returns>
+    /// <returns>
+    /// Identificativo della chiamata creata; vuoto se le regole dell'account vietano la
+    /// destinazione, e in quel caso il divieto è già stato detto all'operatore.
+    /// </returns>
     /// <remarks>
+    /// <para>
     /// La controparte che viene annunciata e conservata <b>non è sempre quello che si
     /// compone</b>: su una riunione i due differiscono, e la ragione è in
     /// <see cref="ZoomRoomConnector.Redact"/>.
+    /// </para>
+    /// <para>
+    /// <b>Il divieto si chiede prima di comporre</b> e si dice a voce: un numero vietato che
+    /// diventasse una chiamata fallita lascerebbe l'operatore a richiamarlo, convinto di un
+    /// guasto. Si annuncia come la risposta a un comando, con il segnale del rifiuto, e la
+    /// chiamata non esiste nemmeno per l'elenco delle ultime chiamate.
+    /// </para>
+    /// <para>
+    /// L'operatore e l'elenco delle chiamate sentono e conservano la destinazione com'è
+    /// scritta in rubrica, non quella riscritta dalle regole: «zero sei...» con lo zero della
+    /// linea esterna davanti non è il numero che l'operatore riconosce. Quello composto
+    /// davvero lo scrive il motore nel registro.
+    /// </para>
     /// </remarks>
     public async Task<string> DialAsync(string destination, CancellationToken cancellationToken = default)
     {
+        if (_telephony.CheckDialing(destination) is { IsBlocked: true } vietato)
+        {
+            _log.LogInformation(
+                "Composizione di {Destination} non avviata: le regole dell'account vietano il prefisso {Prefisso}",
+                destination, vietato.BlockedPrefix);
+
+            _announcer.Announce(Announcement.CommandResponse(
+                AnnouncementTexts.DialingBlocked(vietato.BlockedPrefix!), _clock.Now));
+            _announcer.PlayEarcon(EarconKind.CommandRejected);
+
+            return string.Empty;
+        }
+
         // La risoluzione in rubrica usa la destinazione INTERA, cosi' una riunione
         // ricorrente salvata come contatto — «Giunta settimanale» — viene riconosciuta
         // con il suo nome invece che con undici cifre.

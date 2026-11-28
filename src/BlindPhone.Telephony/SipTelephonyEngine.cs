@@ -13,6 +13,7 @@ using SIPSorcery.Media;
 using SIPSorcery.Net;
 using SIPSorcery.SIP;
 using SIPSorcery.SIP.App;
+using SIPSorcery.Sys;
 using SIPSorceryMedia.Abstractions;
 using BlindPhone.Audio;
 
@@ -271,9 +272,26 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
                 // La riga sulla segnalazione va letta insieme a quella sui
                 // certificati: «cifrata» da sola non dice se si sa con chi.
                 new("Segnalazione", DescribeSignalling()),
-                new("Proxy in uscita", CurrentProxy is { } proxy
+                new("Proxy in uscita", !_onBackup && CurrentProxy is { } proxy
                     ? $"{proxy} (da {_account.OutboundProxy}, {_proxyCandidates.Count} disponibili)"
                     : "nessuno"),
+                new("Server di registrazione", DescribeRegistrationServer()),
+                new("User-Agent", SIPConstants.SipUserAgentVersionString),
+                new("Toni dei tasti", _account.DtmfMethod switch
+                {
+                    DtmfMethod.Rfc4733 => "sempre eventi RFC 4733",
+                    DtmfMethod.InBand => "sempre mescolati alla voce",
+                    DtmfMethod.SipInfo => "SIP INFO, con ripiego sugli eventi RFC 4733",
+                    _ => "automatico: eventi RFC 4733, mescolati alla voce se la controparte non li dichiara",
+                }),
+                new("Chiamate in ingresso", !_account.AcceptCallsOnlyFromServer
+                    ? "accettate da qualunque mittente"
+                    : _serverAddresses.Count == 0
+                        ? "filtro acceso ma senza indirizzi del centralino: non applicato"
+                        : $"solo da {string.Join(", ", _serverAddresses)}"),
+                new("Porte audio", _account.HasRtpPortRange
+                    ? $"da {_account.RtpPortMin} a {_account.RtpPortMax}"
+                    : "scelte dalla libreria"),
                 new("Segreteria", _messageWaiting?.Status ?? "trasporto SIP non ancora avviato"),
                 new("Chiamate in corso", _calls.Count.ToString(CultureInfo.CurrentCulture)),
             };
@@ -361,8 +379,25 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     /// certificato: la riservatezza c'è, la certezza di con chi si sta parlando no.
     /// Chi verifica una postazione deve poter leggere le due cose insieme.
     /// </remarks>
+    /// <summary>Su quale server sta la registrazione, e se c'è una riserva.</summary>
+    private string DescribeRegistrationServer()
+    {
+        var riserva = string.IsNullOrWhiteSpace(_account.BackupRegistrar)
+            ? "nessuna riserva"
+            : !_account.HasUsableBackup
+                ? $"riserva {_account.BackupRegistrar} non usata: password non salvata per il suo indirizzo"
+                : _backupCandidates.Count == 0
+                    ? $"riserva {_account.BackupRegistrar} non risolta"
+                    : $"riserva {_account.BackupRegistrar}";
+
+        return _onBackup
+            ? $"DI RISERVA {_account.BackupRegistrar}, il principale {_account.EffectiveRegistrar} non rispondeva"
+            : $"principale {_account.EffectiveRegistrar}, {riserva}";
+    }
+
     private string DescribeSignalling() => _account.Transport switch
     {
+        SipTransportKind.UdpTcp => "UDP in chiaro, TCP per le chiamate con l'invito grande",
         SipTransportKind.Tls when _certificateTrust?.AcceptAnyCertificate == true
             => "TLS cifrata, ma con verifica dei certificati DISATTIVATA",
         SipTransportKind.Tls => "TLS cifrata, certificato del centralino verificato",
@@ -401,7 +436,17 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             throw new InvalidOperationException(error);
         }
 
+        // COME CI SI PRESENTA AL CENTRALINO.
+        //
+        // La proprieta' e' statica nella libreria, ed e' giusto cosi': la postazione e' una
+        // sola, qualunque account usi. Va scritta prima di creare il trasporto, che la
+        // legge a ogni richiesta in partenza: la prova V1 di docs/ANALISI-ACCOUNT-SIP.md ha
+        // verificato che l'INVITE arrivato alla controparte porta il valore nuovo.
+        if (_account.UserAgent.Length > 0) SIPConstants.SipUserAgentVersionString = _account.UserAgent;
+
         await ResolveOutboundProxyAsync(cancellationToken).ConfigureAwait(false);
+        await ResolveBackupRegistrarAsync(cancellationToken).ConfigureAwait(false);
+        await ResolveServerAddressesAsync(cancellationToken).ConfigureAwait(false);
 
         ConfigureStun();
 
@@ -426,9 +471,25 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
                 AddTlsChannel(localPort);
                 break;
 
+            case SipTransportKind.UdpTcp:
+                // Due canali sulla stessa porta: UDP e TCP sono protocolli diversi e la
+                // condividono senza conflitto. La registrazione e i messaggi piccoli
+                // partono da UDP; da TCP solo le chiamate con l'invito grande. Vedi
+                // NeedsTcpForInvite.
+                _transport.AddSIPChannel(new SIPUDPChannel(new IPEndPoint(IPAddress.Any, localPort)));
+                _transport.AddSIPChannel(new SIPTCPChannel(new IPEndPoint(IPAddress.Any, localPort)));
+                break;
+
             default:
                 _transport.AddSIPChannel(new SIPUDPChannel(new IPEndPoint(IPAddress.Any, localPort)));
                 break;
+        }
+
+        if (_account.HasRtpPortRange)
+        {
+            _log.LogInformation(
+                "Audio sulle porte da {Min} a {Max}, come chiesto dalla sezione rete della postazione",
+                _account.RtpPortMin, _account.RtpPortMax);
         }
 
         _transport.SIPTransportRequestReceived += OnTransportRequestReceived;
@@ -485,18 +546,301 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     /// l'account non ne usa.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Tutta la segnalazione — registrazione, chiamate, sondaggi, sottoscrizioni — passa
     /// di qui: un'unica scelta evita che la registrazione vada al proxy e le chiamate
     /// al dominio, che su una linea d'operatore e' un indirizzo da cui non si riceve
     /// risposta.
+    /// </para>
+    /// <para>
+    /// <b>Sul registrar di riserva la riserva fa da proxy.</b> Le richieste continuano a
+    /// essere indirizzate al dominio dell'account, ma partono verso il server di riserva:
+    /// è lo stesso schema del proxy in uscita, e porta con sé tutto il resto — chiamate,
+    /// sottoscrizioni, segreteria, messaggi — senza che ciascuno debba saperlo.
+    /// </para>
     /// </remarks>
     private SIPEndPoint? CurrentProxy
     {
         get
         {
+            var riserva = _backupCandidates;
+            if (_onBackup && riserva.Count > 0) return riserva[0];
+
             var candidates = _proxyCandidates;
             return candidates.Count == 0 ? null : candidates[Math.Min(_proxyIndex, candidates.Count - 1)];
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Registrar di riserva
+    // -----------------------------------------------------------------------
+
+    private IReadOnlyList<SIPEndPoint> _backupCandidates = [];
+
+    /// <summary>Se la registrazione in corso è sul server di riserva.</summary>
+    /// <remarks>Lo scrive il thread della registrazione e lo legge chi compone.</remarks>
+    private volatile bool _onBackup;
+
+    /// <summary>Tentativi di registrazione falliti di fila sul server in uso.</summary>
+    private int _registrationFailures;
+
+    /// <summary>Riprova periodica del server principale, mentre si è sulla riserva.</summary>
+    private Timer? _primaryRetry;
+
+    /// <summary>
+    /// Trova l'indirizzo del registrar di riserva, se l'account ne ha uno utilizzabile.
+    /// </summary>
+    /// <remarks>
+    /// Una riserva senza password per il suo indirizzo non si usa, e lo si scrive: il
+    /// deposito protetto non consegna la password a un server per cui nessuno l'ha salvata,
+    /// ed è giusto così. Vedi <see cref="SipAccountOptions.BackupPassword"/>.
+    /// </remarks>
+    private async Task ResolveBackupRegistrarAsync(CancellationToken cancellationToken)
+    {
+        _backupCandidates = [];
+        _onBackup = false;
+
+        if (string.IsNullOrWhiteSpace(_account.BackupRegistrar)) return;
+
+        if (!_account.HasUsableBackup)
+        {
+            _log.LogWarning(
+                "Registrar di riserva {Riserva} non usato: manca la password salvata per il suo indirizzo, "
+                + "oppure coincide con il principale. Va confermata dal pannello, scheda Account SIP",
+                _account.BackupRegistrar);
+            return;
+        }
+
+        try
+        {
+            var candidati = await new SipServerResolver(logger: _log)
+                .ResolveAsync(_account.BackupRegistrar.Trim(), _account.Transport, cancellationToken)
+                .ConfigureAwait(false);
+
+            _backupCandidates = candidati.Count == 0 ? [] : [candidati[0]];
+
+            if (_backupCandidates.Count == 0)
+            {
+                _log.LogWarning("Registrar di riserva {Riserva} non risolto da DNS: non verra' usato",
+                    _account.BackupRegistrar);
+            }
+            else
+            {
+                _log.LogInformation(
+                    "Registrar di riserva {Riserva} pronto su {Indirizzo}: si usa dopo {Tentativi} tentativi "
+                    + "falliti sul principale",
+                    _account.BackupRegistrar, _backupCandidates[0], SipAccountOptions.BackupFailoverAttempts);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.LogWarning(ex, "Risoluzione del registrar di riserva {Riserva} non riuscita", _account.BackupRegistrar);
+        }
+    }
+
+    /// <summary>Passa la registrazione al server di riserva, o la riporta al principale.</summary>
+    /// <param name="toBackup">Verso quale server.</param>
+    /// <param name="reason">Perché, per il registro.</param>
+    private void SwitchRegistrationServer(bool toBackup, string reason)
+    {
+        if (_transport is null) return;
+        if (toBackup && _backupCandidates.Count == 0) return;
+
+        _log.LogWarning(
+            "Registrazione spostata sul server {Server}: {Motivo}",
+            toBackup ? $"di riserva {_account.BackupRegistrar}" : $"principale {_account.EffectiveRegistrar}",
+            reason);
+
+        var precedente = _registration;
+        _registration = null;
+
+        // Stop() toglie anche la registrazione dal server che si lascia, quando c'era: un
+        // interno registrato su due nodi riceverebbe le chiamate da tutti e due.
+        try { precedente?.Stop(); }
+        catch (Exception ex) { _log.LogDebug(ex, "Chiusura della registrazione precedente non riuscita"); }
+
+        StartRegistration(toBackup);
+    }
+
+    /// <summary>
+    /// Mentre si è sulla riserva, chiede ogni tanto al principale se è tornato.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Con un sondaggio e non con una registrazione.</b> Riprovare a registrarsi sul
+    /// principale metterebbe la postazione in «registrazione in corso» ogni cinque minuti
+    /// per tutta la durata del guasto, con l'annuncio che va con lo stato. Un OPTIONS non
+    /// cambia niente finché il principale non risponde; quando risponde, con qualunque
+    /// codice, il server è vivo e la registrazione ci torna.
+    /// </para>
+    /// <para>
+    /// Senza, dopo un guasto di pochi minuti la postazione resterebbe per giorni sul server
+    /// che l'ente considera di emergenza.
+    /// </para>
+    /// </remarks>
+    private void SchedulePrimaryRetry()
+    {
+        _primaryRetry?.Dispose();
+        _primaryRetry = new Timer(
+            _ => _ = ProbePrimaryAsync(),
+            null,
+            SipAccountOptions.PrimaryRetryInterval,
+            SipAccountOptions.PrimaryRetryInterval);
+    }
+
+    private void StopPrimaryRetry()
+    {
+        _primaryRetry?.Dispose();
+        _primaryRetry = null;
+    }
+
+    private async Task ProbePrimaryAsync()
+    {
+        try
+        {
+            if (!_onBackup || _transport is not { } transport) return;
+
+            var principale = _proxyCandidates.Count > 0
+                ? _proxyCandidates[0]
+                : (await new SipServerResolver(logger: _log)
+                    .ResolveAsync(_account.EffectiveRegistrar, _account.Transport, CancellationToken.None)
+                    .ConfigureAwait(false)).FirstOrDefault();
+
+            if (principale is null) return;
+
+            var uri = SIPURI.ParseSIPURIRelaxed(_account.EffectiveRegistrar + TransportParameter);
+            var richiesta = SIPRequest.GetRequest(SIPMethodsEnum.OPTIONS, uri);
+            var attesa = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var transazione = new SIPNonInviteTransaction(transport, richiesta, principale);
+
+            transazione.NonInviteTransactionFinalResponseReceived += (_, _, _, _) =>
+            {
+                attesa.TrySetResult(true);
+                return Task.FromResult(System.Net.Sockets.SocketError.Success);
+            };
+            transazione.NonInviteTransactionFailed += (_, _) => attesa.TrySetResult(false);
+            transazione.SendRequest();
+
+            var risposto = await attesa.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+            if (risposto && _onBackup) SwitchRegistrationServer(toBackup: false, "il server principale risponde di nuovo");
+        }
+        catch (TimeoutException)
+        {
+            _log.LogDebug("Server principale ancora muto: la registrazione resta sulla riserva");
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "Sondaggio del server principale non riuscito");
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Chiamate solo dal centralino
+    // -----------------------------------------------------------------------
+
+    /// <summary>Indirizzi da cui si accettano inviti e sondaggi, quando il filtro è acceso.</summary>
+    private IReadOnlySet<IPAddress> _serverAddresses = new HashSet<IPAddress>();
+
+    /// <summary>
+    /// Raccoglie gli indirizzi del centralino: dominio, registrar, riserva, proxy.
+    /// </summary>
+    /// <remarks>
+    /// Tutti quelli che il DNS restituisce per ciascun nome, non solo il primo: un centralino
+    /// in alta affidabilità risponde da più indirizzi, ed è il caso per cui il filtro nasce
+    /// spento. Se non se ne trova nessuno il filtro non si applica e lo si scrive: perdere
+    /// le chiamate del centralino sarebbe peggio di una chiamata fantasma.
+    /// </remarks>
+    private async Task ResolveServerAddressesAsync(CancellationToken cancellationToken)
+    {
+        _serverAddresses = new HashSet<IPAddress>();
+
+        if (!_account.AcceptCallsOnlyFromServer) return;
+
+        var indirizzi = new HashSet<IPAddress>();
+
+        foreach (var candidato in _proxyCandidates.Concat(_backupCandidates))
+        {
+            indirizzi.Add(MediaAddressPolicy.Normalize(candidato.Address));
+        }
+
+        foreach (var nome in new[] { _account.Domain, _account.Registrar, _account.BackupRegistrar, _account.OutboundProxy })
+        {
+            if (HostOf(nome) is not { Length: > 0 } host) continue;
+
+            try
+            {
+                if (IPAddress.TryParse(host, out var ip))
+                {
+                    indirizzi.Add(MediaAddressPolicy.Normalize(ip));
+                    continue;
+                }
+
+                foreach (var ip2 in await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false))
+                {
+                    indirizzi.Add(MediaAddressPolicy.Normalize(ip2));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _log.LogDebug(ex, "Indirizzo di {Nome} non risolto per il filtro delle chiamate", host);
+            }
+        }
+
+        _serverAddresses = indirizzi;
+
+        if (indirizzi.Count == 0)
+        {
+            _log.LogWarning(
+                "Filtro delle chiamate entranti acceso ma nessun indirizzo del centralino risolto: "
+                + "per non perdere chiamate il filtro non si applica");
+        }
+        else
+        {
+            _log.LogInformation(
+                "Chiamate entranti accettate solo da {Indirizzi}",
+                string.Join(", ", indirizzi.Select(i => i.ToString())));
+        }
+    }
+
+    /// <summary>Riduce un indirizzo scritto in configurazione al solo nome host.</summary>
+    private static string? HostOf(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+
+        var testo = value.Trim();
+        if (testo.StartsWith("sips:", StringComparison.OrdinalIgnoreCase)) testo = testo[5..];
+        else if (testo.StartsWith("sip:", StringComparison.OrdinalIgnoreCase)) testo = testo[4..];
+
+        var at = testo.IndexOf('@');
+        if (at >= 0) testo = testo[(at + 1)..];
+
+        var fine = testo.IndexOfAny([';', '?', '/']);
+        if (fine >= 0) testo = testo[..fine];
+
+        // [IPv6]:porta oppure host:porta. Un IPv6 senza parentesi ha piu' di un due punti.
+        if (testo.StartsWith('['))
+        {
+            var chiusa = testo.IndexOf(']');
+            return chiusa > 0 ? testo[1..chiusa] : testo;
+        }
+
+        var duePunti = testo.Count(c => c == ':');
+        if (duePunti == 1) testo = testo[..testo.IndexOf(':')];
+
+        return testo;
+    }
+
+    /// <summary>Se una richiesta viene da uno degli indirizzi del centralino.</summary>
+    private bool IsFromServer(SIPEndPoint remote)
+    {
+        var indirizzi = _serverAddresses;
+        if (indirizzi.Count == 0) return true;
+
+        var mittente = MediaAddressPolicy.Normalize(remote.Address);
+
+        return indirizzi.Contains(mittente)
+               || (_registrarRemote is { } registrar && MediaAddressPolicy.Normalize(registrar.Address).Equals(mittente));
     }
 
     /// <summary>
@@ -1055,18 +1399,33 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         return verdict.Accepted;
     }
 
-    private void StartRegistration()
+    /// <param name="onBackup">
+    /// Se registrarsi sul server di riserva invece che sul principale. Vedi
+    /// <see cref="SipAccountOptions.BackupRegistrar"/>.
+    /// </param>
+    private void StartRegistration(bool onBackup = false)
     {
         if (_transport is null) return;
 
+        _onBackup = onBackup && _backupCandidates.Count > 0;
+        _registrationFailures = 0;
+
+        if (_onBackup) SchedulePrimaryRetry();
+        else StopPrimaryRetry();
+
         SetRegistrationState(RegistrationStatus.Registering, null);
+
+        // Sulla riserva il REGISTER ha per destinazione logica il server di riserva, come
+        // sul principale ha il registrar: e' lo stesso campo, per un altro server.
+        var server = _onBackup ? _account.BackupRegistrar!.Trim() + TransportParameter : RegistrarUri();
+        var password = _onBackup ? _account.BackupPassword : _account.Password;
 
         _registration = new SIPRegistrationUserAgent(
             _transport,
             _account.AuthId ?? _account.Username,
-            _account.Password,
-            RegistrarUri(),
-            _account.RegistrationExpiry)
+            password,
+            server,
+            _account.EffectiveRegistrationExpiry)
         {
             // Il REGISTER ha per destinazione logica il dominio, ma fisicamente va al
             // proxy: e' cosi' che un operatore con proxy in uscita vuole essere servito.
@@ -1075,8 +1434,16 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
 
         var registration = _registration;
 
+        // Ogni gestore controlla di appartenere ancora alla registrazione in uso: dopo un
+        // passaggio fra principale e riserva quella vecchia puo' ancora sollevare eventi,
+        // e non deve cambiare lo stato della postazione.
+        bool Attuale() => ReferenceEquals(registration, _registration);
+
         registration.RegistrationSuccessful += (_, _) =>
         {
+            if (!Attuale()) return;
+
+            _registrationFailures = 0;
             SetRegistrationState(RegistrationStatus.Registered, null);
 
             // A ogni registrazione riuscita, non solo alla prima: dopo un'interruzione
@@ -1085,21 +1452,44 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             _messageWaiting?.Start();
         };
 
+        // Un rifiuto netto — credenziali sbagliate, interno sconosciuto — non fa passare
+        // alla riserva: la riserva rifiuterebbe allo stesso modo, e il passaggio
+        // nasconderebbe il vero guasto dietro un secondo tentativo.
         registration.RegistrationFailed += (_, _, message) =>
+        {
+            if (!Attuale()) return;
             SetRegistrationState(RegistrationStatus.Failed, TranslateRegistrationError(message));
+        };
 
         registration.RegistrationTemporaryFailure += (_, _, message) =>
         {
+            if (!Attuale()) return;
+
             // Timeout o server irraggiungibile: se l'SRV ne indicava altri, il
             // prossimo tentativo va al successivo invece di insistere su un server
             // che non risponde. E' il motivo per cui i record SRV hanno una priorita'.
-            if (TryAdvanceProxy()) registration.OutboundProxy = CurrentProxy;
+            if (!_onBackup && TryAdvanceProxy()) registration.OutboundProxy = CurrentProxy;
+
+            _registrationFailures++;
+
+            if (!_onBackup
+                && _backupCandidates.Count > 0
+                && _registrationFailures >= SipAccountOptions.BackupFailoverAttempts)
+            {
+                SwitchRegistrationServer(
+                    toBackup: true,
+                    $"{_registrationFailures} tentativi falliti sul principale ({message})");
+                return;
+            }
 
             SetRegistrationState(RegistrationStatus.Registering, TranslateRegistrationError(message));
         };
 
         _registration.RegistrationRemoved += (_, _) =>
+        {
+            if (!Attuale()) return;
             SetRegistrationState(RegistrationStatus.Unregistered, null);
+        };
 
         _registration.Start();
     }
@@ -1125,11 +1515,15 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         _instantMessaging?.Dispose();
         _instantMessaging = null;
 
+        StopPrimaryRetry();
+
         if (_registration is not null)
         {
             _registration.Stop();
             _registration = null;
         }
+
+        _onBackup = false;
 
         _keepAlive?.Dispose();
         _keepAlive = null;
@@ -1381,10 +1775,23 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     {
         if (_transport is null) throw new InvalidOperationException("Motore telefonico non avviato");
 
+        // Chi compone dall'interfaccia ha gia' chiesto con CheckDialing e l'ha detto
+        // all'operatore: questa e' la difesa per chi arriva qui per un'altra strada.
+        if (CheckDialing(destination) is { IsBlocked: true } vietato)
+        {
+            _log.LogWarning("Chiamata a {Destination} non composta: prefisso vietato {Prefisso}",
+                destination, vietato.BlockedPrefix);
+            throw new InvalidOperationException(AnnouncementTexts.DialingBlocked(vietato.BlockedPrefix!));
+        }
+
         var callId = NextCallId();
-        var agent = CreateUserAgent();
         var builder = new CallContextBuilder();
         var media = CreateMediaSession(builder, secure, destination);
+
+        // La sessione audio prima dell'agente: con il trasporto UDP+TCP e' la sua offerta a
+        // dire se l'invito sta in un pacchetto UDP, e l'agente nasce con il trasporto giusto.
+        var tcp = NeedsTcpForInvite(media, destination);
+        var agent = CreateUserAgent(tcp);
 
         var context = new CallContext(callId, agent, media, destination)
         {
@@ -1396,7 +1803,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
 
         WireCallEvents(context);
 
-        var target = BuildTargetUri(destination);
+        var target = BuildTargetUri(destination, tcp);
 
         // Call() ritorna quando il dialogo e' instaurato o fallito; l'esito arriva
         // comunque dagli eventi, che sono l'unica fonte usata per far avanzare la
@@ -1593,9 +2000,10 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         {
             if (_transport is null) return;
 
-            var agent = CreateUserAgent();
             var builder = new CallContextBuilder();
             var media = CreateMediaSession(builder, secure: false, destination);
+            var tcp = NeedsTcpForInvite(media, destination);
+            var agent = CreateUserAgent(tcp);
 
             var context = new CallContext(callId, agent, media, destination)
             {
@@ -1608,7 +2016,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
 
             SrtpDowngraded?.Invoke(this, destination);
 
-            var target = BuildTargetUri(destination);
+            var target = BuildTargetUri(destination, tcp);
             var descriptor = BuildCallDescriptor(target, destination);
 
             _ = PlaceCallAsync(context, () => descriptor is not null
@@ -1725,6 +2133,21 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         // in pausa risponde di si'. Il centralino tiene due stati distinti — l'interno
         // raggiungibile e l'interno disponibile — e confonderli significa sparire
         // dall'elenco invece di risultare occupati.
+        //
+        // Con un'eccezione, che l'account sceglie: SOLO DAL CENTRALINO. Gli scanner SIP
+        // che percorrono Internet chiedono prima «sei vivo?» e poi mandano l'invito, e
+        // una postazione che risponde a chiunque e' una postazione che squilla di notte.
+        // Il filtro guarda le sole richieste fuori dialogo: dentro un dialogo il
+        // mittente e' gia' stato accettato. Vedi SipAccountOptions.AcceptCallsOnlyFromServer.
+        if (_account.AcceptCallsOnlyFromServer
+            && request.Method is SIPMethodsEnum.INVITE or SIPMethodsEnum.OPTIONS
+            && request.Header.To?.ToTag is null
+            && !IsFromServer(remoteEndPoint))
+        {
+            await RejectForeignRequestAsync(request, remoteEndPoint).ConfigureAwait(false);
+            return;
+        }
+
         if (request.Method == SIPMethodsEnum.OPTIONS)
         {
             await AnswerOptionsAsync(request).ConfigureAwait(false);
@@ -1866,6 +2289,31 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         }
 
         await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Respinge un invito o un sondaggio che non viene dal centralino.
+    /// </summary>
+    /// <param name="request">Richiesta arrivata.</param>
+    /// <param name="remote">Da dove è arrivata.</param>
+    /// <remarks>
+    /// All'invito si risponde <c>403</c>, perché uno scanner che non riceve risposta
+    /// ritrasmette per mezzo minuto; al sondaggio non si risponde affatto, perché la
+    /// risposta è proprio quello che lo scanner cerca. Nessuno dei due arriva all'operatore:
+    /// resta una riga nel registro, con il mittente, per chi deve capire da dove arrivano.
+    /// </remarks>
+    private Task RejectForeignRequestAsync(SIPRequest request, SIPEndPoint remote)
+    {
+        _log.LogInformation(
+            "{Metodo} da {Mittente} respinto: non viene dal centralino. Chiamante dichiarato {From}, apparato {Apparato}",
+            request.Method,
+            remote,
+            request.Header.From?.FromURI?.User ?? "sconosciuto",
+            string.IsNullOrWhiteSpace(request.Header.UserAgent) ? "non dichiarato" : request.Header.UserAgent);
+
+        return request.Method == SIPMethodsEnum.INVITE
+            ? RejectAsync(request, SIPResponseStatusCodesEnum.Forbidden, "Solo dal centralino")
+            : Task.CompletedTask;
     }
 
     /// <summary>
@@ -2278,8 +2726,17 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     {
         if (!_calls.TryGetValue(callId, out var context)) return;
 
+        // Il trasferimento verso un numero esterno ha bisogno della linea esterna quanto una
+        // chiamata, e un numero vietato non si raggiunge passandoci un altro.
+        if (CheckDialing(destination) is { IsBlocked: true } vietato)
+        {
+            throw new InvalidOperationException(AnnouncementTexts.DialingBlocked(vietato.BlockedPrefix!));
+        }
+
+        var composto = DialedNumber(destination);
+
         var target = SIPURI.ParseSIPURIRelaxed(
-            destination.Contains('@') ? destination : $"{destination}@{_account.Domain}");
+            composto.Contains('@') ? composto : $"{composto}@{_account.Domain}");
 
         var accepted = await context.Agent
             .BlindTransfer(target, TimeSpan.FromSeconds(10), cancellationToken)
@@ -2513,21 +2970,175 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     // -----------------------------------------------------------------------
 
     /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// Il modo dipende dall'account e dalla controparte: vedi <see cref="DtmfMethod"/> e
+    /// <see cref="DtmfRouting"/>. Con il metodo automatico, che è il predefinito, cambia
+    /// qualcosa solo verso chi non dichiara <c>telephone-event</c>: lì i toni partivano come
+    /// eventi non negoziati e andavano persi, e adesso partono mescolati alla voce.
+    /// </para>
+    /// <para>
+    /// Ogni ripiego ricade sugli eventi RFC 4733, che sono il comportamento di prima: un
+    /// tono che parte nel modo vecchio è meglio di un tono che non parte.
+    /// </para>
+    /// </remarks>
     public async Task SendDtmfAsync(string callId, char digit, CancellationToken cancellationToken)
     {
         if (!_calls.TryGetValue(callId, out var context)) return;
 
-        var tone = digit switch
+        var codice = DtmfRouting.EventCode(digit);
+        if (codice < 0) return;
+
+        var trasporto = DtmfRouting.Choose(_account.DtmfMethod, RemoteDeclaresTelephoneEvent(context));
+
+        if (trasporto == DtmfTransport.SipInfo && await SendDtmfInfoAsync(context, digit).ConfigureAwait(false))
         {
-            >= '0' and <= '9' => (byte)(digit - '0'),
-            '*' => (byte)10,
-            '#' => (byte)11,
-            _ => byte.MaxValue,
-        };
+            return;
+        }
 
-        if (tone == byte.MaxValue) return;
+        if (trasporto == DtmfTransport.InBand
+            && await SendInBandDtmfAsync(context, digit, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
 
-        await context.Agent.SendDtmf(tone).ConfigureAwait(false);
+        await context.Agent.SendDtmf((byte)codice).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Se la controparte ha dichiarato <c>telephone-event</c> nella sua descrizione di sessione.
+    /// </summary>
+    /// <remarks>
+    /// Finché la descrizione della controparte non è arrivata la risposta è sì: è il
+    /// comportamento di prima, e un tono prima della risposta non serve a nessuno.
+    /// </remarks>
+    private static bool RemoteDeclaresTelephoneEvent(CallContext context)
+    {
+        try
+        {
+            var audio = context.Media.RemoteDescription?.Media?
+                .FirstOrDefault(m => m.Media == SDPMediaTypesEnum.audio);
+
+            return audio is null || audio.GetTelephoneEventFormatID() >= 0;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Manda un tono mescolato alla voce.</summary>
+    /// <returns><c>false</c> se la chiamata non ha un percorso audio su cui mescolarlo.</returns>
+    /// <remarks>
+    /// <para>
+    /// Il tono si somma al microfono come l'avviso della registrazione, quindi l'operatore
+    /// non viene tagliato. Con il microfono silenziato il tono non parte, perché il
+    /// silenziamento ferma la cattura che lo porta: resta l'evento RFC 4733.
+    /// </para>
+    /// <para>
+    /// Con G.729 il tono si deforma e un risponditore può non riconoscerlo: lo si scrive
+    /// nel registro una volta per chiamata, perché è la prima cosa che l'assistenza deve
+    /// vedere davanti a «i tasti non funzionano».
+    /// </para>
+    /// </remarks>
+    private async Task<bool> SendInBandDtmfAsync(CallContext context, char digit, CancellationToken cancellationToken)
+    {
+        if (context.AudioEndPoint is not { } audio || _muted) return false;
+
+        if (!context.InBandDtmfNoted)
+        {
+            context.InBandDtmfNoted = true;
+
+            var (codec, _) = DescribeMedia(context);
+
+            _log.LogInformation(
+                "Chiamata {CallId}: toni mescolati alla voce ({Motivo}){Avviso}",
+                context.CallId,
+                _account.DtmfMethod == DtmfMethod.InBand
+                    ? "scelto nell'account"
+                    : "la controparte non dichiara telephone-event",
+                codec?.Contains("729", StringComparison.Ordinal) == true
+                    ? ". ATTENZIONE: con G.729 i toni si deformano e possono non essere riconosciuti"
+                    : string.Empty);
+        }
+
+        const int Frequenza = 8000;
+        var campioni = DtmfTones.Generate(digit, Frequenza);
+        if (campioni.Length == 0) return false;
+
+        await context.DtmfGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            audio.PlayToRemote(campioni, Frequenza);
+            await Task.Delay(DtmfTones.ToneMilliseconds + DtmfTones.PauseMilliseconds, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            context.DtmfGate.Release();
+        }
+
+        return true;
+    }
+
+    /// <summary>Manda un tono con una richiesta SIP INFO nel dialogo della chiamata.</summary>
+    /// <returns><c>false</c> se il dialogo non c'è o il centralino non ha accettato.</returns>
+    /// <remarks>
+    /// <para>
+    /// Il corpo è <c>application/dtmf-relay</c>, la forma che i centralini riconoscono:
+    /// <c>Signal</c> con il tasto e <c>Duration</c> in millisecondi. La prova V3 di
+    /// docs/ANALISI-ACCOUNT-SIP.md ha verificato che la libreria costruisce la richiesta nel dialogo
+    /// (<see cref="SIPDialogue.GetInDialogRequest"/>), con il numero di sequenza giusto.
+    /// </para>
+    /// <para>
+    /// Un rifiuto si scrive nel registro e il tono riparte come evento RFC 4733: il
+    /// centralino che non vuole l'INFO di solito accetta l'altro.
+    /// </para>
+    /// </remarks>
+    private async Task<bool> SendDtmfInfoAsync(CallContext context, char digit)
+    {
+        if (_transport is not { } transport || context.Agent.Dialogue is not { } dialogo) return false;
+
+        try
+        {
+            var richiesta = dialogo.GetInDialogRequest(SIPMethodsEnum.INFO, null);
+            richiesta.Header.ContentType = "application/dtmf-relay";
+            richiesta.Body = $"Signal={digit}\r\nDuration={DtmfTones.ToneMilliseconds}\r\n";
+
+            var attesa = new TaskCompletionSource<SIPResponse?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var transazione = new SIPNonInviteTransaction(transport, richiesta, CurrentProxy);
+
+            transazione.NonInviteTransactionFinalResponseReceived += (_, _, _, risposta) =>
+            {
+                attesa.TrySetResult(risposta);
+                return Task.FromResult(System.Net.Sockets.SocketError.Success);
+            };
+            transazione.NonInviteTransactionFailed += (_, _) => attesa.TrySetResult(null);
+            transazione.SendRequest();
+
+            var risposta = await attesa.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+            if (risposta is { Status: >= SIPResponseStatusCodesEnum.Ok and < SIPResponseStatusCodesEnum.MultipleChoices })
+            {
+                return true;
+            }
+
+            _log.LogWarning(
+                "Chiamata {CallId}: tono {Tasto} con SIP INFO non accettato ({Esito}), riparte come evento RFC 4733",
+                context.CallId, digit, risposta is null ? "nessuna risposta" : $"{(int)risposta.Status} {risposta.ReasonPhrase}");
+        }
+        catch (TimeoutException)
+        {
+            _log.LogWarning("Chiamata {CallId}: tono {Tasto} con SIP INFO senza risposta, riparte come evento RFC 4733",
+                context.CallId, digit);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Chiamata {CallId}: invio del tono con SIP INFO non riuscito", context.CallId);
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
@@ -3078,22 +3689,147 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     private string RegistrarUri() => _account.EffectiveRegistrar + TransportParameter;
 
     /// <summary>Indirizzo da comporre, con il trasporto dichiarato.</summary>
-    private string BuildTargetUri(string destination)
+    /// <param name="destination">Destinazione come l'ha chiesta l'operatore.</param>
+    /// <param name="tcp">
+    /// Se la chiamata passa a TCP perché l'invito è grande. Vedi <see cref="NeedsTcpForInvite"/>.
+    /// </param>
+    /// <remarks>
+    /// Qui si applicano le regole di composizione dell'account, e qui sole: è il punto da cui
+    /// passano la composizione, il ripiego in chiaro e l'inclusione. Gli indirizzi SIP
+    /// completi, i codici con asterisco o cancelletto e gli interni le regole non li toccano:
+    /// vedi <see cref="DialingRules"/>.
+    /// </remarks>
+    private string BuildTargetUri(string destination, bool tcp = false)
     {
+        var composto = DialedNumber(destination);
+
         // Un indirizzo gia' completo di dominio viene dall'operatore o dalla rubrica:
         // si rispetta com'e', limitandosi ad aggiungere il trasporto se non lo porta.
-        var uri = destination.Contains('@')
-            ? destination
-            : $"sip:{destination}@{_account.Domain}";
+        var uri = composto.Contains('@')
+            ? composto
+            : $"sip:{composto}@{_account.Domain}";
 
-        return uri.Contains("transport=", StringComparison.OrdinalIgnoreCase)
-            ? uri
-            : uri + TransportParameter;
+        if (uri.Contains("transport=", StringComparison.OrdinalIgnoreCase)) return uri;
+
+        return uri + (tcp ? ";transport=tcp" : TransportParameter);
     }
 
-    private SIPUserAgent CreateUserAgent()
+    /// <summary>Il numero che parte davvero, dopo le regole di composizione dell'account.</summary>
+    private string DialedNumber(string destination)
     {
-        return new SIPUserAgent(_transport, CurrentProxy);
+        var decisione = _account.Dialing.Apply(destination);
+
+        if (decisione.IsRewritten)
+        {
+            _log.LogInformation(
+                "Destinazione {Destination} composta come {Dialed}, secondo le regole dell'account",
+                destination, decisione.Dialed);
+        }
+
+        return decisione.Dialed;
+    }
+
+    /// <inheritdoc />
+    public DialingDecision CheckDialing(string destination) => _account.Dialing.Apply(destination);
+
+    /// <summary>
+    /// Soglia della RFC 3261 §18.1.1 oltre la quale una richiesta non va mandata su UDP.
+    /// </summary>
+    /// <remarks>
+    /// La norma dice 200 byte sotto l'MTU del percorso, e con l'MTU di Ethernet fa 1300. Su
+    /// una VPN l'MTU è più bassa, quindi la soglia è già generosa.
+    /// </remarks>
+    private const int UdpMessageLimit = 1300;
+
+    /// <summary>
+    /// Quanto pesano le intestazioni di un invito, oltre alla descrizione di sessione.
+    /// </summary>
+    /// <remarks>
+    /// Misurato sugli inviti della postazione: Via, From, To, Contact, Call-ID, CSeq,
+    /// Allow, Supported, User-Agent e Content-Type stanno intorno ai 600 byte; le
+    /// intestazioni del numero presentato ne aggiungono circa 200, e il resto è margine per
+    /// l'autenticazione, che ripete l'invito con le credenziali.
+    /// </remarks>
+    private const int InviteHeaderAllowance = 900;
+
+    /// <summary>
+    /// Dice se una chiamata va su TCP perché il suo invito non sta in un pacchetto UDP.
+    /// </summary>
+    /// <param name="media">Sessione audio della chiamata, di cui si misura l'offerta.</param>
+    /// <param name="destination">Destinazione, per il registro.</param>
+    /// <remarks>
+    /// <para>
+    /// Vale solo con il trasporto <see cref="SipTransportKind.UdpTcp"/>. La descrizione di
+    /// sessione si misura davvero, chiedendone una alla sessione audio: è la parte che cresce
+    /// con i candidati ICE, uno per scheda di rete. L'offerta che parte poi viene ricostruita
+    /// dalla libreria, con l'indirizzo scelto per l'audio, e la differenza sta in poche
+    /// decine di byte che il margine delle intestazioni copre.
+    /// </para>
+    /// <para>
+    /// Passata a TCP, la chiamata ci resta per tutto il dialogo: attesa, ripresa,
+    /// trasferimento. È quello che fa un apparato quando sceglie il trasporto all'inizio, e
+    /// il centralino risponde sullo stesso.
+    /// </para>
+    /// </remarks>
+    private bool NeedsTcpForInvite(VoIPMediaSession media, string destination)
+    {
+        if (_account.Transport != SipTransportKind.UdpTcp) return false;
+
+        try
+        {
+            var offerta = media.CreateOffer(null)?.ToString() ?? string.Empty;
+            var stima = System.Text.Encoding.UTF8.GetByteCount(offerta) + InviteHeaderAllowance;
+
+            if (stima <= UdpMessageLimit) return false;
+
+            _log.LogInformation(
+                "Chiamata a {Destination} su TCP: l'invito stimato in {Byte} byte supera i {Limite} che UDP regge "
+                + "senza frammentare",
+                destination, stima, UdpMessageLimit);
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "Misura dell'invito non riuscita: la chiamata resta su UDP");
+            return false;
+        }
+    }
+
+    /// <param name="tcp">
+    /// Se l'agente deve parlare TCP con il proxy in uso, perché la chiamata ci è passata.
+    /// </param>
+    private SIPUserAgent CreateUserAgent(bool tcp = false)
+    {
+        var proxy = CurrentProxy;
+
+        if (tcp && proxy is not null && proxy.Protocol != SIPProtocolsEnum.tcp)
+        {
+            proxy = new SIPEndPoint(SIPProtocolsEnum.tcp, proxy.Address, proxy.Port);
+        }
+
+        return new SIPUserAgent(_transport, proxy);
+    }
+
+    /// <summary>
+    /// Intervallo delle porte audio, condiviso da tutte le chiamate di questo motore.
+    /// </summary>
+    /// <remarks>
+    /// Uno solo e non uno per chiamata: assegna le porte in sequenza, e con un intervallo
+    /// nuovo a ogni chiamata ogni sessione ripartirebbe dalla prima porta, trovandola
+    /// occupata dalla chiamata precedente.
+    /// </remarks>
+    private PortRange? _rtpPorts;
+
+    private PortRange? RtpPorts()
+    {
+        if (!_account.HasRtpPortRange) return null;
+
+        // La libreria vuole la prima porta pari: l'audio va sulle pari, il controllo sulla
+        // successiva.
+        var prima = _account.RtpPortMin % 2 == 0 ? _account.RtpPortMin : _account.RtpPortMin + 1;
+
+        return _rtpPorts ??= new PortRange(prima, _account.RtpPortMax, shuffle: false);
     }
 
     /// <summary>
@@ -3192,6 +3928,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
                 // che e' protetta dal trasporto. E' la strada che i centralini
                 // aziendali espongono; DTLS-SRTP e' quella del mondo WebRTC e quasi
                 // nessun PBX SIP la offre.
+                RtpPortRange = RtpPorts(),
                 RtpSecureMediaOption = secure
                     ? RtpSecureMediaOptionEnum.SdpCryptoNegotiation
                     : RtpSecureMediaOptionEnum.None,
@@ -3217,6 +3954,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             session = new AudioOnlyMediaSession(new VoIPMediaSessionConfig
             {
                 MediaEndPoint = new MediaEndPoints { AudioSource = silence },
+                RtpPortRange = RtpPorts(),
                 RtpSecureMediaOption = secure
                     ? RtpSecureMediaOptionEnum.SdpCryptoNegotiation
                     : RtpSecureMediaOptionEnum.None,
@@ -3363,7 +4101,9 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     /// </remarks>
     private void SetRegistrationState(RegistrationStatus status, string? failureReason)
     {
-        var aggiornato = new SipRegistrationState(status, _account.Name, failureReason, _clock.Now);
+        var aggiornato = new SipRegistrationState(
+            status, _account.Name, failureReason, _clock.Now,
+            OnBackupServer: _onBackup && status == RegistrationStatus.Registered);
 
         if (_registrationState.RepresentsSameStateAs(aggiornato))
         {
@@ -3459,6 +4199,19 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         public string Destination { get; } = destination;
 
         public SIPServerUserAgent? ServerUserAgent { get; init; }
+
+        /// <summary>
+        /// Mette in fila i toni in banda di questa chiamata.
+        /// </summary>
+        /// <remarks>
+        /// Un tono in banda dura 160 ms, e l'operatore che digita un codice preme più in
+        /// fretta: senza la fila ogni tono interromperebbe il precedente, perché l'avviso
+        /// verso l'interlocutore ne tiene uno solo per volta.
+        /// </remarks>
+        public SemaphoreSlim DtmfGate { get; } = new(1, 1);
+
+        /// <summary>Se il ripiego sui toni in banda è già stato scritto nel registro.</summary>
+        public bool InBandDtmfNoted { get; set; }
 
         /// <summary>
         /// Se la riuscita del trasferimento di questa chiamata è già stata segnalata.

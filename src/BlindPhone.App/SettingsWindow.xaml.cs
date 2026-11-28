@@ -462,6 +462,16 @@ public partial class SettingsWindow : Window
             SipStunServer.Text = account.StunServer ?? string.Empty;
             SipIce.IsChecked = account.Ice;
             SipKeepAlive.Text = account.KeepAliveSeconds.ToString(CultureInfo.InvariantCulture);
+            SipAcceptOnlyFromServer.IsChecked = account.AcceptCallsOnlyFromServer;
+            SipBackupRegistrar.Text = account.BackupRegistrar ?? string.Empty;
+            SipRegistrationExpiry.Text = account.RegistrationExpiry.ToString(CultureInfo.InvariantCulture);
+            SelectByTag(SipDtmfMethod, DtmfRouting.Parse(account.DtmfMethod).ToString());
+            SipOutsideLinePrefix.Text = account.OutsideLinePrefix;
+            SelectByTag(SipInternationalFormat, DialingRules.ParseInternational(account.InternationalFormat).ToString());
+            SipBlockedPrefixes.Text = DialingRules.FormatPrefixes(account.BlockedPrefixes);
+            SipForwardingOnCode.Text = account.ForwardingOnCode;
+            SipForwardingOffCode.Text = account.ForwardingOffCode;
+            SipForwardingTarget.Text = account.ForwardingTarget;
 
             var password = _sipPasswords.GetValueOrDefault(account.Id, string.Empty);
             SipPassword.Password = password;
@@ -511,12 +521,36 @@ public partial class SettingsWindow : Window
             // Un valore che non si legge lascia quello di prima: e' Validate a dirlo
             // all'operatore, al salvataggio, invece di cambiarlo senza avvisare.
             KeepAliveSeconds = ParseInt(SipKeepAlive.Text, account.KeepAliveSeconds),
+            RegistrationExpiry = ParseInt(SipRegistrationExpiry.Text, account.RegistrationExpiry),
+
+            AcceptCallsOnlyFromServer = SipAcceptOnlyFromServer.IsChecked == true,
+            BackupRegistrar = NullIfEmpty(SipBackupRegistrar.Text),
+            DtmfMethod = SelectedTag(SipDtmfMethod) ?? "Auto",
+
+            // Si salvano gia' normalizzati, come il numero presentato: chi rilegge il file
+            // vede quello che il motore applichera'.
+            OutsideLinePrefix = DialingRules.NormalizeOutsideLinePrefix(SipOutsideLinePrefix.Text),
+            InternationalFormat = SelectedTag(SipInternationalFormat) ?? "Keep",
+            BlockedPrefixes = DialingRules.ParsePrefixes(SipBlockedPrefixes.Text),
+
+            // I codici restano con asterisco e cancelletto, che sono il codice e non
+            // decorazioni; gli spazi invece vanno, perche' codice e numero si compongono
+            // attaccati e «*71 200» diventerebbe un numero che il centralino non capisce.
+            ForwardingOnCode = DialableOnly(SipForwardingOnCode.Text),
+            ForwardingOffCode = DialableOnly(SipForwardingOffCode.Text),
+            ForwardingTarget = DialableOnly(SipForwardingTarget.Text),
         };
 
         _sipPasswords[account.Id] = ShowSipPassword.IsChecked == true
             ? SipPasswordPlain.Text
             : SipPassword.Password;
     }
+
+    /// <summary>Tiene di un codice o di un numero le sole cifre, l'asterisco, il cancelletto e il più.</summary>
+    private static string DialableOnly(string? text)
+        => string.IsNullOrWhiteSpace(text)
+            ? string.Empty
+            : new string([.. text.Where(c => char.IsAsciiDigit(c) || c is '*' or '#' or '+')]);
 
     /// <summary>Numero della segreteria proposto dal centralino per l'account mostrato.</summary>
     private string? _voicemailProposal;
@@ -642,6 +676,7 @@ public partial class SettingsWindow : Window
         _sipAccounts.RemoveAt(_selectedSipIndex);
         _sipPasswords.Remove(account.Id);
         _settingsService.Secrets.Remove(account.PasswordKey);
+        _settingsService.Secrets.Remove(account.BackupPasswordKey);
 
         if (_defaultSipAccountId == account.Id) _defaultSipAccountId = _sipAccounts[0].Id;
 
@@ -1075,6 +1110,11 @@ public partial class SettingsWindow : Window
 
         AnnounceRecording.IsChecked = settings.Calls.AnnounceRecording;
         UpdateAnnounceRecordingHint();
+
+        // Rete della postazione
+        NetSipLocalPort.Text = settings.Network.SipLocalPort.ToString(CultureInfo.InvariantCulture);
+        NetRtpPortMin.Text = settings.Network.RtpPortMin.ToString(CultureInfo.InvariantCulture);
+        NetRtpPortMax.Text = settings.Network.RtpPortMax.ToString(CultureInfo.InvariantCulture);
 
         // Colleghi in turno
         ColleaguesMonitored.Text = settings.Colleagues.Monitored;
@@ -3069,6 +3109,7 @@ public partial class SettingsWindow : Window
         var criterio = _policy.Effective;
 
         SetSectionEnabled(SipTab, SettingsSection.SipAccounts);
+        SetSectionEnabled(NetworkTab, SettingsSection.Network);
         SetSectionEnabled(PbxTab, SettingsSection.Pbx);
         SetSectionEnabled(AudioTab, SettingsSection.Audio);
 
@@ -3310,6 +3351,15 @@ public partial class SettingsWindow : Window
         {
             SipAccounts = [.. _sipAccounts],
             DefaultSipAccountId = _defaultSipAccountId,
+
+            // Lo User-Agent non ha campo nel pannello e resta quello del file: vedi
+            // NetworkSettings.UserAgent.
+            Network = current.Network with
+            {
+                SipLocalPort = ParseInt(NetSipLocalPort.Text, current.Network.SipLocalPort),
+                RtpPortMin = ParseInt(NetRtpPortMin.Text, current.Network.RtpPortMin),
+                RtpPortMax = ParseInt(NetRtpPortMax.Text, current.Network.RtpPortMax),
+            },
             Pbx = current.Pbx with
             {
                 Enabled = PbxEnabled.IsChecked == true,
@@ -3453,12 +3503,36 @@ public partial class SettingsWindow : Window
 
         foreach (var account in _sipAccounts)
         {
+            var password = _sipPasswords.GetValueOrDefault(account.Id, string.Empty);
+
             SaveSecretForHost(
                 account.PasswordKey,
-                _sipPasswords.GetValueOrDefault(account.Id, string.Empty),
+                password,
                 account.EffectiveRegistrar,
                 $"La password dell'account {account.Name}",
                 spostamenti);
+
+            // IL SERVER DI RISERVA E' UN SECONDO DESTINATARIO, e riceve la password solo da
+            // qui: salvare l'account con la riserva scritta davanti e' il gesto con cui la si
+            // autorizza. Una riserva scritta a mano nel file non la riceve, perche' la
+            // lettura non rilega niente. Vedi SipSettings.BackupPasswordKey.
+            //
+            // Senza riserva la voce si toglie, e cosi' anche quando la password dell'account
+            // e' vuota perche' vale per un altro server: legarla alla riserva sarebbe proprio
+            // lo spostamento silenzioso che il deposito esiste per impedire.
+            if (string.IsNullOrWhiteSpace(account.BackupRegistrar) || password.Length == 0)
+            {
+                _settingsService.Secrets.Remove(account.BackupPasswordKey);
+            }
+            else
+            {
+                SaveSecretForHost(
+                    account.BackupPasswordKey,
+                    password,
+                    account.BackupRegistrar,
+                    $"La password dell'account {account.Name} per il server di riserva",
+                    spostamenti);
+            }
         }
 
         var pbxSecret = ShowPbxSecret.IsChecked == true ? PbxClientSecretPlain.Text : PbxClientSecret.Password;
@@ -3585,6 +3659,83 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>
+    /// Verifica i campi dell'account aggiunti con docs/ANALISI-ACCOUNT-SIP.md: durata della
+    /// registrazione, server di riserva, deviazione.
+    /// </summary>
+    /// <remarks>
+    /// Come per il segnale di mantenimento, si verifica l'account mostrato: è quello che
+    /// l'operatore ha davanti e può correggere senza cambiare scelta.
+    /// </remarks>
+    private IEnumerable<string> ValidateAccountExtras()
+    {
+        const int Minima = Telephony.SipAccountOptions.MinRegistrationExpiry;
+        const int Massima = Telephony.SipAccountOptions.MaxRegistrationExpiry;
+
+        if (!int.TryParse(SipRegistrationExpiry.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var durata)
+            || durata is < Minima or > Massima)
+        {
+            yield return $"La durata della registrazione deve essere fra {Minima} e {Massima} secondi";
+        }
+
+        var riserva = SipBackupRegistrar.Text.Trim();
+        var principale = string.IsNullOrWhiteSpace(SipRegistrar.Text) ? SipDomain.Text.Trim() : SipRegistrar.Text.Trim();
+
+        if (riserva.Length > 0 && string.Equals(riserva, principale, StringComparison.OrdinalIgnoreCase))
+        {
+            yield return "Il server di riserva coincide con quello principale: indica un altro server, oppure lascia vuoto";
+        }
+
+        // Mezza deviazione non serve: il tasto direbbe «non impostata» e l'operatore non
+        // saprebbe quale dei tre campi manca.
+        var campiDeviazione = new[] { SipForwardingOnCode.Text, SipForwardingOffCode.Text, SipForwardingTarget.Text }
+            .Count(t => DialableOnly(t).Length > 0);
+
+        if (campiDeviazione is > 0 and < 3)
+        {
+            yield return "Per la deviazione servono tutti e tre i campi: codice per attivarla, codice per toglierla e numero a cui deviare";
+        }
+    }
+
+    /// <summary>Verifica la scheda Rete.</summary>
+    /// <remarks>
+    /// Le porte sotto la 1024 sono dei servizi di sistema, e un intervallo audio troppo
+    /// stretto finisce le porte con una conferenza e una consultazione aperte: lo si dice
+    /// adesso, invece di lasciarlo scoprire alla terza chiamata contemporanea.
+    /// </remarks>
+    private IEnumerable<string> ValidateNetwork()
+    {
+        if (!int.TryParse(NetSipLocalPort.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sip)
+            || (sip != 0 && sip is < 1024 or > 65535))
+        {
+            yield return "La porta SIP della postazione deve essere fra 1024 e 65535, oppure zero per sceglierla in automatico";
+        }
+
+        var primaLetta = int.TryParse(NetRtpPortMin.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var prima);
+        var ultimaLetta = int.TryParse(NetRtpPortMax.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ultima);
+
+        if (!primaLetta || !ultimaLetta)
+        {
+            yield return "Le porte per l'audio devono essere numeri; zero e zero per sceglierle in automatico";
+            yield break;
+        }
+
+        if (prima == 0 && ultima == 0) yield break;
+
+        const int Minima = Telephony.SipAccountOptions.MinRtpPort;
+        const int Ampiezza = Telephony.SipAccountOptions.MinRtpPortSpan;
+
+        if (prima < Minima || ultima > 65535 || ultima - prima + 1 < Ampiezza)
+        {
+            yield return $"Le porte per l'audio devono stare fra {Minima} e 65535, con almeno {Ampiezza} porte "
+                         + "fra la prima e l'ultima; zero e zero per sceglierle in automatico";
+        }
+        else if (sip != 0 && sip >= prima && sip <= ultima)
+        {
+            yield return "La porta SIP della postazione cade dentro l'intervallo delle porte per l'audio: scegline una fuori";
+        }
+    }
+
+    /// <summary>
     /// Verifica i campi e restituisce gli errori in linguaggio naturale.
     /// </summary>
     /// <remarks>
@@ -3632,6 +3783,9 @@ public partial class SettingsWindow : Window
 
         if (!int.TryParse(PbxPort.Text, out var port) || port is < 1 or > 65535)
             errors.Add("La porta del centralino non e' un numero valido");
+
+        errors.AddRange(ValidateAccountExtras());
+        errors.AddRange(ValidateNetwork());
 
         if (!int.TryParse(DoubleTapWindow.Text, out var window) || window is < 100 or > 1500)
             errors.Add("La finestra della doppia pressione deve essere fra 100 e 1500 millisecondi");

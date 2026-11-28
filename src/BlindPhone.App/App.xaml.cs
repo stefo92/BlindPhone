@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -1252,7 +1253,77 @@ public partial class App : Application
     /// registra, e l'operatore sente perché.
     /// </para>
     /// </remarks>
-    internal static SipAccountOptions BuildAccountOptions(SipSettings sip, SettingsService settingsService) => new()
+    internal static SipAccountOptions BuildAccountOptions(SipSettings sip, SettingsService settingsService)
+    {
+        var impostazioni = settingsService.Current;
+        var rete = impostazioni.Network;
+
+        return BuildAccountCore(sip, settingsService) with
+        {
+            // La porta scritta nell'account vince su quella della postazione: era una scelta
+            // fatta per quel centralino, prima che la sezione rete esistesse.
+            LocalPort = sip.LocalPort > 0 ? sip.LocalPort : Math.Max(0, rete.SipLocalPort),
+            RtpPortMin = rete.RtpPortMin,
+            RtpPortMax = rete.RtpPortMax,
+            UserAgent = string.IsNullOrWhiteSpace(rete.UserAgent) ? DefaultUserAgent : rete.UserAgent.Trim(),
+
+            BackupRegistrar = string.IsNullOrWhiteSpace(sip.BackupRegistrar) ? null : sip.BackupRegistrar.Trim(),
+
+            // Letta per l'indirizzo della riserva, non per quello dell'account: e' un altro
+            // destinatario, e la password lo raggiunge solo se qualcuno l'ha salvata con
+            // quell'indirizzo davanti. Vedi SipSettings.BackupPasswordKey.
+            BackupPassword = string.IsNullOrWhiteSpace(sip.BackupRegistrar)
+                ? string.Empty
+                : settingsService.Secrets.GetForHost(
+                    sip.BackupPasswordKey,
+                    sip.BackupRegistrar,
+                    $"la password dell'account SIP {sip.Name} per il server di riserva"),
+
+            AcceptCallsOnlyFromServer = sip.AcceptCallsOnlyFromServer,
+            DtmfMethod = Core.Domain.DtmfRouting.Parse(sip.DtmfMethod),
+            Dialing = BuildDialingRules(sip, impostazioni.Calls.MaxInternalNumberLength),
+        };
+    }
+
+    /// <summary>
+    /// Come la postazione si presenta al centralino quando la sezione rete non dice altro.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Nome e versione, senza il suffisso della compilazione: nei registri del centralino
+    /// l'assistenza deve leggere che programma e che versione gira sulla postazione, ed è la
+    /// stessa forma che la diagnostica mostra.
+    /// </para>
+    /// <para>
+    /// <b>Senza spazi.</b> La versione informativa durante la beta è «1.0.25.3 beta», e
+    /// per la RFC 3261 uno spazio nell'intestazione separa due prodotti: il centralino
+    /// leggerebbe «BlindPhone/1.0.25.3» e un secondo prodotto «beta». Con il trattino
+    /// resta un prodotto solo, <c>BlindPhone/1.0.25.3-beta</c>.
+    /// </para>
+    /// </remarks>
+    internal static string DefaultUserAgent { get; } =
+        "BlindPhone/" + string.Join('-', ((typeof(App).Assembly
+                                               .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+                                               .InformationalVersion.Split('+')[0]
+                                           ?? typeof(App).Assembly.GetName().Version?.ToString()
+                                           ?? "sconosciuta"))
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    /// <summary>Le regole di composizione dell'account, come le usa il motore.</summary>
+    /// <param name="sip">Account.</param>
+    /// <param name="maxInternalLength">Soglia oltre la quale un numero è esterno, dalla scheda Chiamate.</param>
+    internal static Core.Domain.DialingRules BuildDialingRules(SipSettings sip, int maxInternalLength) => new()
+    {
+        OutsideLinePrefix = Core.Domain.DialingRules.NormalizeOutsideLinePrefix(sip.OutsideLinePrefix),
+        International = Core.Domain.DialingRules.ParseInternational(sip.InternationalFormat),
+
+        // Si rileggono anche se il pannello li salva gia' normalizzati: il file si puo'
+        // scrivere a mano, e «+39 899» deve bloccare come «899».
+        BlockedPrefixes = Core.Domain.DialingRules.ParsePrefixes(string.Join('\n', sip.BlockedPrefixes)),
+        MaxInternalNumberLength = maxInternalLength,
+    };
+
+    private static SipAccountOptions BuildAccountCore(SipSettings sip, SettingsService settingsService) => new()
     {
         Name = sip.Name,
         DisplayName = sip.DisplayName,

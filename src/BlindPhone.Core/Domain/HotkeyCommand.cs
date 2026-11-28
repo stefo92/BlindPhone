@@ -252,6 +252,25 @@ public enum HotkeyCommand
     /// numerico. Quale chiamata scegliere lo decide <c>CallerNumberCopy</c>.
     /// </remarks>
     CopyCallerNumber,
+
+    /// <summary>
+    /// Attiva o toglie la deviazione dell'interno verso un collega, sul centralino.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Compone il codice di servizio del centralino scritto nell'account, seguito dal
+    /// numero a cui deviare; la seconda pressione compone il codice che la toglie. La
+    /// deviazione vive sul centralino e resta attiva anche a postazione spenta, che è la
+    /// ragione per cui si fa così e non dalla postazione (decisione D6 dell'analisi
+    /// docs/ANALISI-ACCOUNT-SIP.md).
+    /// </para>
+    /// <para>
+    /// <b>Nessun tasto predefinito.</b> È un gesto di inizio e fine turno, non di ogni
+    /// chiamata, e un tasto in più nel profilo predefinito è un tasto che qualcuno preme
+    /// per sbaglio: si assegna dalla scheda Tasti rapidi.
+    /// </para>
+    /// </remarks>
+    ToggleCallForwarding,
 }
 
 /// <summary>Categoria di appartenenza di un comando, usata per raggruppare l'elenco.</summary>

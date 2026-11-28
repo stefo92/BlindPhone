@@ -970,6 +970,45 @@ public static class AnnouncementTexts
         var nuovi => SpeechFormatter.Count(nuovi.Value, "messaggio in segreteria", "messaggi in segreteria"),
     };
 
+    /// <summary>La destinazione è fra i numeri che l'account vieta di comporre.</summary>
+    /// <param name="prefix">Il prefisso vietato che la blocca, in forma nazionale.</param>
+    /// <remarks>
+    /// Dice il prefisso, perché è l'unica cosa che l'operatore può confrontare con il numero
+    /// che ha in mano, e dice dove sta la regola, perché la domanda successiva è «chi l'ha
+    /// decisa». Non dice il numero intero: l'operatore l'ha appena scritto o scelto.
+    /// </remarks>
+    public static string DialingBlocked(string prefix)
+        => $"Numero non consentito da questa postazione: le chiamate verso i numeri che iniziano con "
+           + $"{SpeechFormatter.Digits(prefix)} sono bloccate dalle regole dell'account";
+
+    /// <summary>Il comando della deviazione non ha i codici del centralino o il numero.</summary>
+    public const string ForwardingNotConfigured =
+        "Deviazione non impostata. Il codice del centralino e il numero a cui deviare si scrivono in "
+        + "Impostazioni, scheda Account SIP, sezione Avanzate";
+
+    /// <summary>La deviazione è stata chiesta al centralino.</summary>
+    /// <param name="target">Numero verso cui si devia.</param>
+    public static string ForwardingRequested(string target)
+        => $"Richiesta di deviazione verso {SpeechFormatter.Digits(target)} inviata al centralino: "
+           + "ascolta la sua conferma";
+
+    /// <summary>La cancellazione della deviazione è stata chiesta al centralino.</summary>
+    public const string ForwardingCancelRequested =
+        "Richiesta di togliere la deviazione inviata al centralino: ascolta la sua conferma";
+
+    /// <summary>
+    /// Promemoria della deviazione ancora attiva, all'avvio e al ritorno dalla pausa.
+    /// </summary>
+    /// <param name="target">Numero verso cui si devia.</param>
+    /// <remarks>
+    /// Una deviazione dimenticata manda le chiamate dell'ente a una persona che non lo sa.
+    /// È una cosa che BlindPhone ha chiesto al centralino e che il centralino ricorda anche a
+    /// programma chiuso, quindi va ripetuta finché l'operatore non la toglie.
+    /// </remarks>
+    public static string ForwardingStillActive(string target)
+        => $"Attenzione: risulta attiva la deviazione verso {SpeechFormatter.Digits(target)}. "
+           + "Le chiamate per questo interno vanno li'";
+
     /// <summary>Il comando della segreteria non sa che numero chiamare.</summary>
     /// <param name="proposal">Numero indicato dal centralino, se ce n'è uno componibile.</param>
     /// <remarks>
@@ -989,6 +1028,8 @@ public static class AnnouncementTexts
     /// <param name="state">Nuovo stato.</param>
     public static string RegistrationChanged(SipRegistrationState state) => state.Status switch
     {
+        RegistrationStatus.Registered when state.OnBackupServer
+            => "Telefono registrato sul server di riserva: il server principale non risponde",
         RegistrationStatus.Registered => "Telefono registrato",
         RegistrationStatus.Registering => "Registrazione in corso",
         RegistrationStatus.Failed when state.FailureReason is { Length: > 0 }

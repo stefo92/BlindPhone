@@ -619,6 +619,13 @@
                                         -->
                                         <ComboBoxItem Tag="Udp" Content="UDP: il più diffuso" />
                                         <ComboBoxItem Tag="Tcp" Content="TCP" />
+                                        <!--
+                                            UDP+TCP: le chiamate con
+                                            l'invito troppo grande per UDP passano a TCP, il resto resta
+                                            su UDP. Serve con ICE acceso e piu' schede di rete. Il
+                                            centralino deve accettare anche TCP.
+                                        -->
+                                        <ComboBoxItem Tag="UdpTcp" Content="UDP, e TCP per le chiamate con l'invito troppo grande" />
                                         <ComboBoxItem Tag="Tls" Content="TLS: cifra la segnalazione, raccomandato in produzione" />
                                     </ComboBox>
 
@@ -683,6 +690,22 @@
                                               Margin="0,10,0,0"
                                               AutomationProperties.Name="Usa ICE per verificare la strada dell'audio con il centralino"
                                               AutomationProperties.HelpText="Serve quando il centralino si raggiunge in VPN e una delle due parti non sente l'altra. La postazione annuncia gli indirizzi di tutte le sue schede di rete, VPN compresa, prova con il centralino quali si raggiungono davvero e manda la voce sulla strada che risponde. Lo standard e' ICE, RFC 8445. Alle chiamate entranti si usa solo se il centralino lo propone. Lascialo spento se le chiamate funzionano: alcuni centralini non accettano le righe in piu' che ICE aggiunge." />
+
+                                    <!--
+                                        CHIAMATE SOLO DAL CENTRALINO
+
+                                        Sta nel lavoro agile perche' e' da casa che serve: e' li' che
+                                        un router apre le porte da solo e gli scanner SIP di Internet
+                                        arrivano alla postazione. Spenta di partenza (decisione D5):
+                                        un centralino in cluster puo' chiamare da un indirizzo diverso
+                                        da quello della registrazione. Nessun tasto di accesso, per la
+                                        stessa ragione della casella ICE.
+                                    -->
+                                    <CheckBox x:Name="SipAcceptOnlyFromServer"
+                                              Content="Accetta chiamate solo dal centralino"
+                                              Margin="0,10,0,0"
+                                              AutomationProperties.Name="Accetta chiamate solo dal centralino"
+                                              AutomationProperties.HelpText="Contro le chiamate fantasma, gli squilli di notte da numeri senza senso che arrivano da Internet. Accesa, una chiamata che non viene dagli indirizzi del centralino, del server di riserva o del proxy viene rifiutata prima di squillare, e resta solo una riga nel registro. Consigliata da casa. Se il centralino e' in alta affidabilita' e chiama da piu' indirizzi, prova con una chiamata entrante prima di lasciarla accesa." />
                                 </StackPanel>
                             </GroupBox>
 
@@ -730,8 +753,8 @@
                             <Expander x:Name="SipAdvancedExpander"
                                       Margin="0,16,0,0"
                                       IsExpanded="False"
-                                      Header="Avanzate: server di registrazione, proxy in uscita, nome visualizzato, numero presentato, codec"
-                                      AutomationProperties.Name="Avanzate: server di registrazione, proxy in uscita, nome visualizzato, numero presentato e ordine dei codec"
+                                      Header="Avanzate: server di registrazione e di riserva, proxy, nome e numero presentato, toni, regole di composizione, deviazione, codec"
+                                      AutomationProperties.Name="Avanzate: server di registrazione e di riserva, proxy in uscita, nome visualizzato, numero presentato, toni dei tasti, regole di composizione, deviazione e ordine dei codec"
                                       AutomationProperties.HelpText="Barra spaziatrice per aprire o chiudere. Anche a sezione chiusa Alt R, Alt X, Alt U e Alt G la aprono e portano al loro comando.">
                                 <StackPanel>
                                     <Label Target="{Binding ElementName=SipRegistrar}" Content="Server di _registrazione (facoltativo)" />
@@ -745,6 +768,30 @@
                                     <TextBox x:Name="SipOutboundProxy"
                                              AutomationProperties.Name="Proxy in uscita"
                                              AutomationProperties.HelpText="Richiesto da alcuni operatori, ad esempio TIM. Si puo' indicare un indirizzo IP, un nome con porta, oppure solo il nome: in quel caso l'indirizzo e la porta vengono cercati con una query DNS SRV, in base al trasporto scelto. Se in dubbio lasciare vuoto." />
+
+                                    <!--
+                                        SERVER DI RISERVA E DURATA DELLA REGISTRAZIONE
+
+                                        Nessun tasto di accesso: le lettere libere della scheda sono
+                                        J, K, W e Y, e nessuna sta nelle parole dell'etichetta. Si
+                                        raggiungono con Tab dal proxy, o con Alt Z cercando «riserva»
+                                        o «durata».
+
+                                        La password del server di riserva e' la stessa dell'account, e
+                                        si conferma salvando: il deposito protetto la lega anche al
+                                        secondo indirizzo, che e' un secondo destinatario. Un indirizzo
+                                        scritto a mano nel file non la riceve.
+                                    -->
+                                    <Label Target="{Binding ElementName=SipBackupRegistrar}" Content="Server di registrazione di riserva (facoltativo)" />
+                                    <TextBox x:Name="SipBackupRegistrar"
+                                             AutomationProperties.Name="Server di registrazione di riserva"
+                                             AutomationProperties.HelpText="Il server su cui registrarsi quando quello principale non risponde, per esempio il secondo nodo del centralino. Dopo due tentativi falliti la postazione passa qui e lo dice; ogni cinque minuti controlla se il principale e' tornato, e appena risponde ci ritorna. Usa la stessa password dell'account, che salvando viene autorizzata anche per questo server. Lascia vuoto se l'ente ha un solo server." />
+
+                                    <Label Target="{Binding ElementName=SipRegistrationExpiry}" Content="Durata della registrazione, in secondi" />
+                                    <TextBox x:Name="SipRegistrationExpiry"
+                                             Width="120" HorizontalAlignment="Left"
+                                             AutomationProperties.Name="Durata della registrazione, in secondi"
+                                             AutomationProperties.HelpText="Ogni quanto la postazione rinnova la registrazione al centralino. Il valore consigliato e' 300. Accetta da 60 a 3600 secondi. Cambialo solo se il centralino o l'operatore telefonico impongono un valore diverso." />
 
                                     <!--
                                         NESSUN TASTO DI ACCESSO, E PRIMA C'ERA: Alt Z.
@@ -778,6 +825,91 @@
                                                Opacity="0.85"
                                                Text="Verifica sempre l'effetto con una chiamata di prova verso un telefono di cui vedi il display: e' il centralino ad avere l'ultima parola su quale numero viene mostrato."
                                                AutomationProperties.Name="Come verificare il numero presentato in uscita" />
+
+                                    <!--
+                                        TONI DEI TASTI
+
+                                        Il predefinito e' automatico: cambia qualcosa solo verso chi
+                                        non dichiara gli eventi RFC 4733, dove prima i toni andavano
+                                        persi (prova V3 di docs/ANALISI-ACCOUNT-SIP.md).
+                                    -->
+                                    <Label Target="{Binding ElementName=SipDtmfMethod}" Content="Come mandare i toni dei tasti" Margin="0,14,0,0" />
+                                    <ComboBox x:Name="SipDtmfMethod" FontSize="16" MinHeight="36"
+                                              AutomationProperties.Name="Come mandare i toni dei tasti durante una conversazione"
+                                              AutomationProperties.HelpText="Riguarda i tasti premuti in linea, per esempio davanti a un risponditore automatico. Automatico va bene quasi sempre: manda i toni come eventi, e se la controparte non li riconosce li mescola alla voce. Scegli un altro valore solo se l'amministratore del centralino te lo chiede, o se un risponditore non reagisce ai tasti.">
+                                        <ComboBoxItem Tag="Auto" Content="Automatico: eventi, oppure mescolati alla voce se la controparte non li riconosce" />
+                                        <ComboBoxItem Tag="Rfc4733" Content="Sempre come eventi RFC 4733" />
+                                        <ComboBoxItem Tag="InBand" Content="Sempre mescolati alla voce" />
+                                        <ComboBoxItem Tag="SipInfo" Content="Con messaggi SIP INFO, per i centralini che li chiedono" />
+                                    </ComboBox>
+
+                                    <!--
+                                        REGOLE DI COMPOSIZIONE
+
+                                        Tre campi semplici e non una sintassi a regole (decisione
+                                        D2): una regola come <0:+39>|[2-9]xx. non si detta e non si
+                                        rilegge con lo screen reader. Non toccano interni, codici con
+                                        asterisco o cancelletto, indirizzi SIP completi.
+                                    -->
+                                    <TextBlock Text="Regole di composizione" FontWeight="Bold" FontSize="17" Margin="0,20,0,0" />
+
+                                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,6" Opacity="0.85"
+                                               Text="Valgono per i numeri esterni, cioe' piu' lunghi di quanto indicato nella scheda Chiamate. Non toccano gli interni, i codici con asterisco o cancelletto e gli indirizzi completi. Senti e ritrovi nell'elenco delle chiamate il numero come l'hai scritto; quello composto davvero resta nel registro." />
+
+                                    <Label Target="{Binding ElementName=SipOutsideLinePrefix}" Content="Prefisso per la linea esterna (facoltativo)" />
+                                    <TextBox x:Name="SipOutsideLinePrefix"
+                                             Width="120" HorizontalAlignment="Left"
+                                             AutomationProperties.Name="Prefisso per la linea esterna"
+                                             AutomationProperties.HelpText="Le cifre che il centralino vuole davanti ai numeri esterni, di solito 0. Vengono aggiunte da sole a ogni numero esterno, anche a quelli della rubrica. Non vanno davanti ai numeri che restano con il piu'. Lascia vuoto se il centralino non le chiede." />
+
+                                    <Label Target="{Binding ElementName=SipInternationalFormat}" Content="Come comporre i numeri scritti con il più" />
+                                    <ComboBox x:Name="SipInternationalFormat" FontSize="16" MinHeight="36"
+                                              AutomationProperties.Name="Come comporre i numeri scritti con il piu'"
+                                              AutomationProperties.HelpText="Per i numeri della rubrica in forma internazionale, come piu' 39 06 e il resto. Lasciali come sono se il centralino accetta il piu'. Togli il 39 se il centralino vuole i numeri italiani in forma nazionale. Il doppio zero sostituisce il piu' per tutti.">
+                                        <ComboBoxItem Tag="Keep" Content="Lasciali come sono scritti" />
+                                        <ComboBoxItem Tag="National" Content="Togli il +39 ai numeri italiani, e 00 al posto del + per gli altri" />
+                                        <ComboBoxItem Tag="DoubleZero" Content="00 al posto del + per tutti, italiani compresi" />
+                                    </ComboBox>
+
+                                    <Label Target="{Binding ElementName=SipBlockedPrefixes}" Content="Numeri vietati: un prefisso per riga (facoltativo)" />
+                                    <TextBox x:Name="SipBlockedPrefixes"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             MinHeight="80"
+                                             VerticalScrollBarVisibility="Auto"
+                                             AutomationProperties.Name="Prefissi dei numeri esterni da non comporre, uno per riga"
+                                             AutomationProperties.HelpText="Le chiamate verso i numeri che iniziano cosi' non partono, e la voce dice perche'. Per esempio 899 per i numeri a sovrapprezzo, 00 per tutti i numeri internazionali. Vale anche per i trasferimenti, e anche se il numero e' scritto con il piu' 39 davanti. Gli interni non vengono mai bloccati. Si aggiunge a quello che blocca il centralino, non lo sostituisce." />
+
+                                    <!--
+                                        DEVIAZIONE
+
+                                        Sul centralino, con i suoi codici di servizio (decisione D6):
+                                        resta attiva anche a postazione spenta. Niente codici
+                                        predefiniti, perche' un codice sbagliato attiverebbe un'altra
+                                        funzione del centralino.
+                                    -->
+                                    <TextBlock Text="Deviazione dell'interno" FontWeight="Bold" FontSize="17" Margin="0,20,0,0" />
+
+                                    <TextBlock TextWrapping="Wrap" Margin="0,6,0,6" Opacity="0.85"
+                                               Text="La attivi e la togli con il tasto rapido «Deviazione dell'interno», da assegnare nella scheda Tasti rapidi. I codici li conosce chi amministra il centralino: non c'e' un valore che vada bene ovunque." />
+
+                                    <Label Target="{Binding ElementName=SipForwardingOnCode}" Content="Codice del centralino per attivare la deviazione" />
+                                    <TextBox x:Name="SipForwardingOnCode"
+                                             Width="160" HorizontalAlignment="Left"
+                                             AutomationProperties.Name="Codice del centralino per attivare la deviazione"
+                                             AutomationProperties.HelpText="Il codice che il centralino vuole davanti al numero a cui deviare, per esempio asterisco 71. BlindPhone compone il codice seguito dal numero qui sotto." />
+
+                                    <Label Target="{Binding ElementName=SipForwardingOffCode}" Content="Codice del centralino per togliere la deviazione" />
+                                    <TextBox x:Name="SipForwardingOffCode"
+                                             Width="160" HorizontalAlignment="Left"
+                                             AutomationProperties.Name="Codice del centralino per togliere la deviazione"
+                                             AutomationProperties.HelpText="Il codice che toglie la deviazione, per esempio asterisco 0 71." />
+
+                                    <Label Target="{Binding ElementName=SipForwardingTarget}" Content="Numero a cui deviare" />
+                                    <TextBox x:Name="SipForwardingTarget"
+                                             Width="200" HorizontalAlignment="Left"
+                                             AutomationProperties.Name="Numero a cui deviare le chiamate"
+                                             AutomationProperties.HelpText="Un collega o un altro posto operatore che sappia di ricevere le chiamate. Finche' la deviazione e' attiva, la voce lo ricorda all'avvio e alla fine di ogni pausa." />
 
                                     <!--
                                         I CODEC STANNO QUI E NON FRA I DISPOSITIVI AUDIO.
@@ -888,6 +1020,50 @@
                                 Click="OnTestSipClick" />
                     </Border>
                 </Grid>
+            </TabItem>
+
+            <!--
+                ============================ RETE ============================
+
+                Porte della postazione verso la rete dell'ente. Una scheda a parte e una
+                sezione del criterio a parte (decisione D3 di docs/ANALISI-ACCOUNT-SIP.md): chi
+                governa firewall e qualita' del servizio non e' per forza chi assegna gli
+                interni. Un criterio che blocca gli account blocca anche questa.
+
+                Tasti di accesso P, D, I: S, V, L e Z sono della finestra intera.
+            -->
+            <TabItem x:Name="NetworkTab" Header="Rete" AutomationProperties.Name="Rete della postazione: porte SIP e audio">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel Margin="16">
+
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,12" Opacity="0.85"
+                                   Text="Servono quando la rete dell'ente filtra il traffico per porta, oppure gli da' la precedenza con i criteri di qualita' del servizio. Lasciali a zero se nessuno te li ha indicati: le porte le sceglie il sistema, come sempre. Valgono per tutti gli account." />
+
+                        <Label Target="{Binding ElementName=NetSipLocalPort}" Content="_Porta SIP della postazione (zero: automatica)" />
+                        <TextBox x:Name="NetSipLocalPort"
+                                 Width="120" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="Porta SIP della postazione"
+                                 AutomationProperties.HelpText="La porta da cui la postazione parla con il centralino, per esempio 5060. Zero la lascia scegliere al sistema. Serve quando il firewall o il centralino accettano gli interni solo da una porta, oppure quando sulla stessa macchina c'e' un altro telefono che usa la 5060. Un account che ha gia' una porta propria nel file di configurazione conserva quella." />
+
+                        <TextBlock Text="Porte per l'audio delle chiamate" FontWeight="Bold" FontSize="17" Margin="0,20,0,0" />
+
+                        <TextBlock TextWrapping="Wrap" Margin="0,6,0,6" Opacity="0.85"
+                                   Text="Un intervallo di almeno 20 porte, sopra la 1024: ogni chiamata ne usa due. Lascia entrambe a zero per farle scegliere al sistema." />
+
+                        <Label Target="{Binding ElementName=NetRtpPortMin}" Content="Prima porta per l'au_dio" />
+                        <TextBox x:Name="NetRtpPortMin"
+                                 Width="120" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="Prima porta dell'intervallo per l'audio"
+                                 AutomationProperties.HelpText="Per esempio 16384. Insieme all'ultima porta delimita l'intervallo che l'amministratore di rete usa per le regole del firewall e della qualita' del servizio." />
+
+                        <Label Target="{Binding ElementName=NetRtpPortMax}" Content="Ultima porta per l'aud_io" />
+                        <TextBox x:Name="NetRtpPortMax"
+                                 Width="120" HorizontalAlignment="Left"
+                                 AutomationProperties.Name="Ultima porta dell'intervallo per l'audio"
+                                 AutomationProperties.HelpText="Per esempio 16483. Deve essere almeno 19 sopra la prima." />
+
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
 
             <!-- ============================ CENTRALINO ============================ -->

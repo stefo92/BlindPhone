@@ -38,6 +38,24 @@ public enum SettingsSection
 
     /// <summary>Finestra e area di notifica.</summary>
     Tray,
+
+    /// <summary>
+    /// Rete della postazione: porta SIP locale e intervallo delle porte audio.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Separata dagli account per la decisione D3 dell'analisi
+    /// docs/ANALISI-ACCOUNT-SIP.md: chi governa firewall e qualità del servizio
+    /// non è per forza chi assegna gli interni, e le due cose si bloccano a parte.
+    /// </para>
+    /// <para>
+    /// <b>Segue gli account quando un criterio li blocca senza nominarla.</b> Prima che
+    /// esistesse, la porta locale stava nell'account: un criterio scritto allora, che blocca
+    /// «SipAccounts», non deve aprire la porta a un aggiornamento. Vedi
+    /// <see cref="ConfigurationPolicy.CanEdit"/>.
+    /// </para>
+    /// </remarks>
+    Network,
 }
 
 /// <summary>Quanto è accessibile il pannello delle impostazioni.</summary>
@@ -159,15 +177,28 @@ public sealed record ConfigurationPolicy
     /// <summary>Indica se una sezione è modificabile.</summary>
     /// <param name="section">Sezione da verificare.</param>
     /// <remarks>
+    /// <para>
     /// Con il pannello chiuso la risposta è no per tutto: chi è arrivato a leggere i
     /// campi lo ha fatto sbloccando, e in quel caso il criterio non si applica più.
+    /// </para>
+    /// <para>
+    /// <b>La rete segue gli account.</b> Un criterio che blocca gli account blocca anche la
+    /// sezione «rete», nominata o no: la porta SIP locale stava nell'account prima che la
+    /// sezione esistesse, e un criterio scritto allora non deve trovarla aperta dopo un
+    /// aggiornamento. La sezione si blocca anche da sola, nominandola.
+    /// </para>
     /// </remarks>
     public bool CanEdit(SettingsSection section) => Access switch
     {
         PanelAccess.Locked => false,
-        PanelAccess.ReadOnly => LockedSections.Count > 0 && !LockedSections.Contains(section),
-        _ => LockedSections.Count == 0 || !LockedSections.Contains(section),
+        PanelAccess.ReadOnly => LockedSections.Count > 0 && !IsListed(section),
+        _ => LockedSections.Count == 0 || !IsListed(section),
     };
+
+    /// <summary>Se la sezione è fra quelle bloccate, direttamente o seguendo gli account.</summary>
+    private bool IsListed(SettingsSection section)
+        => LockedSections.Contains(section)
+           || (section == SettingsSection.Network && LockedSections.Contains(SettingsSection.SipAccounts));
 
     /// <summary>Indica se il pannello si apre senza password.</summary>
     public bool CanOpenPanel => Access != PanelAccess.Locked;
@@ -216,6 +247,7 @@ public sealed record ConfigurationPolicy
         SettingsSection.Contacts => "rubrica",
         SettingsSection.Diagnostics => "diagnostica",
         SettingsSection.Tray => "finestra e area di notifica",
+        SettingsSection.Network => "rete",
         _ => section.ToString(),
     };
 }

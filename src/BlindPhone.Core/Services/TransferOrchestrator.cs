@@ -1021,12 +1021,44 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         if (shouldConsult) _ = StartConsultationAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// Dice all'operatore che la destinazione è vietata dalle regole dell'account, se lo è.
+    /// </summary>
+    /// <param name="destination">Destinazione del trasferimento.</param>
+    /// <returns><c>true</c> se il trasferimento non deve partire.</returns>
+    /// <remarks>
+    /// <para>
+    /// Si chiede <b>prima</b> della conferma per i numeri esterni: confermare un
+    /// trasferimento verso un numero che poi non parte è un gesto chiesto per niente.
+    /// </para>
+    /// <para>
+    /// La procedura resta dov'era, cioè sulla scelta della destinazione: l'operatore ha il
+    /// chiamante in attesa e scrive un altro numero, senza dover ricominciare da capo.
+    /// </para>
+    /// </remarks>
+    private bool RejectIfBlocked(string destination)
+    {
+        if (_telephony.CheckDialing(destination) is not { IsBlocked: true } vietato) return false;
+
+        _log.LogInformation(
+            "Trasferimento verso {Destination} non avviato: le regole dell'account vietano il prefisso {Prefisso}",
+            destination, vietato.BlockedPrefix);
+
+        _announcer.Announce(Announcement.CommandResponse(
+            AnnouncementTexts.DialingBlocked(vietato.BlockedPrefix!), _clock.Now));
+        _announcer.PlayEarcon(EarconKind.CommandRejected);
+
+        return true;
+    }
+
     private async Task StartConsultationAsync(CancellationToken cancellationToken)
     {
         TransferSession? session;
         lock (_gate) session = _session;
 
         if (session is null || session.Phase != TransferPhase.EnteringDestination) return;
+
+        if (RejectIfBlocked(session.Destination)) return;
 
         if (await RequiresConfirmationAsync(session, isBlind: false, cancellationToken).ConfigureAwait(false))
             return;
@@ -1060,6 +1092,8 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         lock (_gate) session = _session;
 
         if (session is null) return false;
+
+        if (RejectIfBlocked(session.Destination)) return false;
 
         if (await RequiresConfirmationAsync(session, isBlind: true, cancellationToken).ConfigureAwait(false))
             return true;
@@ -1295,6 +1329,10 @@ public sealed class TransferOrchestrator : IAsyncDisposable
 
         if (session is null) return false;
 
+        // Il trasferimento immediato arriva qui senza passare dalla conferma, quindi il
+        // divieto va chiesto anche qui.
+        if (RejectIfBlocked(session.Destination)) return false;
+
         try
         {
             session.BeginCompletion(TransferMode.Blind);
@@ -1338,6 +1376,8 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         lock (_gate) session = _session;
 
         if (session is null || session.Phase != TransferPhase.EnteringDestination) return;
+
+        if (RejectIfBlocked(session.Destination)) return;
 
         try
         {

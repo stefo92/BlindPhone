@@ -76,6 +76,13 @@ public static class HotkeyCommandCatalog
             + "in Impostazioni, scheda Account SIP: se il centralino ne indica uno, lo trovi gia' proposto li'. "
             + "Quando arrivano messaggi nuovi la voce lo dice da sola, una volta."),
 
+        new(HotkeyCommand.ToggleCallForwarding, HotkeyCategory.CallControl, "Deviazione dell'interno",
+            "Chiede al centralino di deviare le chiamate di questo interno verso il numero scritto "
+            + "nell'account, oppure di togliere la deviazione se risulta attiva. Codici e numero si scrivono "
+            + "in Impostazioni, scheda Account SIP, sezione Avanzate: chiedili a chi amministra il centralino. "
+            + "La deviazione resta attiva anche a programma chiuso, e finche' c'e' la voce la ricorda "
+            + "all'avvio e alla fine di ogni pausa."),
+
         new(HotkeyCommand.JoinMeeting, HotkeyCategory.CallControl, "Entra in riunione Zoom",
             "Scrivi l'identificativo della riunione nel campo di composizione e premi questo tasto. Se la "
             + "riunione ha un codice d'accesso, scrivilo dopo un punto: 812345678 punto 4321. Il codice da "

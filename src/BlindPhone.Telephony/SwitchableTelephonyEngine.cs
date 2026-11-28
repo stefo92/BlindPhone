@@ -314,6 +314,14 @@ public sealed class SwitchableTelephonyEngine : ITelephonyEngine
         => _inner.DialAsync(destination, cancellationToken);
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Va inoltrata esplicitamente: l'implementazione predefinita dell'interfaccia non
+    /// sa niente delle regole, e senza questa riga l'involucro le nasconderebbe al resto
+    /// del programma mentre il motore interno le applica.
+    /// </remarks>
+    public DialingDecision CheckDialing(string destination) => _inner.CheckDialing(destination);
+
+    /// <inheritdoc />
     public Task<string> BargeInAsync(DialogReference dialog, CancellationToken cancellationToken)
         => _inner.BargeInAsync(dialog, cancellationToken);
 

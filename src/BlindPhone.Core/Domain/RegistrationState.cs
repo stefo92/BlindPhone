@@ -25,6 +25,11 @@ public enum RegistrationStatus
 /// Motivo del fallimento in linguaggio naturale, non il codice SIP.
 /// </param>
 /// <param name="ChangedAt">Istante dell'ultimo cambio di stato.</param>
+/// <param name="OnBackupServer">
+/// Se la registrazione è sul server di riserva dell'account invece che sul principale.
+/// Va detto all'operatore: l'ente considera quel server di emergenza, e sapere di starci
+/// sopra è la prima informazione da dare all'assistenza.
+/// </param>
 /// <remarks>
 /// La perdita di registrazione è uno dei pochi eventi che giustificano un allarme
 /// sonoro ripetuto: significa che il posto operatore non è più raggiungibile e le
@@ -36,7 +41,8 @@ public sealed record SipRegistrationState(
     RegistrationStatus Status,
     string AccountName,
     string? FailureReason = null,
-    DateTimeOffset? ChangedAt = null)
+    DateTimeOffset? ChangedAt = null,
+    bool OnBackupServer = false)
 {
     /// <summary>Indica se il posto operatore è attualmente raggiungibile.</summary>
     public bool IsReachable => Status == RegistrationStatus.Registered;
@@ -66,10 +72,15 @@ public sealed record SipRegistrationState(
     /// «registrato» prima e dopo, ma è un'altra postazione telefonica e l'operatore
     /// deve sentirselo dire.
     /// </para>
+    /// <para>
+    /// Per la stessa ragione conta il server: passare dal principale alla riserva, o
+    /// tornare, lascia lo stato «registrato» ma va annunciato.
+    /// </para>
     /// </remarks>
     public bool RepresentsSameStateAs(SipRegistrationState? other)
         => other is not null
            && Status == other.Status
+           && OnBackupServer == other.OnBackupServer
            && string.Equals(AccountName, other.AccountName, StringComparison.Ordinal)
            && string.Equals(FailureReason, other.FailureReason, StringComparison.Ordinal);
 }

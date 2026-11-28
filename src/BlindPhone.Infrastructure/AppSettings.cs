@@ -207,6 +207,76 @@ public sealed record SipSettings
     /// </remarks>
     public IReadOnlyList<string> CodecPreference { get; init; } = ["G729", "G722", "PCMA"];
 
+    /// <summary>
+    /// Server di registrazione di riserva, usato quando il principale non risponde. Vuoto:
+    /// nessuna riserva.
+    /// </summary>
+    /// <remarks>
+    /// La password va confermata per lui dal pannello: vedi <see cref="BackupPasswordKey"/>.
+    /// Un indirizzo scritto a mano nel file non la riceve.
+    /// </remarks>
+    public string? BackupRegistrar { get; init; }
+
+    /// <summary>
+    /// Se accettare chiamate solo dagli indirizzi del centralino. Spento di partenza.
+    /// </summary>
+    /// <remarks>
+    /// Contro le chiamate fantasma degli scanner SIP, che contano da casa. Spento perché un
+    /// centralino in cluster può chiamare da un indirizzo diverso da quello della
+    /// registrazione (decisione D5 di docs/ANALISI-ACCOUNT-SIP.md).
+    /// </remarks>
+    public bool AcceptCallsOnlyFromServer { get; init; }
+
+    /// <summary>
+    /// Come mandare i toni dei tasti: Auto, Rfc4733, InBand, SipInfo.
+    /// </summary>
+    /// <remarks>
+    /// Auto di partenza: cambia qualcosa solo verso le destinazioni che non dichiarano gli
+    /// eventi RFC 4733, dove prima i toni andavano persi. Vedi <see cref="Core.Domain.DtmfMethod"/>.
+    /// </remarks>
+    public string DtmfMethod { get; init; } = "Auto";
+
+    /// <summary>Cifre per prendere la linea esterna, per esempio <c>0</c>. Vuoto: nessuna.</summary>
+    public string OutsideLinePrefix { get; init; } = string.Empty;
+
+    /// <summary>Come comporre i numeri con il più: Keep, National, DoubleZero.</summary>
+    public string InternationalFormat { get; init; } = "Keep";
+
+    /// <summary>Prefissi dei numeri esterni da non comporre, in forma nazionale.</summary>
+    public IReadOnlyList<string> BlockedPrefixes { get; init; } = [];
+
+    /// <summary>
+    /// Codice del centralino che attiva la deviazione, seguito dal numero: per esempio
+    /// <c>*71</c>.
+    /// </summary>
+    /// <remarks>
+    /// Il codice dipende dal centralino e dalla sua configurazione, e non c'è un predefinito:
+    /// comporre un codice sbagliato attiverebbe un'altra funzione. La deviazione vive sul
+    /// centralino, quindi resta attiva anche a postazione spenta (decisione D6).
+    /// </remarks>
+    public string ForwardingOnCode { get; init; } = string.Empty;
+
+    /// <summary>Codice del centralino che toglie la deviazione, per esempio <c>*071</c>.</summary>
+    public string ForwardingOffCode { get; init; } = string.Empty;
+
+    /// <summary>Numero verso cui deviare, tipicamente un collega o il centralino di riserva.</summary>
+    public string ForwardingTarget { get; init; } = string.Empty;
+
+    /// <summary>Se la deviazione si può attivare: codici e numero ci sono tutti.</summary>
+    public bool HasForwarding =>
+        ForwardingOnCode.Length > 0 && ForwardingOffCode.Length > 0 && ForwardingTarget.Length > 0;
+
+    /// <summary>
+    /// Chiave della password per il server di riserva nel deposito protetto.
+    /// </summary>
+    /// <remarks>
+    /// È la stessa password dell'account, ma in una voce sua, legata all'indirizzo della
+    /// riserva: il deposito consegna un segreto solo al server per cui è stato salvato, e la
+    /// riserva è un altro server. Il pannello la scrive quando si salva l'account con la
+    /// riserva indicata, che è il gesto con cui l'operatore autorizza il secondo destinatario.
+    /// </remarks>
+    public string BackupPasswordKey => PasswordKey + ".riserva";
+
     /// <summary>Chiave con cui la password di questo account vive nel deposito protetto.</summary>
     /// <remarks>
     /// Costruita sull'identificativo e non sul nome, per la ragione detta in
@@ -243,6 +313,51 @@ public sealed record SipSettings
         ? Name
         : $"{Name}, interno {Username}"
           + (string.IsNullOrWhiteSpace(Domain) ? string.Empty : $" su {Domain}");
+}
+
+/// <summary>
+/// Rete della postazione: porte e presentazione verso il centralino.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Sta nella postazione e non nell'account</b>, per la decisione D3 dell'analisi
+/// docs/ANALISI-ACCOUNT-SIP.md: le regole del firewall e della qualità del servizio
+/// riguardano la macchina, e le scrive chi governa la rete dell'ente, che non è per forza chi
+/// assegna gli interni. Si blocca con la sezione «Network» del criterio, e segue il blocco
+/// degli account quando un criterio non la nomina.
+/// </para>
+/// <para>
+/// Tutti i valori nascono a zero o vuoti: nessuna postazione cambia porta a un aggiornamento.
+/// </para>
+/// </remarks>
+public sealed record NetworkSettings
+{
+    /// <summary>
+    /// Porta SIP locale della postazione. Zero: la sceglie il sistema.
+    /// </summary>
+    /// <remarks>
+    /// Un account che ha una porta propria nel file (<see cref="SipSettings.LocalPort"/>, il
+    /// campo di prima) la conserva: quella vince, perché era una scelta fatta per quel
+    /// centralino.
+    /// </remarks>
+    public int SipLocalPort { get; init; }
+
+    /// <summary>Prima porta per l'audio. Zero, insieme all'ultima: le sceglie la libreria.</summary>
+    public int RtpPortMin { get; init; }
+
+    /// <summary>Ultima porta per l'audio.</summary>
+    public int RtpPortMax { get; init; }
+
+    /// <summary>
+    /// Intestazione <c>User-Agent</c> da presentare al centralino. Vuoto:
+    /// <c>BlindPhone/</c> seguito dalla versione.
+    /// </summary>
+    /// <remarks>
+    /// Non c'è nel pannello, di proposito (decisione D4): serve all'amministratore che deve
+    /// superare un filtro del centralino, non all'operatore. Si scrive nel file o nel
+    /// pacchetto di configurazione.
+    /// </remarks>
+    public string? UserAgent { get; init; }
 }
 
 /// <summary>
@@ -1070,6 +1185,27 @@ public sealed record AppSettings
     /// partire registrata, perché la sola alternativa è un telefono che non squilla.
     /// </remarks>
     public string? DefaultSipAccountId { get; init; }
+
+    /// <summary>Rete della postazione: porta SIP, porte audio, User-Agent.</summary>
+    public NetworkSettings Network { get; init; } = new();
+
+    /// <summary>
+    /// Account per cui la deviazione risulta chiesta al centralino e non ancora tolta.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// È quello che BlindPhone ha chiesto, non quello che il centralino sa: la deviazione
+    /// vive lì, e la si toglie anche da un altro telefono. Serve al promemoria dell'avvio e
+    /// del ritorno dalla pausa, perché una deviazione dimenticata manda le chiamate dell'ente
+    /// a una persona che non lo sa.
+    /// </para>
+    /// <para>
+    /// <b>Fuori dagli account, di proposito</b>, come <see cref="TelemetryConsentAsked"/>: il
+    /// pacchetto di configurazione porta gli account interi, e porterebbe questo stato dalla
+    /// postazione di chi lo prepara a tutte le altre.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<string> ForwardedAccountIds { get; init; } = [];
 
     /// <summary>Recapiti e comportamento della segnalazione all'assistenza.</summary>
     public SupportSettings Support { get; init; } = new();

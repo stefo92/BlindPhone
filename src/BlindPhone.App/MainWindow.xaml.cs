@@ -2468,6 +2468,10 @@ public partial class MainWindow : Window
                     await RedialAsync().ConfigureAwait(true);
                     break;
 
+                case HotkeyCommand.ToggleCallForwarding:
+                    await ToggleCallForwardingAsync().ConfigureAwait(true);
+                    break;
+
                 case HotkeyCommand.CallVoicemail:
                     await CallVoicemailAsync().ConfigureAwait(true);
                     break;
@@ -4292,6 +4296,86 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Chiede al centralino di deviare l'interno, o di togliere la deviazione.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>È una chiamata al centralino, non un'impostazione della postazione</b>: si compone
+    /// il codice di servizio scritto nell'account, e il centralino risponde con la sua
+    /// conferma vocale e chiude. Per questo l'annuncio dice di ascoltarla: la conferma vera
+    /// è quella, e BlindPhone non ha modo di leggerla.
+    /// </para>
+    /// <para>
+    /// Lo stato che BlindPhone ricorda è quello che ha chiesto, non quello che il centralino
+    /// sa: serve al promemoria, perché una deviazione dimenticata manda le chiamate dell'ente
+    /// a una persona che non lo sa. Se la si toglie da un altro telefono, la seconda pressione
+    /// qui compone il codice di cancellazione, che il centralino accetta comunque.
+    /// </para>
+    /// </remarks>
+    private async Task ToggleCallForwardingAsync()
+    {
+        var account = ActiveSipSettings();
+
+        if (account is null || !account.HasForwarding)
+        {
+            _announcer.Announce(Announcement.CommandResponse(
+                AnnouncementTexts.ForwardingNotConfigured, DateTimeOffset.Now));
+            _announcer.PlayEarcon(EarconKind.CommandRejected);
+            return;
+        }
+
+        var impostazioni = _settingsService.Current;
+        var attiva = impostazioni.ForwardedAccountIds.Contains(account.Id, StringComparer.Ordinal);
+        var numero = attiva ? account.ForwardingOffCode : account.ForwardingOnCode + account.ForwardingTarget;
+
+        _log.LogInformation(
+            "Deviazione dell'account {Account}: richiesta di {Azione} al centralino",
+            account.Name, attiva ? "toglierla" : $"attivarla verso {account.ForwardingTarget}");
+
+        // L'annuncio prima della chiamata: quello della composizione arriva subito dopo, e
+        // l'operatore deve sapere che cosa sta componendo prima di sentire un codice.
+        _announcer.Announce(Announcement.CommandResponse(
+            attiva
+                ? AnnouncementTexts.ForwardingCancelRequested
+                : AnnouncementTexts.ForwardingRequested(account.ForwardingTarget),
+            DateTimeOffset.Now));
+
+        if ((await _calls.DialAsync(numero).ConfigureAwait(true)).Length == 0) return;
+
+        var elenco = attiva
+            ? impostazioni.ForwardedAccountIds.Where(id => !string.Equals(id, account.Id, StringComparison.Ordinal))
+            : impostazioni.ForwardedAccountIds.Append(account.Id);
+
+        _settingsService.Save(_settingsService.Current with { ForwardedAccountIds = [.. elenco.Distinct()] });
+    }
+
+    /// <summary>Se ricordare la deviazione è già stato fatto, per questo avvio.</summary>
+    private bool _forwardingReminded;
+
+    /// <summary>
+    /// Ricorda la deviazione ancora attiva sull'account in uso, se c'è.
+    /// </summary>
+    /// <param name="always">
+    /// Se ripeterlo anche se è già stato detto: vale al ritorno dalla pausa, che è il momento
+    /// in cui si torna a voler ricevere le chiamate.
+    /// </param>
+    private void RemindForwardingIfActive(bool always)
+    {
+        if (!always && _forwardingReminded) return;
+
+        var account = ActiveSipSettings();
+        if (account is null || !account.HasForwarding) return;
+        if (!_settingsService.Current.ForwardedAccountIds.Contains(account.Id, StringComparer.Ordinal)) return;
+
+        _forwardingReminded = true;
+
+        _announcer.Announce(Announcement.High(
+            AnnouncementTexts.ForwardingStillActive(account.ForwardingTarget),
+            DateTimeOffset.Now,
+            coalesceKey: "forwarding:reminder"));
+    }
+
+    /// <summary>
     /// Impostazioni dell'account con cui la postazione lavora adesso.
     /// </summary>
     /// <remarks>
@@ -4511,6 +4595,10 @@ public partial class MainWindow : Window
             entrando ? EarconKind.RegistrationLost : EarconKind.RegistrationRestored,
             coalesceKey: "duty:pause",
             braille: entrando ? "FUORI SERVIZIO" : "in servizio"));
+
+        // Tornando in servizio si torna a voler ricevere le chiamate: e' il momento in cui
+        // una deviazione dimenticata fa piu' danno.
+        if (!entrando) RemindForwardingIfActive(always: true);
 
         // La coda per ultima: il rifiuto SIP e' gia' attivo e l'operatore e' gia' stato
         // avvisato, quindi un centralino lento non ritarda ne' l'effetto ne' l'annuncio.
@@ -5147,8 +5235,9 @@ public partial class MainWindow : Window
             _context.StopTyping();
             CancelSuggestionSearch();
 
-            await _transfer.BlindTransferNowAsync(destination).ConfigureAwait(true);
-            DialerBox.Clear();
+            // Il campo si svuota solo se il trasferimento e' partito: un numero vietato
+            // dalle regole dell'account resta li', da correggere, mentre la voce dice perche'.
+            if (await _transfer.BlindTransferNowAsync(destination).ConfigureAwait(true)) DialerBox.Clear();
             return;
         }
 
@@ -5189,8 +5278,11 @@ public partial class MainWindow : Window
         _context.StopTyping();
         CancelSuggestionSearch();
 
+        // Vuoto se le regole dell'account vietano il numero: il divieto e' gia' stato detto,
+        // e il numero resta nel campo da correggere invece di diventare «l'ultimo chiamato».
+        if ((await _calls.DialAsync(destination).ConfigureAwait(true)).Length == 0) return;
+
         _lastDialedNumber = destination;
-        await _calls.DialAsync(destination).ConfigureAwait(true);
         DialerBox.Clear();
 
         // Si ripete a ogni composizione, non solo all'avvio: senza, l'operatore
@@ -5753,7 +5845,15 @@ public partial class MainWindow : Window
             ForegroundDeniedNotice.Build(_hotkeys), DateTimeOffset.Now));
 
     private void OnRegistrationChanged(object? sender, SipRegistrationState state)
-        => Dispatcher.Invoke(UpdateRegistrationText);
+        => Dispatcher.Invoke(() =>
+        {
+            UpdateRegistrationText();
+
+            // Alla prima registrazione riuscita di questo avvio: e' l'istante in cui la
+            // postazione si dichiara pronta, e la deviazione rimasta dal turno prima va
+            // detta allora, non quando arriva la prima chiamata che non squilla.
+            if (state.IsReachable) RemindForwardingIfActive(always: false);
+        });
 
     /// <summary>
     /// Aggiorna la riga di stato della registrazione.
@@ -5771,7 +5871,9 @@ public partial class MainWindow : Window
         var text = _telephony.IsSimulated
             ? "MODALITA' SIMULATA - nessuna telefonata reale. Configura l'account SIP con Control virgola."
             : state.IsReachable
-                ? $"Telefono registrato ({state.AccountName})"
+                ? state.OnBackupServer
+                    ? $"Telefono registrato sul SERVER DI RISERVA ({state.AccountName})"
+                    : $"Telefono registrato ({state.AccountName})"
                 : $"Telefono NON registrato. {state.FailureReason ?? string.Empty}".Trim();
 
         LiveRegion.Update(RegistrationText, text);

@@ -189,6 +189,25 @@ public interface ITelephonyEngine : IAsyncDisposable
     Task<string> DialAsync(string destination, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Dice che cosa le regole di composizione dell'account farebbero di una destinazione:
+    /// come verrebbe composta, oppure se è vietata.
+    /// </summary>
+    /// <param name="destination">Destinazione come l'ha scritta l'operatore.</param>
+    /// <remarks>
+    /// <para>
+    /// Si chiede <b>prima</b> di comporre o trasferire, perché il divieto va detto a voce
+    /// all'operatore invece di diventare una chiamata che fallisce senza spiegazione. Il
+    /// motore applica comunque le stesse regole quando compone: questa è la domanda, non la
+    /// sola difesa.
+    /// </para>
+    /// <para>
+    /// L'implementazione predefinita non ha regole, ed è quella giusta per il motore
+    /// simulato: lì non c'è un centralino che voglia lo zero davanti.
+    /// </para>
+    /// </remarks>
+    DialingDecision CheckDialing(string destination) => DialingDecision.Unchanged(destination);
+
+    /// <summary>
     /// Si include in una conversazione già in corso su un interno occupato.
     /// </summary>
     /// <param name="dialog">Conversazione da raggiungere, come la riporta la presenza.</param>

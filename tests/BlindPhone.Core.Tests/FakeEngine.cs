@@ -144,6 +144,11 @@ internal sealed class FakeEngine : ITelephonyEngine
         return Task.FromResult(id);
     }
 
+    /// <summary>Regole di composizione dell'account simulato: nessuna, di partenza.</summary>
+    public DialingRules Dialing { get; set; } = DialingRules.None;
+
+    public DialingDecision CheckDialing(string destination) => Dialing.Apply(destination);
+
     public Task AnswerAsync(string callId, CancellationToken cancellationToken)
     {
         Operations.Add($"answer:{callId}");

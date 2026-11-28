@@ -456,8 +456,20 @@ public sealed class LiveSettingsApplier : IDisposable
     /// </remarks>
     internal static bool SameAccount(SipAccountOptions? current, SipAccountOptions next)
         => current is not null
-           && current with { CodecPreference = NessunCodec } == next with { CodecPreference = NessunCodec }
-           && current.CodecPreference.SequenceEqual(next.CodecPreference);
+           && current with { CodecPreference = NessunCodec, Dialing = Core.Domain.DialingRules.None }
+              == next with { CodecPreference = NessunCodec, Dialing = Core.Domain.DialingRules.None }
+           && current.CodecPreference.SequenceEqual(next.CodecPreference)
+           && SameDialing(current.Dialing, next.Dialing);
+
+    /// <summary>Se due insiemi di regole di composizione sono gli stessi.</summary>
+    /// <remarks>
+    /// Stessa cautela dei codec: l'elenco dei prefissi vietati è una lista, e due liste
+    /// uguali costruite in due momenti diversi non sono lo stesso oggetto. Senza, ogni
+    /// salvataggio del pannello rifarebbe la registrazione al centralino.
+    /// </remarks>
+    private static bool SameDialing(Core.Domain.DialingRules a, Core.Domain.DialingRules b)
+        => a with { BlockedPrefixes = NessunCodec } == b with { BlockedPrefixes = NessunCodec }
+           && a.BlockedPrefixes.SequenceEqual(b.BlockedPrefixes, StringComparer.Ordinal);
 
     /// <summary>Se due configurazioni del collegamento all'API sono la stessa.</summary>
     /// <remarks>Stessa cautela di <see cref="SameAccount"/>, per l'elenco delle code.</remarks>

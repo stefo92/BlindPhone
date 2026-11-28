@@ -559,6 +559,10 @@ public sealed class ConfigurationBundleService
                 SettingsSection.Calls => risultato with { Calls = origine.Calls },
                 SettingsSection.Tray => risultato with { Tray = origine.Tray },
 
+                // Porte e presentazione al centralino: e' la sezione che chi governa la
+                // rete distribuisce a tutte le postazioni, insieme alle regole del firewall.
+                SettingsSection.Network => risultato with { Network = origine.Network },
+
                 SettingsSection.Contacts => risultato with
                 {
                     CallHistoryRetentionDays = origine.CallHistoryRetentionDays,

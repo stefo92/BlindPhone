@@ -18,6 +18,8 @@ Tutte le combinazioni sono modificabili da *Impostazioni → Tasti rapidi*.
 - Microfono muto o attivo — Locale: Control M — Globale: Control Maiusc M
 - Richiama ultimo numero — Locale: Control R
 - Chiama la segreteria per ascoltare i messaggi — Locale: Control Alt V
+- Deviazione dell'interno verso un collega, sul centralino — non assegnato: si assegna da
+  *Impostazioni → Tasti rapidi*. Codici e numero si scrivono nell'account SIP, sezione Avanzate
 - Modalità toni per i menu automatici — Locale: Control Maiusc D
 - Invia come toni quanto scritto nel campo di composizione — Locale: Control Maiusc Invio
 

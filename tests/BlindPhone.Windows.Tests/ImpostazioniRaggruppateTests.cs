@@ -79,9 +79,12 @@ public sealed class ImpostazioniRaggruppateTests
     {
         // E' l'ordine di Control Tab: cambiarlo cambia quante pressioni servono per
         // arrivare a ogni scheda, ed e' scritto nella guida.
+        //
+        // La Rete sta subito dopo gli account (decisione D3 di docs/ANALISI-ACCOUNT-SIP.md): e' la
+        // scheda che chi configura gli account apre subito dopo, e la guida la elenca li'.
         string[] attese =
         [
-            "SipTab", "PbxTab", "ProvisioningTab",
+            "SipTab", "NetworkTab", "PbxTab", "ProvisioningTab",
             "AudioTab", "HeadsetTab",
             "CallsTab", "ColleaguesTab", "ContactsTab",
             "AccessibilityTab", "HotkeyTab",
