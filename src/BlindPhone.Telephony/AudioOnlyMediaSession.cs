@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using BlindPhone.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -77,6 +78,22 @@ public sealed class AudioOnlyMediaSession : VoIPMediaSession
     /// </remarks>
     [ThreadStatic]
     private static bool t_iceInCostruzione;
+
+    /// <summary>
+    /// Il campo in cui la libreria ricorda di aver già scelto il formato di invio.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="AudioStream.SendAudio(uint, byte[])"/> calcola il formato al primo
+    /// pacchetto, lo memorizza in <see cref="AudioStream.NegotiatedFormat"/> e alza questo
+    /// campo: da lì non lo ricalcola più, e nessun punto della libreria lo riabbassa. Vedi
+    /// <see cref="RealignSendingFormat"/>. La versione della libreria è fissata, e
+    /// <c>TipoDiPayloadTests</c> si accorge per primo se un aggiornamento toglie il campo.
+    /// </remarks>
+    private static readonly FieldInfo? SendingFormatChosen =
+        typeof(AudioStream).GetField("sendingFormatFound", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>Se la libreria espone ancora il campo da azzerare.</summary>
+    internal static bool CanRealignSendingFormat => SendingFormatChosen?.FieldType == typeof(bool);
 
     private readonly ILogger _log;
     private readonly IceRtpChannel? _ice;
@@ -238,6 +255,8 @@ public sealed class AudioOnlyMediaSession : VoIPMediaSession
     {
         var esito = SetRemoteDescriptionAudioOnly(sdpType, sessionDescription);
 
+        if (esito == SetDescriptionResultEnum.OK) RealignSendingFormat();
+
         if (esito == SetDescriptionResultEnum.OK && _ice is not null && sessionDescription is not null)
         {
             ApplyRemoteIce(sessionDescription);
@@ -253,6 +272,82 @@ public sealed class AudioOnlyMediaSession : VoIPMediaSession
         // ma i temporizzatori dell'agente vivrebbero oltre la chiamata.
         _ice?.Close();
         base.Close(reason);
+    }
+
+    /// <summary>
+    /// Riporta il tipo di payload dei pacchetti inviati sul codec con cui si codifica,
+    /// quando una nuova descrizione del centralino ha cambiato codec a trasmissione già
+    /// iniziata.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>È la correzione del suono metallico sulla linea TIM del 29 novembre 2026.</b>
+    /// Il FRITZ!Box che la porta risponde due volte all'offerta: con il <c>183</c>, che
+    /// accetta G.722, G.729 e G.711 A-law e manda il tono di libero in G.722, e con il
+    /// <c>200 OK</c>, che il G.722 non lo accetta più. A ogni descrizione la libreria
+    /// comunica il nuovo codec al codificatore, e la postazione ha cominciato a codificare
+    /// in G.729 alla risposta. Il tipo di payload invece la libreria lo sceglie al primo
+    /// pacchetto, durante il 183, e non lo ricalcola più: da lì sono partiti pacchetti
+    /// G.729 etichettati come G.722, e il FRITZ!Box li ha decodificati come G.722 per
+    /// tutta la chiamata — <c>DE=G722</c> nelle sue statistiche — cioè come un ronzio
+    /// metallico senza voce.
+    /// </para>
+    /// <para>
+    /// <b>Si azzera la scelta solo se è cambiata.</b> Il formato che la libreria
+    /// sceglierebbe adesso si confronta con quello che sta usando: se coincidono, come
+    /// quando il 183 e il 200 portano la stessa descrizione, non si tocca nulla. Se
+    /// nessun pacchetto è ancora partito non c'è niente da azzerare, e la scelta avverrà
+    /// al primo pacchetto come sempre. Vale anche per le offerte di attesa e ripresa, che
+    /// passano da qui allo stesso modo.
+    /// </para>
+    /// <para>
+    /// Il codificatore cambia codec dentro la chiamata alla libreria, un istante prima
+    /// di questo azzeramento: al più un pacchetto da 20 ms può partire con la vecchia
+    /// etichetta.
+    /// </para>
+    /// </remarks>
+    private void RealignSendingFormat()
+    {
+        var stream = AudioStream;
+        if (stream is null) return;
+
+        var inUso = stream.NegotiatedFormat;
+        if (inUso.IsEmpty()) return;
+
+        SDPAudioVideoMediaFormat dovuto;
+
+        try
+        {
+            dovuto = stream.GetSendingFormat();
+        }
+        catch (ApplicationException)
+        {
+            // Nessun formato compatibile: la libreria rifiuterebbe comunque la
+            // descrizione, e non c'e' niente da riallineare.
+            return;
+        }
+
+        if (inUso.ID == dovuto.ID && string.Equals(inUso.Name(), dovuto.Name(), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!CanRealignSendingFormat)
+        {
+            _log.LogWarning(
+                "La descrizione del centralino ha cambiato codec da {Prima} a {Dopo} a trasmissione iniziata, "
+                + "ma la libreria SIP non permette piu' di riallineare il tipo di payload: l'interlocutore "
+                + "sentira' rumore al posto della voce",
+                inUso.Name(), dovuto.Name());
+            return;
+        }
+
+        SendingFormatChosen!.SetValue(stream, false);
+
+        _log.LogInformation(
+            "Tipo di payload in trasmissione riallineato: da {Prima} (payload {IdPrima}) a {Dopo} (payload {IdDopo}), "
+            + "perche' la nuova descrizione del centralino ha cambiato codec a trasmissione iniziata",
+            inUso.Name(), inUso.ID, dovuto.Name(), dovuto.ID);
     }
 
     /// <summary>

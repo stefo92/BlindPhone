@@ -66,6 +66,40 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     private readonly ILogger<SipAudioEndPoint> _log;
     private readonly Lock _gate = new();
 
+    /// <summary>
+    /// Mette in fila l'apertura, la riapertura e la chiusura di microfono e cuffia, e
+    /// la consegna dei pacchetti ricevuti alla catena di riproduzione.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>È la correzione del tono di libero muto sulla linea TIM del 29 novembre
+    /// 2026.</b> Il FRITZ!Box che la porta manda il tono in G.722 a 16 kHz già con il
+    /// <c>183</c>, e il primo pacchetto è arrivato mentre <see cref="StartAudio"/> stava
+    /// ancora aprendo la cuffia, predisposta per 8 kHz. Dal thread della rete il cambio
+    /// di frequenza ha chiamato <see cref="RestartRender"/>, e le due aperture si sono
+    /// incrociate sugli stessi campi: una ha smontato il dispositivo che l'altra stava
+    /// inizializzando. Nel registro: «Riproduzione avviata» alle 20:09:17.378 e
+    /// «Avvio della riproduzione audio non riuscito», <c>ObjectDisposedException</c>,
+    /// alle .382. Lo stesso errore, nella forma «The audio client is already
+    /// initialized», alle 19:46 e alle 20:08. La catena restava incoerente e la cuffia
+    /// muta fino al successivo cambio di frequenza, cioè fino alla risposta.
+    /// </para>
+    /// <para>
+    /// Con il blocco il pacchetto che arriva durante l'apertura aspetta che finisca, e
+    /// il cambio di formato si applica dopo, una riapertura alla volta. Il ritardo è
+    /// quello dell'apertura, poche decine di millisecondi una volta per chiamata, e lo
+    /// assorbe il buffer di jitter.
+    /// </para>
+    /// <para>
+    /// <b>Non lo prendono i thread dei dispositivi.</b> La chiusura del microfono e
+    /// quella della cuffia aspettano che i loro thread finiscano: se quei thread
+    /// chiedessero questo blocco mentre la chiusura lo tiene, nessuno dei due
+    /// andrebbe avanti. La cattura e la lettura di WASAPI non lo toccano, e devono
+    /// continuare a non toccarlo. Si prende prima di <see cref="_gate"/>, mai dopo.
+    /// </para>
+    /// </remarks>
+    private readonly Lock _devicesGate = new();
+
     private readonly List<AudioFormat> _supportedFormats;
 
     private AudioFormat _sourceFormat;
@@ -165,6 +199,17 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     private bool _sinkPaused;
     private bool _started;
     private bool _disposed;
+
+    /// <summary>
+    /// Solo per le prove: chiamato all'inizio di ogni apertura del microfono o della
+    /// cuffia, con la frequenza per cui la catena viene costruita.
+    /// </summary>
+    /// <remarks>
+    /// Permette di rallentare un'apertura e di vedere se un'altra la raggiunge, senza
+    /// aprire i dispositivi veri: un'eccezione sollevata qui si comporta come un
+    /// dispositivo che non si apre.
+    /// </remarks>
+    internal Action<DataFlow, int>? DeviceOpening { get; set; }
 
     // Contatori, esposti per la diagnostica
     private long _rtpFramesSent;
@@ -583,38 +628,49 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     /// <inheritdoc />
     public void SetAudioSourceFormat(AudioFormat audioFormat)
     {
-        var previousRate = _sourceFormat.ClockRate;
-        _sourceFormat = audioFormat;
+        lock (_devicesGate)
+        {
+            var previousRate = _sourceFormat.ClockRate;
+            _sourceFormat = audioFormat;
 
-        _log.LogInformation(
-            "Codec di trasmissione negoziato: {Codec} a {Rate} Hz",
-            audioFormat.FormatName, audioFormat.ClockRate);
+            _log.LogInformation(
+                "Codec di trasmissione negoziato: {Codec} a {Rate} Hz",
+                audioFormat.FormatName, audioFormat.ClockRate);
 
-        // Il ricampionatore dipende dalla sola frequenza del codec: cambiando codec a
-        // chiamata in corso (raro ma possibile con un re-INVITE) va ricostruito solo
-        // se cambia quella.
-        //
-        // Il controllo non e' un'ottimizzazione. Sulla chiamata del 4 agosto questo
-        // metodo e' stato invocato tre volte, tutte con lo stesso G.729 a 8000 Hz, e
-        // ogni invocazione riapriva il microfono: tre aperture in tre secondi, con i
-        // campioni gia' in coda buttati via a ogni giro.
-        if (_started && audioFormat.ClockRate != previousRate) RestartCapture();
+            // Il ricampionatore dipende dalla sola frequenza del codec: cambiando codec a
+            // chiamata in corso (raro ma possibile con un re-INVITE) va ricostruito solo
+            // se cambia quella.
+            //
+            // Il controllo non e' un'ottimizzazione. Sulla chiamata del 4 agosto questo
+            // metodo e' stato invocato tre volte, tutte con lo stesso G.729 a 8000 Hz, e
+            // ogni invocazione riapriva il microfono: tre aperture in tre secondi, con i
+            // campioni gia' in coda buttati via a ogni giro.
+            if (_started && audioFormat.ClockRate != previousRate) RestartCapture();
+        }
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Arriva anche dal thread della rete, con il primo pacchetto di un flusso: vedi
+    /// <see cref="AdoptSinkFormat"/>. Il blocco dei dispositivi impedisce che la
+    /// riapertura si sovrapponga a un'apertura in corso: vedi <see cref="_devicesGate"/>.
+    /// </remarks>
     public void SetAudioSinkFormat(AudioFormat audioFormat)
     {
-        var previousRate = _sinkFormat.ClockRate;
-        _sinkFormat = audioFormat;
+        lock (_devicesGate)
+        {
+            var previousRate = _sinkFormat.ClockRate;
+            _sinkFormat = audioFormat;
 
-        _log.LogInformation(
-            "Codec di ricezione negoziato: {Codec} a {Rate} Hz",
-            audioFormat.FormatName, audioFormat.ClockRate);
+            _log.LogInformation(
+                "Codec di ricezione negoziato: {Codec} a {Rate} Hz",
+                audioFormat.FormatName, audioFormat.ClockRate);
 
-        // La catena di riproduzione dipende dalla sola frequenza di campionamento,
-        // non dal codec: ricostruirla quando cambia solo il secondo produce un buco
-        // udibile nella conversazione senza cambiare nulla di utile.
-        if (_started && audioFormat.ClockRate != previousRate) RestartRender();
+            // La catena di riproduzione dipende dalla sola frequenza di campionamento,
+            // non dal codec: ricostruirla quando cambia solo il secondo produce un buco
+            // udibile nella conversazione senza cambiare nulla di utile.
+            if (_started && audioFormat.ClockRate != previousRate) RestartRender();
+        }
     }
 
     /// <summary>
@@ -717,21 +773,30 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     // -----------------------------------------------------------------------
 
     /// <inheritdoc />
+    /// <remarks>
+    /// La libreria lo chiama a ogni risposta del centralino che porta una descrizione di
+    /// sessione, quindi due volte su una chiamata uscente con il <c>183</c>: la seconda
+    /// non fa nulla. Mentre apre i dispositivi tiene il blocco <see cref="_devicesGate"/>,
+    /// e un pacchetto che arriva nel frattempo aspetta che abbia finito.
+    /// </remarks>
     public Task StartAudio()
     {
-        if (_started) return Task.CompletedTask;
+        lock (_devicesGate)
+        {
+            if (_started) return Task.CompletedTask;
 
-        _started = true;
-        Interlocked.Exchange(ref _rtpFramesSent, 0);
-        Interlocked.Exchange(ref _rtpFramesReceived, 0);
-        Interlocked.Exchange(ref _rtpFramesDiscarded, 0);
+            _started = true;
+            Interlocked.Exchange(ref _rtpFramesSent, 0);
+            Interlocked.Exchange(ref _rtpFramesReceived, 0);
+            Interlocked.Exchange(ref _rtpFramesDiscarded, 0);
 
-        _lastUnderruns = 0;
-        _lastSilenceMilliseconds = 0;
-        _lastPaddedBytes = 0;
+            _lastUnderruns = 0;
+            _lastSilenceMilliseconds = 0;
+            _lastPaddedBytes = 0;
 
-        StartCapture();
-        StartRender();
+            StartCapture();
+            StartRender();
+        }
 
         return Task.CompletedTask;
     }
@@ -740,6 +805,8 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     {
         try
         {
+            DeviceOpening?.Invoke(DataFlow.Capture, _sourceFormat.ClockRate);
+
             var device = ResolveDevice(AudioRoute.Microphone, DataFlow.Capture);
             if (device is null)
             {
@@ -1163,6 +1230,8 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     {
         try
         {
+            DeviceOpening?.Invoke(DataFlow.Render, _sinkFormat.ClockRate);
+
             var device = ResolveDevice(AudioRoute.Conversation, DataFlow.Render);
             if (device is null)
             {
@@ -1379,11 +1448,16 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
         if (_disposed || _sinkPaused || payload.Length == 0) return;
         if (!AcceptDelivery(SinkEntryPoint.Rtp)) return;
 
-        // Il tipo di payload e' il formato dichiarato dal pacchetto stesso: vale piu'
-        // di quanto abbia detto la segnalazione, che puo' non aver detto nulla.
-        if (FormatForPayloadId(payloadID) is { } observed) AdoptSinkFormat(observed);
+        // Sotto il blocco dei dispositivi: un pacchetto che arriva mentre la cuffia si
+        // apre aspetta, invece di riaprirla in parallelo. Vedi _devicesGate.
+        lock (_devicesGate)
+        {
+            // Il tipo di payload e' il formato dichiarato dal pacchetto stesso: vale piu'
+            // di quanto abbia detto la segnalazione, che puo' non aver detto nulla.
+            if (FormatForPayloadId(payloadID) is { } observed) AdoptSinkFormat(observed);
 
-        DeliverAudioPayload(payload);
+            DeliverAudioPayload(payload);
+        }
     }
 
     /// <inheritdoc />
@@ -1395,12 +1469,17 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
         if (payload is null || payload.Length == 0) return;
         if (!AcceptDelivery(SinkEntryPoint.EncodedFrame)) return;
 
-        // Il frame dichiara il proprio formato: e' la fonte piu' attendibile che
-        // esista, perche' descrive i byte che porta invece di quelli che erano
-        // stati promessi in fase di negoziazione.
-        AdoptSinkFormat(encodedMediaFrame.AudioFormat);
+        // Sotto il blocco dei dispositivi: un pacchetto che arriva mentre la cuffia si
+        // apre aspetta, invece di riaprirla in parallelo. Vedi _devicesGate.
+        lock (_devicesGate)
+        {
+            // Il frame dichiara il proprio formato: e' la fonte piu' attendibile che
+            // esista, perche' descrive i byte che porta invece di quelli che erano
+            // stati promessi in fase di negoziazione.
+            AdoptSinkFormat(encodedMediaFrame.AudioFormat);
 
-        DeliverAudioPayload(payload);
+            DeliverAudioPayload(payload);
+        }
     }
 
     /// <summary>
@@ -2181,18 +2260,21 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
 
     private void StopEverything()
     {
-        if (!_started) return;
+        lock (_devicesGate)
+        {
+            if (!_started) return;
 
-        _started = false;
+            _started = false;
 
-        // La registrazione della conversazione si chiude per prima e si converte: una
-        // chiamata che finisce mentre si registra non deve lasciare il file di lavoro a
-        // meta'. Non si attende la conversione, che prosegue da se'.
-        _ = StopCallRecording();
+            // La registrazione della conversazione si chiude per prima e si converte: una
+            // chiamata che finisce mentre si registra non deve lasciare il file di lavoro a
+            // meta'. Non si attende la conversione, che prosegue da se'.
+            _ = StopCallRecording();
 
-        StopRecording();
-        StopCapture();
-        StopRender();
+            StopRecording();
+            StopCapture();
+            StopRender();
+        }
 
         _log.LogInformation(
             "Percorso audio chiuso. Inviati {Sent}, ricevuti {Received}, scartati {Discarded}, "
