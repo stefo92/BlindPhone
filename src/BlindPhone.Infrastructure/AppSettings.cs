@@ -1314,7 +1314,15 @@ public sealed record AppSettings
     /// </remarks>
     public InteractionMode Interaction { get; init; } = InteractionMode.Standard;
 
-    /// <summary>Dispositivo e volume del microfono.</summary>
+    /// <summary>Dispositivo del microfono.</summary>
+    /// <remarks>
+    /// <b>Il campo <c>Volume</c> qui è ignorato</b>, e lo è sempre stato: la cattura non
+    /// l'ha mai letto. Il livello della voce trasmessa è il guadagno in decibel di
+    /// <see cref="MicrophoneProcessing"/>, che può anche alzare. Il campo resta per non
+    /// cambiare la forma dei file già scritti; non dargli un significato adesso evita
+    /// che un valore modificato a mano anni fa, senza effetto, si trovi applicato di
+    /// colpo dopo un aggiornamento.
+    /// </remarks>
     public AudioRouteSettings Microphone { get; init; } = new(null, null);
 
     /// <summary>Dispositivo e volume della conversazione.</summary>
@@ -1348,13 +1356,14 @@ public sealed record AppSettings
     public AudioTuning Audio { get; init; } = new();
 
     /// <summary>
-    /// Elaborazione automatica del microfono: controllo del livello e riduzione del
-    /// rumore ambientale.
+    /// Elaborazione del microfono: guadagno manuale, controllo automatico del livello e
+    /// riduzione del rumore ambientale.
     /// </summary>
     /// <remarks>
     /// Spenta per impostazione predefinita, anche in un file di configurazione scritto
     /// da una versione che non la conosceva: la proprietà manca, e il valore di
-    /// partenza è «nessuna elaborazione». Vedi <see cref="MicrophoneProcessing"/>.
+    /// partenza è «nessuna elaborazione». Lo stesso vale per il solo guadagno, che in un
+    /// file scritto prima che esistesse si legge zero. Vedi <see cref="MicrophoneProcessing"/>.
     /// </remarks>
     public MicrophoneProcessing MicrophoneProcessing { get; init; } = new();
 

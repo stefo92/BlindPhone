@@ -1320,7 +1320,49 @@
                         <Label Target="{Binding ElementName=MicDevice}" Content="_Microfono" />
                         <ComboBox x:Name="MicDevice" FontSize="16" MinHeight="36"
                                   AutomationProperties.Name="Dispositivo del microfono"
-                                  AutomationProperties.HelpText="Il microfono da cui parli. Il cambio vale dalla chiamata successiva: una conversazione gia' in corso non si sposta." />
+                                  AutomationProperties.HelpText="Il microfono da cui parli. Il cambio vale dalla chiamata successiva: una conversazione gia' in corso non si sposta."
+                                  SelectionChanged="OnMicDeviceChanged" />
+
+                        <!--
+                            GUADAGNO DEL MICROFONO.
+
+                            Sta sotto il dispositivo come gli altri volumi, e prima della
+                            sezione dell'elaborazione: quella si presenta come «due
+                            correzioni automatiche», e il cursore non e' automatico.
+
+                            VALE MENTRE LO SI SPOSTA, a differenza degli altri cursori. Il
+                            microfono si regola ascoltando un'altra persona: si chiede
+                            «mi senti meglio?», si sposta, si richiede. Con il valore
+                            applicato solo da Salva, che chiude la finestra, bisognerebbe
+                            riaprire il pannello a ogni tentativo. Chiudendo senza
+                            salvare torna il valore salvato: vedi OnMicGainChanged.
+
+                            Niente tasto di accesso, come per gli altri cursori: ci si
+                            arriva col Tab dal microfono, o con Alt Z.
+                        -->
+                        <Label Target="{Binding ElementName=MicGain}" Content="Guadagno del microfono" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MaxWidth="480" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="MicGain" Style="{StaticResource GainSlider}"
+                                    AutomationProperties.Name="Guadagno del microfono, in decibel"
+                                    AutomationProperties.HelpText="Alza o abbassa la voce che trasmetti. Zero la lascia com'e'. Da meno 12 a piu' 18 decibel: freccia su o destra alza di 1, freccia giu' o sinistra abbassa di 1, Pagina su e Pagina giu' di 6, Inizio e Fine portano al minimo e al massimo. Ogni 6 decibel la voce raddoppia. Vale subito, anche sulla chiamata in corso: chiedi all'interlocutore se ti sente meglio. Se chiudi senza salvare torna com'era."
+                                    ValueChanged="OnMicGainChanged" />
+                            <!-- Scritto dal codice con MicrophoneProcessing.DescribeGain: lo
+                                 stesso «+6 dB» del rapporto diagnostico, segno compreso. -->
+                            <TextBlock x:Name="MicGainValue" Grid.Column="1" MinWidth="56" Margin="12,0,0,0"
+                                       VerticalAlignment="Center" TextAlignment="Right"
+                                       Text="0 dB" />
+                        </Grid>
+
+                        <TextBlock x:Name="MicGainHint"
+                                   TextWrapping="Wrap"
+                                   Margin="0,8,0,4"
+                                   Text=""
+                                   AutomationProperties.Name="Effetto del guadagno del microfono"
+                                   AutomationProperties.LiveSetting="Polite" />
 
                         <!--
                             ELABORAZIONE DEL MICROFONO.

@@ -1520,9 +1520,35 @@ tasto si prende con `RegisterHotKey` solo mentre una chiamata squilla o è in co
 e in quel tempo non arriva ai lettori multimediali, da qualunque tastiera venga
 premuto. Torna a loro appena la postazione è a riposo.
 
+## Guadagno del microfono
+
+*Impostazioni → Audio → Guadagno del microfono*, subito sotto la scelta del microfono.
+
+Un cursore in **decibel, da −12 a +18**, che parte da **0**: la voce passa com'è, e una
+postazione che si aggiorna non cambia suono finché nessuno lo tocca. Freccia su o giù
+sposta di 1 dB, Pagina su e giù di 6 — ogni 6 dB la voce raddoppia.
+
+- **Vale mentre lo si sposta**, anche sulla chiamata in corso: si chiede
+  all'interlocutore se sente meglio, si sposta, si richiede. Chiudendo senza salvare
+  torna il valore salvato.
+- **Agisce solo sulla voce che BlindPhone trasmette**, in testa all'elaborazione: non
+  tocca il livello del microfono di Windows, né le altre applicazioni. Sopra 0 dB si
+  accende il limitatore a −1 dBFS, così un'esclamazione non gracchia.
+- **Non migliora il rapporto fra voce e rumore**: alza anche il fruscio e la stanza. Con il
+  controllo automatico del livello acceso conta poco, perché il livello finale lo
+  decide lui.
+- **Il livello del microfono in Windows si legge, non si scrive.** Se è silenziato o sotto
+  il 50 %, il commento sotto il cursore lo dice, perché è la causa più frequente di «mi
+  sentono piano» e va corretta lì. Il rapporto diagnostico riporta guadagno e livello di
+  Windows accanto al microfono.
+
+Il campo `volume` della via del microfono nel file di configurazione è ignorato, e lo è
+sempre stato: il guadagno è `microphoneProcessing.gainDb`. Analisi e decisioni in
+[docs/ANALISI-GUADAGNO-MICROFONO.md](docs/ANALISI-GUADAGNO-MICROFONO.md).
+
 ## Elaborazione del microfono
 
-*Impostazioni → Audio → Elaborazione del microfono*, sotto la scelta del microfono.
+*Impostazioni → Audio → Elaborazione del microfono*, sotto il guadagno del microfono.
 
 Due correzioni automatiche della voce che si trasmette, **spente di partenza**:
 
@@ -1543,8 +1569,8 @@ quanto ritardo aggiungeva.
 Non c'è codice scritto da zero e non c'è una dipendenza nuova: gli effetti sono quelli
 di `NAudio.Effects`, già nel pacchetto NAudio 3.1 che il prodotto usa per WASAPI.
 SIPSorcery non offre niente del genere — la sola «AGC» che contiene appartiene al
-decodificatore G.729 e non tocca il microfono. La catena è, nell'ordine, riduzione
-del rumore, controllo del livello, limitatore, e lavora sulla voce già alla frequenza
+decodificatore G.729 e non tocca il microfono. La catena è, nell'ordine, guadagno
+manuale, riduzione del rumore, controllo del livello, limitatore, e lavora sulla voce già alla frequenza
 del codec, a pacchetti da 20 ms.
 
 Misurato su segnali di prova — voce sintetica con pause, rumore bianco, rosa e ronzio —

@@ -209,9 +209,45 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
         Volatile.Write(ref _microphoneProcessing, sanitized);
 
         _log.LogInformation(
-            "Elaborazione del microfono: controllo del livello {AutoGain}, riduzione del rumore {Noise}",
+            "Elaborazione del microfono: guadagno {Gain}, controllo del livello {AutoGain}, riduzione del rumore {Noise}",
+            MicrophoneProcessing.DescribeGain(sanitized.Gain),
             sanitized.AutoGain ? "attivo" : "spento",
             sanitized.Level);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <para>
+    /// Livello e muto dell'endpoint di cattura, cioè quelli del cursore del microfono
+    /// nelle impostazioni audio di Windows. <b>Solo lettura</b>: vedi
+    /// <see cref="CaptureSystemLevel"/>.
+    /// </para>
+    /// <para>
+    /// Qualunque errore — dispositivo scollegato, driver che non espone il volume — si
+    /// traduce in <c>null</c>: è un'informazione in più per l'operatore, e la sua
+    /// mancanza non deve impedire di aprire il pannello o di comporre il rapporto.
+    /// </para>
+    /// </remarks>
+    public CaptureSystemLevel? GetCaptureSystemLevel(string? deviceId)
+    {
+        try
+        {
+            using var device = deviceId is null
+                ? _enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications)
+                : _enumerator.GetDevice(deviceId);
+
+            if (device.DataFlow != DataFlow.Capture) return null;
+
+            var volume = device.AudioEndpointVolume;
+            var percent = (int)Math.Round(Math.Clamp(volume.MasterVolumeLevelScalar, 0f, 1f) * 100);
+
+            return new CaptureSystemLevel(percent, volume.Mute);
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "Lettura del livello del microfono in Windows non riuscita");
+            return null;
+        }
     }
 
     /// <inheritdoc />

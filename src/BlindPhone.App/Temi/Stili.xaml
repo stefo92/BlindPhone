@@ -805,6 +805,28 @@
         <Setter Property="IsSnapToTickEnabled" Value="True" />
     </Style>
 
+    <!--
+        Il cursore di un guadagno: decibel interi da -12 a +18, uno per freccia e sei
+        per Pagina su o giu'. Sei decibel sono il raddoppio della voce, ed e' il passo
+        che ha senso fare quando l'interlocutore dice «non ti sento».
+
+        IN DECIBEL E NON IN PERCENTUALE. Un guadagno deve poter superare il cento, e in
+        percentuale i passi sarebbero disuguali: da 100 a 200 c'e' lo stesso salto che
+        da 400 a 800. Lo zero vuol dire «com'e'», e lo screen reader lo legge cosi'.
+
+        I limiti sono gli stessi di MicrophoneProcessing.MinGainDb e MaxGainDb: una
+        prova li confronta, perche' un cursore che arriva piu' in la' di quanto il
+        motore accetta si fermerebbe in silenzio al limite.
+    -->
+    <Style x:Key="GainSlider" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+        <Setter Property="Minimum" Value="-12" />
+        <Setter Property="Maximum" Value="18" />
+        <Setter Property="SmallChange" Value="1" />
+        <Setter Property="LargeChange" Value="6" />
+        <Setter Property="TickFrequency" Value="1" />
+        <Setter Property="IsSnapToTickEnabled" Value="True" />
+    </Style>
+
     <!-- ==================== TABELLE ED ELENCHI ==================== -->
 
     <!--

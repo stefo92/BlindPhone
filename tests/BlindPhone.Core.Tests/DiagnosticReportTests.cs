@@ -163,4 +163,34 @@ public sealed class DiagnosticReportTests
 
         Assert.DoesNotContain("Contatori del percorso audio", testo, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void GuadagnoELivelloDiWindowsStannoAccantoAlMicrofono()
+    {
+        // Sono le due cose da guardare davanti a «mi sentono piano»: quanto alza
+        // BlindPhone, e quanto e' basso o se e' muto il microfono in Windows.
+        var testo = DiagnosticReport.Build(Fotografia() with
+        {
+            MicrophoneGain = "+6 dB",
+            MicrophoneSystemLevel = "35 %, non silenziato",
+        });
+
+        var microfono = testo.IndexOf("Microfono: Microfono (EPOS PC 7 USB)", StringComparison.Ordinal);
+        var guadagno = testo.IndexOf("Guadagno del microfono: +6 dB", StringComparison.Ordinal);
+        var windows = testo.IndexOf("Microfono in Windows: 35 %, non silenziato", StringComparison.Ordinal);
+        var conversazione = testo.IndexOf("Conversazione: ", StringComparison.Ordinal);
+
+        Assert.True(microfono >= 0 && guadagno > microfono && windows > guadagno && conversazione > windows, testo);
+    }
+
+    [Fact]
+    public void UnaFotografiaSenzaIDatiDelMicrofonoNonScriveRigheVuote()
+    {
+        // Composta da chi non conosce i due campi: meglio nessuna riga che una riga
+        // che dice «non configurato» per un guadagno che c'e'.
+        var testo = DiagnosticReport.Build(Fotografia());
+
+        Assert.DoesNotContain("Guadagno del microfono", testo, StringComparison.Ordinal);
+        Assert.DoesNotContain("Microfono in Windows", testo, StringComparison.Ordinal);
+    }
 }

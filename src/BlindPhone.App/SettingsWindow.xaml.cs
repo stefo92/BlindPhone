@@ -178,6 +178,10 @@ public partial class SettingsWindow : Window
         _sqlServerDatabaseTimer.Tick += OnSqlServerDatabaseTick;
         Closed += (_, _) => _sqlServerDatabaseTimer.Stop();
 
+        // Il guadagno del microfono si prova mentre si sposta il cursore: chiudendo
+        // senza salvare va tolto. Vedi OnMicGainChanged.
+        Closed += (_, _) => RestoreMicGainPreview();
+
         LoadDevices();
         LoadSettings(_settingsService.Current);
         LoadProductInfo();
@@ -1043,7 +1047,9 @@ public partial class SettingsWindow : Window
         // in costruzione leggerebbero l'una il valore nuovo e l'altro quello vecchio.
         MicAutoGain.IsChecked = settings.MicrophoneProcessing.AutoGain;
         SelectByTag(MicNoiseSuppression, settings.MicrophoneProcessing.Level.ToString());
+        MicGain.Value = settings.MicrophoneProcessing.Gain;
         UpdateMicProcessingHint();
+        UpdateMicGainHint();
 
         RingtonePath.Text = settings.RingtonePath ?? string.Empty;
         UpdateRingtoneHint();
@@ -2490,7 +2496,112 @@ public partial class SettingsWindow : Window
     // Elaborazione del microfono
     // -----------------------------------------------------------------------
 
-    private void OnMicProcessingChanged(object sender, RoutedEventArgs e) => UpdateMicProcessingHint();
+    private void OnMicProcessingChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateMicProcessingHint();
+
+        // Il commento del guadagno dice se il controllo automatico e' acceso: con lui
+        // acceso il cursore conta poco, e chi lo sposta deve saperlo.
+        UpdateMicGainHint();
+    }
+
+    // -----------------------------------------------------------------------
+    // Guadagno del microfono
+    // -----------------------------------------------------------------------
+
+    /// <summary>Livello e muto in Windows del microfono scelto nell'elenco, se leggibili.</summary>
+    private CaptureSystemLevel? _micSystemLevel;
+
+    /// <summary>Se il cursore del guadagno è stato provato sul motore audio.</summary>
+    private bool _micGainPreviewed;
+
+    /// <summary>
+    /// Rilegge il livello di Windows del microfono appena scelto.
+    /// </summary>
+    /// <remarks>
+    /// Del microfono scelto nell'elenco, anche se non ancora salvato: è quello di cui
+    /// l'operatore sta decidendo, e il commento deve parlare di lui. Si legge qui e non
+    /// a ogni spostamento del cursore, perché il livello di Windows non cambia mentre
+    /// si preme una freccia.
+    /// </remarks>
+    private void OnMicDeviceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MicDevice is null) return;
+
+        _micSystemLevel = _audio.GetCaptureSystemLevel(SelectedTag(MicDevice));
+        UpdateMicGainHint();
+    }
+
+    /// <summary>
+    /// Applica subito il guadagno del cursore, anche alla chiamata in corso.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>A differenza degli altri cursori, vale mentre lo si sposta.</b> Il microfono
+    /// si regola ascoltando un'altra persona: si chiede all'interlocutore se sente
+    /// meglio, si sposta di un passo, si richiede. Con il valore applicato solo da
+    /// Salva, che chiude la finestra, bisognerebbe riaprire il pannello e ritrovare il
+    /// cursore a ogni tentativo.
+    /// </para>
+    /// <para>
+    /// Si prova il solo guadagno, sopra l'elaborazione <b>salvata</b>: la casella del
+    /// controllo automatico e l'elenco della riduzione del rumore valgono, come prima,
+    /// dal salvataggio.
+    /// </para>
+    /// <para>
+    /// <b>Chiudendo senza salvare torna il valore salvato, sempre</b>: vedi
+    /// <see cref="RestoreMicGainPreview"/>. È la stessa regola della prova dei volumi:
+    /// un guadagno provato a +18 e lasciato lì con Annulla resterebbe attivo mentre il
+    /// pannello, riaperto, mostrerebbe il valore di prima.
+    /// </para>
+    /// </remarks>
+    private void OnMicGainChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        UpdateMicGainHint();
+
+        // Durante la costruzione della finestra il cursore si sta solo caricando.
+        if (!IsLoaded || MicGain is null) return;
+
+        var salvata = _settingsService.Current.MicrophoneProcessing;
+        _audio.SetMicrophoneProcessing(salvata with { GainDb = (float)Math.Round(MicGain.Value) });
+        _micGainPreviewed = true;
+    }
+
+    /// <summary>
+    /// Rimette sul motore l'elaborazione salvata, se il cursore è stato provato.
+    /// </summary>
+    /// <remarks>
+    /// Si chiama alla chiusura della finestra, comunque avvenga: Salva, Annulla, Esc o
+    /// la crocetta. Dopo un salvataggio non cambia niente, perché il valore salvato è
+    /// quello appena applicato e il motore ignora un'elaborazione uguale a quella che
+    /// ha; dopo un Annulla toglie la prova.
+    /// </remarks>
+    private void RestoreMicGainPreview()
+    {
+        if (!_micGainPreviewed) return;
+
+        _micGainPreviewed = false;
+        _audio.SetMicrophoneProcessing(_settingsService.Current.MicrophoneProcessing);
+    }
+
+    /// <summary>Aggiorna il commento sotto il cursore del guadagno.</summary>
+    /// <remarks>
+    /// Chiamato anche mentre la finestra si sta costruendo, quando uno dei controlli può
+    /// non esistere ancora: in quel caso non fa niente.
+    /// </remarks>
+    private void UpdateMicGainHint()
+    {
+        if (MicGainHint is null || MicGain is null || MicAutoGain is null) return;
+
+        // Il numero accanto al cursore, per chi guarda: non e' focalizzabile, e lo
+        // screen reader legge il valore dal cursore stesso.
+        if (MicGainValue is not null) MicGainValue.Text = MicrophoneProcessing.DescribeGain((float)Math.Round(MicGain.Value));
+
+        LiveRegion.Update(MicGainHint, CommentoGuadagnoMicrofono.Testo(
+            Math.Round(MicGain.Value),
+            MicAutoGain.IsChecked == true,
+            _micSystemLevel));
+    }
 
     /// <summary>
     /// Descrive a voce che cosa produce la scelta fatta.
@@ -3424,6 +3535,7 @@ public partial class SettingsWindow : Window
             {
                 AutoGain = MicAutoGain.IsChecked == true,
                 NoiseSuppression = ParseEnum(SelectedTag(MicNoiseSuppression), NoiseSuppressionLevel.Off),
+                GainDb = (float)Math.Round(MicGain.Value),
             },
             Headset = current.Headset with
             {
@@ -4055,7 +4167,8 @@ public partial class SettingsWindow : Window
             _ => null,
         };
 
-        // Il microfono non ha un cursore: la prova va com'e'.
+        // Il microfono non ha un volume di via: il suo guadagno si prova da solo, mentre
+        // si sposta il cursore (OnMicGainChanged). La prova qui va com'e'.
         if (via is not (Slider cursore, float salvato))
         {
             await prova().ConfigureAwait(true);

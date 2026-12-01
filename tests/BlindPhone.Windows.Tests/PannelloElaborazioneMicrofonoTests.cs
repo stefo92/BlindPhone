@@ -1,4 +1,6 @@
 using System.Xml.Linq;
+using BlindPhone.App;
+using BlindPhone.Core.Abstractions;
 using BlindPhone.Core.Domain;
 using Xunit;
 
@@ -136,4 +138,142 @@ public sealed class PannelloElaborazioneMicrofonoTests
         Assert.Contains("AutoGain = MicAutoGain.IsChecked == true", codice, StringComparison.Ordinal);
         Assert.Contains("SelectedTag(MicNoiseSuppression)", codice, StringComparison.Ordinal);
     }
+
+    // -----------------------------------------------------------------------
+    // Guadagno del microfono
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void IlCursoreDelGuadagnoStaNellaSchedaAudioSottoIlMicrofono()
+    {
+        var documento = Finestra();
+        var scheda = Nominato(documento, "AudioTab");
+        var elementi = scheda.Descendants().ToList();
+
+        var microfono = elementi.IndexOf(Nominato(documento, "MicDevice"));
+        var cursore = elementi.IndexOf(Nominato(documento, "MicGain"));
+        var elaborazione = elementi.IndexOf(Nominato(documento, "MicAutoGain"));
+
+        // Nella scheda Audio vuol dire anche: bloccato con lei dal criterio, che ne
+        // disabilita l'intero contenuto. Subito dopo il microfono vuol dire: un Tab dalla
+        // scelta del microfono, come i volumi sotto i loro dispositivi.
+        Assert.True(microfono >= 0 && cursore > microfono && elaborazione > cursore,
+            "Il cursore del guadagno deve stare fra la scelta del microfono e l'elaborazione");
+    }
+
+    [Fact]
+    public void IlCursoreDelGuadagnoHaEtichettaNomeESpiegazione()
+    {
+        var documento = Finestra();
+        var cursore = Nominato(documento, "MicGain");
+
+        Assert.Contains("decibel", (string?)cursore.Attribute("AutomationProperties.Name") ?? string.Empty, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace((string?)cursore.Attribute("AutomationProperties.HelpText")));
+
+        // L'etichetta collegata e' anche quello che la ricerca per nome (Alt Z) indicizza.
+        var etichetta = documento.Descendants(P + "Label")
+            .SingleOrDefault(l => ((string?)l.Attribute("Target"))?.Contains("ElementName=MicGain", StringComparison.Ordinal) == true);
+
+        Assert.NotNull(etichetta);
+        Assert.Equal("Guadagno del microfono", (string?)etichetta!.Attribute("Content"));
+    }
+
+    [Fact]
+    public void IlCommentoDelGuadagnoEUnaRegioneDinamica()
+        => Assert.Equal("Polite", (string?)Nominato(Finestra(), "MicGainHint").Attribute("AutomationProperties.LiveSetting"));
+
+    [Fact]
+    public void ILimitiDelCursoreSonoQuelliDelMotore()
+    {
+        var stili = XDocument.Load(Percorso(Path.Combine("Temi", "Stili.xaml")));
+
+        var stile = stili.Descendants(P + "Style").Single(s => (string?)s.Attribute(X + "Key") == "GainSlider");
+
+        double Valore(string proprieta) => double.Parse(
+            (string)stile.Elements(P + "Setter").Single(s => (string?)s.Attribute("Property") == proprieta).Attribute("Value")!,
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        // Un cursore che arriva piu' in la' di quanto il motore accetta si fermerebbe in
+        // silenzio al limite, mentre il numero accanto continuerebbe a salire.
+        Assert.Equal(MicrophoneProcessing.MinGainDb, Valore("Minimum"));
+        Assert.Equal(MicrophoneProcessing.MaxGainDb, Valore("Maximum"));
+        Assert.Equal(1, Valore("SmallChange"));
+        Assert.Equal(6, Valore("LargeChange"));
+        Assert.Equal("GainSlider", ((string?)Nominato(Finestra(), "MicGain").Attribute("Style"))?.Split(' ', '}')[1]);
+    }
+
+    [Fact]
+    public void CaricamentoESalvataggioToccanoIlGuadagno()
+    {
+        var codice = File.ReadAllText(Percorso("SettingsWindow.xaml.cs"));
+
+        Assert.Contains("MicGain.Value = settings.MicrophoneProcessing.Gain", codice, StringComparison.Ordinal);
+        Assert.Contains("GainDb = (float)Math.Round(MicGain.Value)", codice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LaProvaDelGuadagnoSiToglieChiudendoLaFinestra()
+    {
+        var codice = File.ReadAllText(Percorso("SettingsWindow.xaml.cs"));
+
+        // Alla chiusura, comunque avvenga — Salva, Annulla, Esc, la crocetta — torna sul
+        // motore l'elaborazione salvata. Senza, un +18 provato e lasciato con Annulla
+        // resterebbe attivo mentre il pannello riaperto mostra il valore di prima.
+        Assert.Contains("Closed += (_, _) => RestoreMicGainPreview();", codice, StringComparison.Ordinal);
+        Assert.Contains("_audio.SetMicrophoneProcessing(_settingsService.Current.MicrophoneProcessing);", codice, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
+    // Commento sotto il cursore
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(0, "passa com'è")]
+    [InlineData(6, "viene alzata")]
+    [InlineData(-3, "viene abbassata")]
+    public void IlCommentoDiceSeLaVoceVieneAlzataOAbbassata(double guadagno, string atteso)
+        => Assert.Contains(atteso, CommentoGuadagnoMicrofono.Testo(guadagno, false, null), StringComparison.Ordinal);
+
+    [Fact]
+    public void IlCommentoNonContieneIlNumero()
+    {
+        // Il numero lo dice gia' lo screen reader sul cursore. Nel commento cambierebbe a
+        // ogni pressione della freccia, e l'area dinamica la leggerebbe una seconda volta.
+        Assert.Equal(
+            CommentoGuadagnoMicrofono.Testo(3, false, null),
+            CommentoGuadagnoMicrofono.Testo(12, false, null));
+    }
+
+    [Fact]
+    public void ConIlControlloAutomaticoIlCommentoAvverteCheIlCursoreContaPoco()
+    {
+        Assert.Contains("controllo automatico", CommentoGuadagnoMicrofono.Testo(6, true, null), StringComparison.Ordinal);
+
+        // A zero non c'e' niente da avvertire.
+        Assert.DoesNotContain("controllo automatico", CommentoGuadagnoMicrofono.Testo(0, true, null), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnMicrofonoSilenziatoInWindowsVieneDetto()
+    {
+        var testo = CommentoGuadagnoMicrofono.Testo(0, false, new CaptureSystemLevel(80, IsMuted: true));
+
+        Assert.Contains("silenziato", testo, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(25, true)]
+    [InlineData(49, true)]
+    [InlineData(50, false)]
+    [InlineData(100, false)]
+    public void UnMicrofonoBassoInWindowsVieneDetto(int percento, bool detto)
+    {
+        var testo = CommentoGuadagnoMicrofono.Testo(0, false, new CaptureSystemLevel(percento, IsMuted: false));
+
+        Assert.Equal(detto, testo.Contains($"al {percento} per cento", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SenzaLivelloDiWindowsNonSiDiceNiente()
+        => Assert.DoesNotContain("Windows", CommentoGuadagnoMicrofono.Testo(6, false, null), StringComparison.Ordinal);
 }

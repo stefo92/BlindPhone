@@ -229,7 +229,14 @@ public sealed record TelemetryFacts
     /// <summary>Cifratura della voce dell'account attivo: disabilitata, preferita, obbligatoria.</summary>
     public string VoiceEncryption { get; init; } = "disabilitata";
 
-    /// <summary>Se il controllo del livello o la riduzione del rumore sono accesi.</summary>
+    /// <summary>
+    /// Se il guadagno del microfono è diverso da zero, o il controllo del livello o la
+    /// riduzione del rumore sono accesi.
+    /// </summary>
+    /// <remarks>
+    /// Un solo sì o no, come prima: il valore del guadagno non parte, perché dice come
+    /// parla una persona e non come si usa il programma.
+    /// </remarks>
     public bool MicrophoneProcessing { get; init; }
 
     /// <summary>Se i tasti rapidi sono scritti sui pulsanti.</summary>

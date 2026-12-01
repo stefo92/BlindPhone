@@ -35,6 +35,45 @@ public enum AudioRoute
 public sealed record AudioDeviceInfo(string Id, string Name, bool IsCapture, bool IsDefault);
 
 /// <summary>
+/// Il livello e il muto di un microfono così come li ha impostati Windows.
+/// </summary>
+/// <param name="Percent">Livello del microfono in Windows, da 0 a 100.</param>
+/// <param name="IsMuted"><c>true</c> se il microfono è silenziato in Windows.</param>
+/// <remarks>
+/// <para>
+/// <b>Si legge, non si scrive.</b> È un'impostazione di sistema condivisa con tutte le
+/// altre applicazioni: cambiarla da qui cambierebbe il microfono anche per Teams e
+/// Zoom, e resterebbe cambiata dopo la chiusura. Il guadagno di BlindPhone è un'altra
+/// cosa, e agisce solo sulla voce che BlindPhone trasmette.
+/// </para>
+/// <para>
+/// Serve a rispondere a «mi sentono piano»: un microfono al venti per cento o
+/// silenziato in Windows è la causa più probabile, e chi non vede lo schermo non ha
+/// un modo semplice di accorgersene.
+/// </para>
+/// </remarks>
+public sealed record CaptureSystemLevel(int Percent, bool IsMuted)
+{
+    /// <summary>
+    /// Sotto questo livello il pannello consiglia di alzare il microfono in Windows
+    /// prima di toccare il guadagno di BlindPhone.
+    /// </summary>
+    /// <remarks>
+    /// A metà corsa il livello di Windows lascia sei decibel o più sul tavolo, e
+    /// recuperarli lì, quando agisce prima della conversione, non alza il fruscio come
+    /// li alzerebbe il guadagno digitale. La soglia va confermata sui livelli reali di
+    /// qualche postazione: vedi docs/ANALISI-GUADAGNO-MICROFONO.md, verifica V2.
+    /// </remarks>
+    public const int LowPercent = 50;
+
+    /// <summary>Se vale la pena dirlo all'operatore: silenziato, o sotto la soglia.</summary>
+    public bool NeedsAttention => IsMuted || Percent < LowPercent;
+
+    /// <summary>Descrizione per il rapporto diagnostico: «35 %, non silenziato».</summary>
+    public string Describe() => $"{Percent} %, {(IsMuted ? "SILENZIATO" : "non silenziato")}";
+}
+
+/// <summary>
 /// Motore audio: enumerazione dei dispositivi, instradamento, gestione del
 /// collegamento a caldo.
 /// </summary>
@@ -71,6 +110,24 @@ public interface IAudioEngine : IAsyncDisposable
     /// subito invece di aspettare la chiamata successiva.
     /// </remarks>
     void SetMicrophoneProcessing(MicrophoneProcessing processing);
+
+    /// <summary>
+    /// Legge il livello e il muto che Windows ha impostato per un microfono.
+    /// </summary>
+    /// <param name="deviceId">
+    /// Identificativo del microfono, oppure <c>null</c> per il predefinito di sistema
+    /// per le comunicazioni.
+    /// </param>
+    /// <returns>
+    /// Il livello, oppure <c>null</c> se il dispositivo non c'è o non lo espone: in
+    /// quel caso non c'è niente da dire all'operatore.
+    /// </returns>
+    /// <remarks>
+    /// Solo lettura: vedi <see cref="CaptureSystemLevel"/>. L'implementazione
+    /// predefinita non sa leggere niente, così i motori finti dei collaudi non devono
+    /// dichiarare livelli che non hanno.
+    /// </remarks>
+    CaptureSystemLevel? GetCaptureSystemLevel(string? deviceId) => null;
 
     /// <summary>Riproduce un file audio su una via specifica.</summary>
     /// <param name="route">Via su cui riprodurre.</param>

@@ -119,4 +119,84 @@ public sealed class ElaborazioneMicrofonoDominioTests
 
         Assert.False(riletto.IsActive);
     }
+
+    // -----------------------------------------------------------------------
+    // Guadagno manuale
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void IlGuadagnoParteDaZero()
+    {
+        Assert.Equal(0f, new MicrophoneProcessing().GainDb);
+        Assert.Equal(0f, MicrophoneProcessing.None.Gain);
+    }
+
+    [Theory]
+    [InlineData(0f, false)]
+    [InlineData(6f, true)]
+    [InlineData(-3f, true)]
+    public void IlSoloGuadagnoDiversoDaZeroAccendeLElaborazione(float guadagno, bool attesa)
+        => Assert.Equal(attesa, new MicrophoneProcessing { GainDb = guadagno }.IsActive);
+
+    [Theory]
+    [InlineData(40f, 18f)]
+    [InlineData(-40f, -12f)]
+    [InlineData(18f, 18f)]
+    [InlineData(-12f, -12f)]
+    [InlineData(7f, 7f)]
+    public void IlGuadagnoStaFraMeno12EPiu18(float scritto, float atteso)
+    {
+        var impostazione = new MicrophoneProcessing { GainDb = scritto };
+
+        // Un file modificato a mano puo' chiedere +40 dB: si ferma al massimo del
+        // cursore, che e' quello che il pannello mostrerebbe riaprendolo.
+        Assert.Equal(atteso, impostazione.Gain);
+        Assert.Equal(atteso, impostazione.Sanitized().GainDb);
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void UnGuadagnoCheNonEUnNumeroEquivaleAZero(float strano)
+    {
+        var impostazione = new MicrophoneProcessing { GainDb = strano };
+
+        Assert.Equal(0f, impostazione.Gain);
+        Assert.False(impostazione.IsActive);
+    }
+
+    [Fact]
+    public void IlGuadagnoSiScriveESiRilegge()
+    {
+        var originale = new MicrophoneProcessing { GainDb = 6f, NoiseSuppression = NoiseSuppressionLevel.Light };
+        var json = JsonSerializer.Serialize(originale, OpzioniFile);
+
+        Assert.Contains("\"gainDb\": 6", json, StringComparison.Ordinal);
+
+        // Il valore ricondotto ai limiti e' derivato, come il livello: non sta nel file.
+        Assert.DoesNotContain("\"gain\"", json, StringComparison.Ordinal);
+
+        Assert.Equal(originale, JsonSerializer.Deserialize<MicrophoneProcessing>(json, OpzioniFile));
+    }
+
+    [Fact]
+    public void UnFileScrittoPrimaDelGuadagnoLoLeggeZero()
+    {
+        // Una postazione che aggiorna con l'AGC acceso deve restare esattamente com'era:
+        // il guadagno manuale non c'era, e non deve comparire.
+        var riletto = JsonSerializer.Deserialize<MicrophoneProcessing>(
+            """{ "autoGain": true, "noiseSuppression": "Medium" }""", OpzioniFile)!;
+
+        Assert.Equal(0f, riletto.GainDb);
+        Assert.Equal(new MicrophoneProcessing { AutoGain = true, NoiseSuppression = NoiseSuppressionLevel.Medium }, riletto);
+    }
+
+    [Theory]
+    [InlineData(0f, "0 dB")]
+    [InlineData(6f, "+6 dB")]
+    [InlineData(-3f, "-3 dB")]
+    [InlineData(18f, "+18 dB")]
+    public void IlGuadagnoSiDiceColSegno(float guadagno, string atteso)
+        => Assert.Equal(atteso, MicrophoneProcessing.DescribeGain(guadagno));
 }

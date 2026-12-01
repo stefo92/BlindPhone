@@ -81,6 +81,23 @@ public sealed class AudioSettingsApplierTests
     }
 
     [Fact]
+    public void IlVecchioVolumeDelMicrofonoNonVieneApplicato()
+    {
+        var motore = new MotoreFinto();
+
+        // Il campo c'e' nel file da sempre e la cattura non l'ha mai letto. Il livello
+        // della voce trasmessa e' il guadagno dell'elaborazione: dare un significato al
+        // vecchio campo adesso applicherebbe di colpo un valore scritto a mano anni fa.
+        AudioSettingsApplier.Apply(motore, new AppSettings
+        {
+            Microphone = new AudioRouteSettings("mic-1", "Microfono", 0.3f),
+        });
+
+        Assert.Equal("mic-1", motore.Dispositivi[AudioRoute.Microphone]);
+        Assert.False(motore.Volumi.ContainsKey(AudioRoute.Microphone));
+    }
+
+    [Fact]
     public void LElaborazioneDelMicrofonoViaggiaConLeAltreImpostazioniAudio()
     {
         var motore = new MotoreFinto();

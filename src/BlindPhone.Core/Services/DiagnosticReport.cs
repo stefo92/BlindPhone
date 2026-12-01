@@ -113,6 +113,23 @@ public sealed record DiagnosticSnapshot
     /// <summary>Dispositivo del microfono.</summary>
     public string Microphone { get; init; } = string.Empty;
 
+    /// <summary>Guadagno del microfono impostato in BlindPhone: «0 dB», «+6 dB».</summary>
+    /// <remarks>
+    /// Va accanto al microfono perché è la prima cosa da guardare davanti a «mi sentono
+    /// piano» o «mi sentono gracchiare»: dalla configurazione, quindi anche fuori dalle
+    /// chiamate, mentre l'elaborazione in corso compare fra i contatori della chiamata.
+    /// </remarks>
+    public string MicrophoneGain { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Livello e muto del microfono in Windows, oppure «non disponibile».
+    /// </summary>
+    /// <remarks>
+    /// Un microfono al venti per cento o silenziato in Windows è la causa più probabile
+    /// di «mi sentono piano», e da BlindPhone non si vede altrimenti.
+    /// </remarks>
+    public string MicrophoneSystemLevel { get; init; } = string.Empty;
+
     /// <summary>Dispositivo della conversazione.</summary>
     public string Conversation { get; init; } = string.Empty;
 
@@ -255,6 +272,19 @@ public static class DiagnosticReport
 
         Sezione(text, "Audio");
         Voce(text, "Microfono", snapshot.Microphone);
+
+        // Campi nuovi: un'istantanea composta da chi non li conosce li lascia vuoti, e
+        // una riga vuota direbbe meno di nessuna riga.
+        if (!string.IsNullOrWhiteSpace(snapshot.MicrophoneGain))
+        {
+            Voce(text, "Guadagno del microfono", snapshot.MicrophoneGain);
+        }
+
+        if (!string.IsNullOrWhiteSpace(snapshot.MicrophoneSystemLevel))
+        {
+            Voce(text, "Microfono in Windows", snapshot.MicrophoneSystemLevel);
+        }
+
         Voce(text, "Conversazione", snapshot.Conversation);
         Voce(text, "Suoneria", snapshot.Ringer);
         Voce(text, "Annunci", snapshot.Announcements);

@@ -207,4 +207,115 @@ public sealed class ImpostazioniElaborazioneMicrofonoTests : IDisposable
 
         Assert.Equal(propria, _impostazioni.Current.MicrophoneProcessing);
     }
+
+    // -----------------------------------------------------------------------
+    // Guadagno del microfono
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void IlGuadagnoSiSalvaESiRileggeDalFile()
+    {
+        _impostazioni.Load();
+
+        var scelta = new MicrophoneProcessing { GainDb = 9f };
+        Assert.True(_impostazioni.Save(_impostazioni.Current with { MicrophoneProcessing = scelta }));
+
+        var riletto = new SettingsService(_impostazioni.DataDirectory).Load();
+
+        Assert.Equal(9f, riletto.MicrophoneProcessing.GainDb);
+    }
+
+    [Fact]
+    public void IlFileDiUnaVersionePrecedenteLeggeIlGuadagnoAZero()
+    {
+        _impostazioni.Load();
+        Assert.True(_impostazioni.Save(_impostazioni.Current with
+        {
+            MicrophoneProcessing = new MicrophoneProcessing { AutoGain = true },
+        }));
+
+        // Si toglie dal file il solo guadagno, come se lo avesse scritto la 1.0.26.
+        var testo = File.ReadAllText(_impostazioni.SettingsPath);
+        var radice = System.Text.Json.Nodes.JsonNode.Parse(testo)!.AsObject();
+        var elaborazione = radice["microphoneProcessing"]!.AsObject();
+        Assert.True(elaborazione.Remove("gainDb"), "Il guadagno non e' nel file con il nome atteso");
+        File.WriteAllText(_impostazioni.SettingsPath, radice.ToJsonString());
+
+        var riletto = new SettingsService(_impostazioni.DataDirectory).Load();
+
+        // Tutto com'era: l'AGC acceso resta acceso, e il guadagno non compare.
+        Assert.Equal(new MicrophoneProcessing { AutoGain = true }, riletto.MicrophoneProcessing);
+    }
+
+    [Fact]
+    public void IlGuadagnoArrivaAlMotoreAudio()
+    {
+        var motore = NuovoMotore();
+
+        AudioSettingsApplier.Apply(motore, new AppSettings
+        {
+            MicrophoneProcessing = new MicrophoneProcessing { GainDb = -4f },
+        });
+
+        Assert.Equal(-4f, motore.MicrophoneProcessing.GainDb);
+        Assert.True(motore.MicrophoneProcessing.IsActive);
+    }
+
+    [Fact]
+    public void UnGuadagnoFuoriLimiteArrivaAlMotoreLimitato()
+    {
+        var motore = NuovoMotore();
+
+        motore.SetMicrophoneProcessing(new MicrophoneProcessing { GainDb = 60f });
+
+        Assert.Equal(MicrophoneProcessing.MaxGainDb, motore.MicrophoneProcessing.GainDb);
+    }
+
+    [Fact]
+    public void IlPacchettoDiConfigurazionePortaIlGuadagno()
+    {
+        _impostazioni.Load();
+
+        var servizio = new ConfigurationBundleService(_impostazioni, new HotkeyProfileStore(_impostazioni.DataDirectory));
+        var scelta = new MicrophoneProcessing { GainDb = 6f };
+
+        var pacchetto = new ConfigurationBundle
+        {
+            Formato = ConfigurationBundle.FormatMarker,
+            Revisione = 3,
+            Sezioni = [SettingsSection.Audio],
+            Impostazioni = new AppSettings { MicrophoneProcessing = scelta },
+        };
+
+        Assert.True(servizio.Apply(pacchetto).Success);
+
+        // Un reparto che ha trovato il guadagno giusto per le sue cuffie lo distribuisce
+        // con il resto della sezione Audio.
+        Assert.Equal(6f, _impostazioni.Current.MicrophoneProcessing.GainDb);
+    }
+
+    [Fact]
+    public void IlLivelloDiWindowsSiLeggeSenzaErrori()
+    {
+        var motore = NuovoMotore();
+
+        // Su una macchina senza microfono la risposta e' null, su una con il microfono un
+        // livello fra 0 e 100: in nessun caso un'eccezione, che impedirebbe di aprire il
+        // pannello o di comporre il rapporto diagnostico.
+        var livello = motore.GetCaptureSystemLevel(null);
+        if (livello is not null) Assert.InRange(livello.Percent, 0, 100);
+
+        Assert.Null(motore.GetCaptureSystemLevel("{dispositivo-che-non-esiste}"));
+    }
+
+    [Fact]
+    public void UnAltoparlanteNonHaUnLivelloDaMicrofono()
+    {
+        var motore = NuovoMotore();
+        var altoparlante = motore.GetPlaybackDevices().FirstOrDefault();
+
+        // L'elenco del microfono contiene solo dispositivi di cattura, ma un identificativo
+        // vecchio nel file puo' puntare a qualunque cosa.
+        if (altoparlante is not null) Assert.Null(motore.GetCaptureSystemLevel(altoparlante.Id));
+    }
 }

@@ -6,8 +6,8 @@ using NAudio.Wave;
 namespace BlindPhone.Audio;
 
 /// <summary>
-/// Elabora la voce dell'operatore prima che venga codificata: riduzione del rumore
-/// ambientale e controllo automatico del livello.
+/// Elabora la voce dell'operatore prima che venga codificata: guadagno manuale,
+/// riduzione del rumore ambientale e controllo automatico del livello.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,11 +18,15 @@ namespace BlindPhone.Audio;
 /// appartiene al decodificatore G.729 e non agisce sul microfono.
 /// </para>
 /// <para>
-/// <b>L'ordine è quello che conta.</b> Prima la riduzione del rumore, poi il controllo
-/// del livello, poi il limitatore. Con l'ordine inverso il controllo del livello
-/// alzerebbe il rumore insieme alla voce e la riduzione dovrebbe poi toglierlo da un
-/// segnale più forte; il limitatore sta in fondo perché è la rete di sicurezza contro
-/// la saturazione che il guadagno può produrre su un attacco improvviso.
+/// <b>L'ordine è quello che conta.</b> Prima il guadagno manuale, poi la riduzione del
+/// rumore, poi il controllo del livello, poi il limitatore. Il guadagno manuale sta in
+/// testa come il livello d'ingresso di ogni catena audio: con il controllo del livello
+/// acceso conta poco, ed è giusto, perché messo dopo spingerebbe per tutto il tempo una
+/// voce già portata a -20 dBFS contro il limitatore. Con l'ordine inverso fra le altre
+/// due il controllo del livello alzerebbe il rumore insieme alla voce e la riduzione
+/// dovrebbe poi toglierlo da un segnale più forte; il limitatore sta in fondo perché è
+/// la rete di sicurezza contro la saturazione che il guadagno, manuale o automatico,
+/// può produrre su un attacco improvviso.
 /// </para>
 /// <para>
 /// <b>Gira sul thread della scheda audio</b>, ogni venti millisecondi. Per questo non
@@ -78,6 +82,16 @@ internal sealed class MicrophoneProcessor
     private LimiterEffect? _limiter;
     private float[] _backup = [];
 
+    // Guadagno manuale, lineare. Quello raggiunto alla fine dell'ultimo pacchetto e
+    // quello richiesto: quando sono diversi il pacchetto successivo passa dall'uno
+    // all'altro gradualmente. Vedi ApplyManualGain.
+    private float _manualGain = 1f;
+    private float _manualGainTarget = 1f;
+
+    // Se e' gia' passato almeno un pacchetto: prima non c'e' niente da sfumare, e il
+    // guadagno scelto vale dal primo campione della chiamata.
+    private bool _started;
+
     /// <summary>Crea il processore per una frequenza di campionamento.</summary>
     /// <param name="sampleRate">Frequenza della voce da elaborare, in Hz: quella del codec.</param>
     public MicrophoneProcessor(int sampleRate)
@@ -87,7 +101,12 @@ internal sealed class MicrophoneProcessor
     }
 
     /// <summary>Se almeno una funzione è attiva e funzionante.</summary>
-    public bool IsActive => _applied.IsActive && Fault is null;
+    /// <remarks>
+    /// Resta attiva anche il pacchetto dopo che il guadagno è tornato a zero, il tempo
+    /// di riportarlo a uno gradualmente: tornarci di colpo nel mezzo di una parola si
+    /// sentirebbe come un clic.
+    /// </remarks>
+    public bool IsActive => (_applied.IsActive || _manualGain != 1f) && Fault is null;
 
     /// <summary>
     /// Il motivo per cui l'elaborazione è stata esclusa, oppure <c>null</c> se funziona.
@@ -129,10 +148,17 @@ internal sealed class MicrophoneProcessor
     /// </summary>
     /// <param name="requested">Elaborazione desiderata.</param>
     /// <remarks>
+    /// <para>
     /// Si può chiamare a ogni pacchetto: se la configurazione non è cambiata non fa
     /// niente. Quando cambia, ricostruisce <b>solo la parte interessata</b>: accendere
     /// la riduzione del rumore non azzera il guadagno già raggiunto dal controllo del
     /// livello, che altrimenti ripartirebbe da zero nel mezzo di una frase.
+    /// </para>
+    /// <para>
+    /// Vale soprattutto per il guadagno manuale, che dal pannello cambia a ogni
+    /// pressione della freccia mentre si parla: tocca soltanto il valore da
+    /// raggiungere, e il limitatore solo quando smette o comincia a servire.
+    /// </para>
     /// </remarks>
     public void Apply(MicrophoneProcessing requested)
     {
@@ -145,6 +171,9 @@ internal sealed class MicrophoneProcessor
         // Un cambio di configurazione e' un nuovo tentativo.
         Fault = null;
 
+        _manualGainTarget = DbToLinear(wanted.Gain);
+        if (!_started) _manualGain = _manualGainTarget;
+
         try
         {
             if (wanted.Level != previous.Level)
@@ -155,7 +184,11 @@ internal sealed class MicrophoneProcessor
             if (wanted.AutoGain != previous.AutoGain)
             {
                 _gain = wanted.AutoGain ? BuildGain() : null;
-                _limiter = wanted.AutoGain ? BuildLimiter() : null;
+            }
+
+            if (NeedsLimiter(wanted) != NeedsLimiter(previous))
+            {
+                _limiter = NeedsLimiter(wanted) ? BuildLimiter() : null;
             }
         }
         catch (Exception ex)
@@ -181,8 +214,16 @@ internal sealed class MicrophoneProcessor
         if (_backup.Length < frame.Length) _backup = new float[frame.Length];
         frame.CopyTo(_backup);
 
+        _started = true;
+
         try
         {
+            // In testa, come il livello d'ingresso di ogni catena audio: la riduzione
+            // del rumore e il controllo del livello lavorano sulla voce gia' alzata o
+            // abbassata, e il limitatore in fondo ferma i picchi che il guadagno spinge
+            // oltre il fondo scala.
+            ApplyManualGain(frame);
+
             _noise?.Process(frame);
             _gain?.Process(frame);
             _limiter?.Process(frame);
@@ -209,7 +250,9 @@ internal sealed class MicrophoneProcessor
         if (Fault is not null) return $"esclusa ({Fault})";
         if (!_applied.IsActive) return "nessuna";
 
-        var parts = new List<string>(2);
+        var parts = new List<string>(3);
+
+        if (_applied.Gain != 0f) parts.Add($"guadagno {MicrophoneProcessing.DescribeGain(_applied.Gain)}");
 
         if (_applied.AutoGain) parts.Add("controllo del livello");
 
@@ -235,9 +278,63 @@ internal sealed class MicrophoneProcessor
         _gain = null;
         _limiter = null;
 
+        // La voce da qui in poi passa com'e', guadagno compreso.
+        _manualGain = 1f;
+        _manualGainTarget = 1f;
+
         // Lo stato "applicato" torna vuoto, cosi' una nuova richiesta uguale alla
         // precedente ricostruisce la catena invece di essere scambiata per invariata.
         _applied = MicrophoneProcessing.None;
+    }
+
+    /// <summary>
+    /// Se la configurazione ha bisogno del limitatore in coda.
+    /// </summary>
+    /// <remarks>
+    /// Con il controllo del livello, come sempre; e con ogni guadagno manuale che alza.
+    /// Senza, un'esclamazione con dodici decibel in piu' arriverebbe al taglio netto
+    /// della conversione a sedici bit, e l'interlocutore sentirebbe un gracchio. Un
+    /// guadagno che abbassa non ne ha bisogno, e non paga i suoi due millisecondi.
+    /// </remarks>
+    private static bool NeedsLimiter(MicrophoneProcessing processing)
+        => processing.AutoGain || processing.Gain > 0f;
+
+    private static float DbToLinear(float db) => db == 0f ? 1f : MathF.Pow(10f, db / 20f);
+
+    /// <summary>
+    /// Moltiplica il pacchetto per il guadagno manuale, sfumando i cambi.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Un cambio di guadagno arriva fra un pacchetto e l'altro, anche mentre si parla:
+    /// applicato di colpo, un salto di sei decibel nel mezzo di una vocale è uno
+    /// scalino nella forma d'onda, e si sente come un clic. Qui il pacchetto che segue
+    /// il cambio passa dal vecchio valore al nuovo in modo lineare, in venti
+    /// millisecondi: abbastanza per non sentire lo scalino, abbastanza poco perché la
+    /// regolazione sembri immediata.
+    /// </para>
+    /// <para>
+    /// A guadagno uno, che è lo zero del cursore, i campioni non vengono toccati.
+    /// </para>
+    /// </remarks>
+    private void ApplyManualGain(Span<float> frame)
+    {
+        var start = _manualGain;
+        var end = _manualGainTarget;
+
+        if (start == end)
+        {
+            if (end == 1f) return;
+
+            for (var i = 0; i < frame.Length; i++) frame[i] *= end;
+            return;
+        }
+
+        var step = (end - start) / frame.Length;
+
+        for (var i = 0; i < frame.Length; i++) frame[i] *= start + step * (i + 1);
+
+        _manualGain = end;
     }
 
     private NoiseSuppressionEffect BuildNoise(NoiseSuppressionLevel level)

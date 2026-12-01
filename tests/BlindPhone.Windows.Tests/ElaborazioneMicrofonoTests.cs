@@ -431,6 +431,186 @@ public sealed class ElaborazioneMicrofonoTests
     }
 
     // -----------------------------------------------------------------------
+    // Guadagno manuale
+    // -----------------------------------------------------------------------
+
+    private static MicrophoneProcessing SoloGuadagno(float db) => new() { GainDb = db };
+
+    [Fact]
+    public void AZeroDecibelLaVocePassaIdentica()
+    {
+        const int f = 8000;
+        var processore = Con(SoloGuadagno(0f), f);
+        var ingresso = Somma(Voce(f, 3, -25), RumoreBianco(f, 3, -50, 3));
+
+        var uscita = Elabora(processore, ingresso, f);
+
+        // Lo zero del cursore e' «com'e'», bit per bit: chi non lo tocca non riceve un
+        // percorso diverso da quello di prima.
+        Assert.Equal(ingresso, uscita);
+        Assert.False(processore.IsActive);
+    }
+
+    [Theory]
+    [InlineData(8000, 6f)]
+    [InlineData(16000, 6f)]
+    [InlineData(8000, 12f)]
+    public void UnGuadagnoPositivoAlzaLaVoceDiQuantoDichiarato(int frequenza, float guadagno)
+    {
+        var voce = Voce(frequenza, 6, -35);
+        var processore = Con(SoloGuadagno(guadagno), frequenza);
+
+        var uscita = Allineata(Elabora(processore, voce, frequenza), processore, frequenza);
+
+        var prima = Livello(voce, voce, 1, 5, frequenza, inParola: true);
+        var dopo = Livello(uscita, voce, 1, 5, frequenza, inParola: true);
+
+        // Lontano dal soffitto il limitatore non interviene: la voce sale esattamente del
+        // guadagno, a meno degli arrotondamenti.
+        Assert.InRange(dopo - prima, guadagno - 0.3, guadagno + 0.3);
+    }
+
+    [Fact]
+    public void UnGuadagnoNegativoAbbassaLaVoceSenzaRitardo()
+    {
+        const int f = 8000;
+        var voce = Voce(f, 4, -20);
+        var processore = Con(SoloGuadagno(-6f), f);
+
+        var uscita = Elabora(processore, voce, f);
+
+        // Abbassare non puo' saturare: niente limitatore, e quindi niente ritardo.
+        Assert.Equal(0, processore.LatencyMilliseconds);
+
+        var fattore = MathF.Pow(10f, -6f / 20f);
+        for (var i = 0; i < voce.Length; i++) Assert.Equal(voce[i] * fattore, uscita[i], 1e-6f);
+    }
+
+    [Theory]
+    [InlineData(8000)]
+    [InlineData(16000)]
+    public void AlMassimoUnaVoceForteNonSatura(int frequenza)
+    {
+        // +18 dB su una voce gia' forte: senza il limitatore la conversione a sedici
+        // bit taglierebbe di netto i picchi, e l'interlocutore sentirebbe un gracchio.
+        var voce = Voce(frequenza, 6, -12);
+        var processore = Con(SoloGuadagno(MicrophoneProcessing.MaxGainDb), frequenza);
+
+        var uscita = Elabora(processore, voce, frequenza);
+        var picco = Db(uscita.Max(v => Math.Abs(v)));
+
+        Assert.True(picco <= -0.4, $"Picco a {picco:0.0} dBFS: la voce satura");
+        Assert.True(processore.LatencyMilliseconds > 0, "Con un guadagno che alza il limitatore deve esserci");
+    }
+
+    [Fact]
+    public void IlCambioDiGuadagnoSiSfumaLungoUnPacchetto()
+    {
+        const int f = 8000;
+        const int blocco = f * 20 / 1000;
+
+        // Un segnale costante rende visibile lo scalino: senza sfumatura il campione dopo
+        // il cambio salterebbe di colpo al nuovo valore.
+        var processore = Con(SoloGuadagno(-6f), f);
+        var primo = new float[blocco];
+        Array.Fill(primo, 0.5f);
+        processore.Process(primo);
+
+        processore.Apply(SoloGuadagno(-12f));
+
+        var secondo = new float[blocco];
+        Array.Fill(secondo, 0.5f);
+        processore.Process(secondo);
+
+        var prima = 0.5f * MathF.Pow(10f, -6f / 20f);
+        var dopo = 0.5f * MathF.Pow(10f, -12f / 20f);
+
+        // Parte vicino al valore di prima, scende senza salti, arriva al valore nuovo.
+        Assert.InRange(secondo[0], prima - 0.01f, prima);
+        Assert.Equal(dopo, secondo[^1], 1e-5f);
+
+        for (var i = 1; i < blocco; i++)
+        {
+            Assert.True(secondo[i] < secondo[i - 1], $"Campione {i} non scende");
+            Assert.True(secondo[i - 1] - secondo[i] < 0.01f, $"Scalino al campione {i}");
+        }
+    }
+
+    [Fact]
+    public void TornandoAZeroLaVoceTornaIdenticaDopoUnPacchetto()
+    {
+        const int f = 8000;
+        const int blocco = f * 20 / 1000;
+
+        var processore = Con(SoloGuadagno(-6f), f);
+        var voce = Voce(f, 1, -20);
+        Elabora(processore, voce, f);
+
+        processore.Apply(MicrophoneProcessing.None);
+
+        // Il pacchetto dopo il cambio sfuma verso uno: l'elaborazione resta attiva il
+        // tempo di farlo.
+        Assert.True(processore.IsActive);
+        var sfumato = voce.AsSpan(0, blocco).ToArray();
+        processore.Process(sfumato);
+
+        // Da li' in poi la voce passa com'e', bit per bit.
+        Assert.False(processore.IsActive);
+        var dopo = voce.AsSpan(blocco, blocco).ToArray();
+        var copia = (float[])dopo.Clone();
+        processore.Process(dopo);
+
+        Assert.Equal(copia, dopo);
+    }
+
+    [Fact]
+    public void IlPrimoPacchettoHaGiaIlGuadagnoScelto()
+    {
+        const int blocco = 160;
+
+        // All'inizio della chiamata non c'e' niente da sfumare: il guadagno vale dal
+        // primo campione.
+        var processore = Con(SoloGuadagno(-6f), 8000);
+        var pacchetto = new float[blocco];
+        Array.Fill(pacchetto, 0.5f);
+        processore.Process(pacchetto);
+
+        Assert.Equal(0.5f * MathF.Pow(10f, -6f / 20f), pacchetto[0], 1e-6f);
+    }
+
+    [Fact]
+    public void CambiareSoloIlGuadagnoNonRicostruisceIlControlloDelLivello()
+    {
+        const int f = 8000;
+
+        // Il controllo del livello impiega qualche secondo ad alzare una voce debole. Se
+        // ogni pressione della freccia lo ricostruisse, ripartirebbe da zero e la voce
+        // ricadrebbe a ogni passo.
+        var voce = Voce(f, 12, -35);
+        var processore = Con(new MicrophoneProcessing { AutoGain = true }, f);
+        Elabora(processore, voce.AsSpan(0, f * 8).ToArray(), f);
+
+        processore.Apply(new MicrophoneProcessing { AutoGain = true, GainDb = 1f });
+
+        var coda = Elabora(processore, voce.AsSpan(f * 8, f * 2).ToArray(), f);
+        // Il primo secondo dopo il cambio, che e' quello in cui un controllo ricostruito
+        // sarebbe ancora lontano dall'obiettivo.
+        var livello = Livello(coda, voce.AsSpan(f * 8, f * 2).ToArray(), 0, 1, f, inParola: true);
+
+        // Ricostruito, il controllo ripartirebbe da guadagno zero e la voce tornerebbe
+        // intorno a -34 dBFS per il primo secondo.
+        Assert.True(livello > -26, $"Livello {livello:0.0} dBFS: il controllo del livello e' ripartito da zero");
+    }
+
+    [Fact]
+    public void LaDescrizioneDiceIlGuadagno()
+    {
+        var processore = Con(new MicrophoneProcessing { GainDb = 6f, AutoGain = true }, 8000);
+
+        Assert.Contains("guadagno +6 dB", processore.Describe(), StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
     // Cambio a caldo
     // -----------------------------------------------------------------------
 

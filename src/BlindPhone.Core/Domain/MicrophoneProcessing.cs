@@ -70,14 +70,59 @@ public sealed record MicrophoneProcessing
     /// <summary>Quanto ridurre il rumore ambientale.</summary>
     public NoiseSuppressionLevel NoiseSuppression { get; init; } = NoiseSuppressionLevel.Off;
 
-    /// <summary>Se almeno una delle due funzioni è attiva.</summary>
+    /// <summary>Guadagno minimo del cursore, in decibel.</summary>
+    /// <remarks>
+    /// Un quarto dell'ampiezza: basta per un microfono troppo vicino o una cuffia con un
+    /// guadagno alto. Sotto, il problema è quasi sempre la saturazione a monte, che
+    /// abbassando qui non si ripara.
+    /// </remarks>
+    public const float MinGainDb = -12f;
+
+    /// <summary>Guadagno massimo del cursore, in decibel.</summary>
+    /// <remarks>
+    /// Sulla postazione misurata il picco della voce arrivava a -23 dBFS: con +18 arriva a
+    /// -5, dove la telefonia vuole i picchi. Oltre si alza soprattutto il rumore proprio
+    /// del microfono, ed è lo stesso motivo per cui il controllo automatico si ferma a
+    /// +24. Chi ha bisogno di più ha il microfono troppo basso in Windows.
+    /// </remarks>
+    public const float MaxGainDb = 18f;
+
+    /// <summary>
+    /// Guadagno manuale della voce trasmessa, in decibel: zero la lascia com'è.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// È il cursore «Guadagno del microfono» della scheda Audio. Agisce in testa
+    /// all'elaborazione, prima della riduzione del rumore e del controllo automatico:
+    /// con il controllo acceso conta poco, perché il livello finale lo decide lui.
+    /// </para>
+    /// <para>
+    /// Sta qui e non nel volume della via del microfono, che è definito da 0 a 1 e
+    /// quindi può solo abbassare. Un file scritto da una versione precedente non ha la
+    /// proprietà e la legge zero: nessuna postazione già installata cambia suono.
+    /// </para>
+    /// </remarks>
+    public float GainDb { get; init; }
+
+    /// <summary>
+    /// Il guadagno ricondotto all'intervallo del cursore, oppure zero se non è un numero.
+    /// </summary>
+    /// <remarks>
+    /// Come per il livello di riduzione del rumore: un file modificato a mano può
+    /// contenere qualunque cosa, e sul percorso della voce è meglio non fare niente che
+    /// fare qualcosa di imprevisto.
+    /// </remarks>
+    [JsonIgnore]
+    public float Gain => float.IsFinite(GainDb) ? Math.Clamp(GainDb, MinGainDb, MaxGainDb) : 0f;
+
+    /// <summary>Se almeno una funzione è attiva: controllo, riduzione o guadagno diverso da zero.</summary>
     /// <remarks>
     /// Escluso dal file di configurazione: è un valore derivato, e scriverlo accanto
-    /// ai due veri lascerebbe a chi modifica il file a mano l'impressione di poterlo
+    /// ai veri lascerebbe a chi modifica il file a mano l'impressione di poterlo
     /// cambiare.
     /// </remarks>
     [JsonIgnore]
-    public bool IsActive => AutoGain || Level != NoiseSuppressionLevel.Off;
+    public bool IsActive => AutoGain || Level != NoiseSuppressionLevel.Off || Gain != 0f;
 
     /// <summary>Nessuna elaborazione: la voce passa com'è.</summary>
     public static MicrophoneProcessing None { get; } = new();
@@ -95,6 +140,17 @@ public sealed record MicrophoneProcessing
     public NoiseSuppressionLevel Level
         => Enum.IsDefined(NoiseSuppression) ? NoiseSuppression : NoiseSuppressionLevel.Off;
 
-    /// <summary>Una copia con il livello di riduzione del rumore normalizzato.</summary>
-    public MicrophoneProcessing Sanitized() => this with { NoiseSuppression = Level };
+    /// <summary>Una copia con il livello di riduzione del rumore e il guadagno normalizzati.</summary>
+    public MicrophoneProcessing Sanitized() => this with { NoiseSuppression = Level, GainDb = Gain };
+
+    /// <summary>
+    /// Un guadagno scritto come lo si dice: «0 dB», «+6 dB», «-3 dB».
+    /// </summary>
+    /// <param name="gainDb">Guadagno in decibel.</param>
+    /// <remarks>
+    /// Il segno davanti ai positivi è voluto: «6 dB» da solo non dice se la voce è stata
+    /// alzata o abbassata, e nel rapporto diagnostico è proprio la domanda.
+    /// </remarks>
+    public static string DescribeGain(float gainDb)
+        => gainDb.ToString("+0.#;-0.#;0", System.Globalization.CultureInfo.CurrentCulture) + " dB";
 }

@@ -112,6 +112,10 @@ public static class DiagnosticSnapshotFactory
             PendingCrashReports = crashes?.Pending().Count ?? 0,
 
             Microphone = settings.Microphone.DeviceName ?? "predefinito di sistema",
+            MicrophoneGain = MicrophoneProcessing.DescribeGain(settings.MicrophoneProcessing.Gain),
+            MicrophoneSystemLevel = services.GetService<IAudioEngine>()
+                ?.GetCaptureSystemLevel(settings.Microphone.DeviceId)
+                ?.Describe() ?? "non disponibile",
             Conversation = settings.Conversation.DeviceName ?? "predefinito di sistema",
             Ringer = settings.Ringer.DeviceName ?? "predefinito di sistema",
             Announcements = settings.Announcements.DeviceName ?? "predefinito di sistema",

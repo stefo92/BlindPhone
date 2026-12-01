@@ -1,4 +1,5 @@
 using BlindPhone.Core.Abstractions;
+using BlindPhone.Core.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace BlindPhone.Infrastructure;
@@ -43,7 +44,22 @@ public static class AudioSettingsApplier
     /// </remarks>
     public static void Apply(IAudioEngine audio, AppSettings settings, ILogger? log = null)
     {
-        Assign(audio, AudioRoute.Microphone, settings.Microphone, log);
+        // IL MICROFONO NON HA UN VOLUME DI VIA, MA UN GUADAGNO.
+        //
+        // Il campo Volume di settings.Microphone esiste nel file da sempre, ma la
+        // cattura non l'ha mai letto, e andava solo da 0 a 1: poteva soltanto
+        // abbassare. Il livello della voce trasmessa e' il guadagno in decibel
+        // dell'elaborazione del microfono, che passa da SetMicrophoneProcessing qui
+        // sotto. Il vecchio campo resta ignorato, e il registro smette di dichiarare un
+        // «volume 100 %» che non voleva dire niente.
+        audio.AssignDevice(AudioRoute.Microphone, settings.Microphone.DeviceId);
+
+        log?.LogInformation(
+            "Via audio {Route}: dispositivo {Device}, guadagno {Gain}",
+            AudioRoute.Microphone,
+            settings.Microphone.DeviceName ?? "predefinito di sistema",
+            MicrophoneProcessing.DescribeGain(settings.MicrophoneProcessing.Gain));
+
         Assign(audio, AudioRoute.Conversation, settings.Conversation, log);
         Assign(audio, AudioRoute.Ringer, settings.Ringer, log);
         Assign(audio, AudioRoute.Announcements, settings.Announcements, log);
