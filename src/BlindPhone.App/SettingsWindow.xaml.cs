@@ -2785,6 +2785,19 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // Opus non e' un errore, ma va provato: serve solo se il centralino lo accetta, e
+        // rende solo se non lo converte. Lo si dice quando lo si accende, una volta.
+        if (active.Contains(AudioCodec.Opus))
+        {
+            SetCodecWarning(active[0] == AudioCodec.Opus
+                ? "Opus e' primo: le chiamate lo useranno quando il centralino lo accetta. Provalo con una "
+                  + "chiamata interna e una esterna: verso le linee esterne, se il centralino lo converte, non "
+                  + "migliora niente e conviene metterlo dopo G.722."
+                : "Opus attivo: si usa quando il centralino lo preferisce agli altri. Provalo con una chiamata "
+                  + "prima di lasciarlo attivo sul turno.");
+            return;
+        }
+
         SetCodecWarning(string.Empty);
     }
 
@@ -3910,6 +3923,16 @@ public partial class SettingsWindow : Window
         // sconsigliate ma legittime producono solo un avviso.
         if (!_codecs.Any(c => c.IsEnabled))
             errors.Add("Attiva almeno un codec audio, altrimenti non e' possibile telefonare");
+
+        // Opus codifica pacchetti di 5, 10, 20, 40 o 60 millisecondi, o loro somme: una
+        // durata che non e' multipla di 5 non si codifica, e la voce non partirebbe.
+        // L'account mostrato si legge dai campi, gli altri dal loro elenco salvato.
+        var opusAttivo = _codecs.Any(c => c.IsEnabled && c.Info.Codec == AudioCodec.Opus)
+                         || _sipAccounts.Where((_, i) => i != _selectedSipIndex)
+                             .Any(a => a.CodecPreference.Any(n => AudioCodecCatalog.Parse(n) == AudioCodec.Opus));
+
+        if (opusAttivo && int.TryParse(PacketSize.Text, out var pacchetto) && pacchetto % 5 != 0)
+            errors.Add("Con Opus attivo la durata dei pacchetti, nella scheda Audio, deve essere un multiplo di 5 millisecondi, per esempio 20");
 
         // I limiti del buffer non sono arbitrari: sotto i 20 millisecondi il
         // cuscinetto e' piu' corto di un pacchetto e non assorbe nulla, sopra i 500

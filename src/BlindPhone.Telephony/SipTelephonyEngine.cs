@@ -333,6 +333,12 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             counters.Add(new DiagnosticCounter("Pacchetti inviati", Formatta(endPoint.RtpFramesSent)));
             counters.Add(new DiagnosticCounter("Pacchetti ricevuti", Formatta(received)));
             counters.Add(new DiagnosticCounter("Pacchetti scartati", Formatta(endPoint.RtpFramesDiscarded)));
+
+            // Solo con un codec che ricostruisce i pacchetti persi, oggi Opus: e' la riga che dice
+            // se la rete di casa li perde, e quanti ne sono stati salvati.
+            if (endPoint.PacketRecoveryDescription is { } ricostruzione)
+                counters.Add(new DiagnosticCounter("Pacchetti persi e ricostruiti", ricostruzione));
+
             counters.Add(new DiagnosticCounter("Svuotamenti del buffer", Formatta(endPoint.RenderUnderruns)));
             counters.Add(new DiagnosticCounter("Silenzio inserito", $"{Formatta(silence)} ms"));
             counters.Add(new DiagnosticCounter("Buffer in questo momento", $"{endPoint.BufferedMilliseconds} ms"));
@@ -3907,8 +3913,8 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             // Due istanze distinte, una per direzione: i due percorsi girano su
             // thread diversi e i codec a stato interno non tollerano la condivisione.
             var endPoint = new SipAudioEndPoint(
-                new AudioEncoder(),
-                new AudioEncoder(),
+                new VoiceCodecs(),
+                new VoiceCodecs(),
                 _audioEngine,
                 _audioTuning,
                 _audioEndPointLogger);
@@ -3944,7 +3950,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             _log.LogWarning(
                 "Motore audio non disponibile: la chiamata sara' muta e potrebbe cadere per inattivita' RTP");
 
-            var silence = new AudioExtrasSource(new AudioEncoder(), new AudioSourceOptions
+            var silence = new AudioExtrasSource(new VoiceCodecs(), new AudioSourceOptions
             {
                 AudioSource = AudioSourcesEnum.Silence,
             });
@@ -4018,6 +4024,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         AudioCodec.PCMA => AudioCodecsEnum.PCMA,
         AudioCodec.G729 => AudioCodecsEnum.G729,
         AudioCodec.PCMU => AudioCodecsEnum.PCMU,
+        AudioCodec.Opus => AudioCodecsEnum.OPUS,
         _ => AudioCodecsEnum.PCMA,
     };
 
