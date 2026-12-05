@@ -217,6 +217,8 @@ public static class HelpBook
         Cuffie con il solo tasto Play e pausa. Alcune cuffie non hanno il pulsante telefonico e mandano soltanto il tasto della musica. Nella stessa scheda puoi far usare anche quello: mentre una chiamata squilla o è in corso il tasto risponde e chiude, e non arriva più ai lettori musicali e video, da qualunque tastiera tu lo prema. Fra una chiamata e l'altra torna a loro. È spento di partenza per questo motivo.
 
         Funziona con le cuffie che seguono lo standard USB per la telefonia, cioè quasi tutte quelle da ufficio, di qualunque marca, e con gli adattatori USB delle cuffie senza filo. Se la stessa cuffia serve anche a un altro programma di telefonia, i suoi pulsanti arrivano a tutti e due: in quel caso spegni la funzione in uno dei due.
+
+        Collega la cuffia al computer una volta sola. Se è senza fili e usa la sua chiavetta USB, non collegarla anche con il cavo al computer e non associarla al suo Bluetooth: Windows la vedrebbe come due cuffie, e alcune, appena si accende la spia della linea, mandano da sole il tasto dell'attesa. BlindPhone riconosce quel segnale e lo ignora, ma due collegamenti restano una causa di comportamenti strani. Per ricaricarla usa un alimentatore o la sua base.
         """;
 
     private static string Tastierino(HotkeyProfile profile) =>

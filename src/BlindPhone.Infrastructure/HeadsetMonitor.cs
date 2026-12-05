@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using BlindPhone.Core.Domain;
+using BlindPhone.Core.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -69,6 +70,10 @@ public sealed class HeadsetMonitor : IDisposable
     private readonly ILogger<HeadsetMonitor> _log;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, HidHeadsetDevice> _open = new(StringComparer.OrdinalIgnoreCase);
+
+    // Una per tutte le cuffie aperte: la stessa cuffia collegata due volte risponde con
+    // il Flash dal collegamento su cui non si e' scritto. Vedi HeadsetLineWrites.
+    private readonly HeadsetLineWrites _lineWrites = new();
     private readonly Timer _rescan;
 
     // Il richiamo va tenuto in vita da un campo: Windows lo chiama da codice nativo, e un
@@ -238,6 +243,7 @@ public sealed class HeadsetMonitor : IDisposable
             {
                 var cuffia = HidHeadsetDevice.Open(
                     info,
+                    _lineWrites,
                     pulsante => OnButton(info, pulsante),
                     errore => OnLost(info, errore),
                     _log);

@@ -46,6 +46,7 @@ internal sealed class HidHeadsetDevice : IDisposable
     private readonly IReadOnlyList<(HeadsetButton Button, ushort Usage, byte ReportId)> _inputs;
     private readonly IReadOnlyList<(byte ReportId, IReadOnlySet<ushort> Leds)> _ledReports;
     private readonly HeadsetSignalInterpreter _interpreter;
+    private readonly HeadsetLineWrites _lineWrites;
     private readonly Action<HeadsetButton> _pressed;
     private readonly Action<int> _lost;
     private readonly ILogger _log;
@@ -69,11 +70,13 @@ internal sealed class HidHeadsetDevice : IDisposable
         HidNative.Caps caps,
         IReadOnlyList<HidNative.ButtonField> inputFields,
         IReadOnlyList<HidNative.ButtonField> outputFields,
+        HeadsetLineWrites lineWrites,
         Action<HeadsetButton> pressed,
         Action<int> lost,
         ILogger log)
     {
         _info = info;
+        _lineWrites = lineWrites;
         _handle = handle;
         _preparsed = preparsed;
         _inputLength = caps.InputLength;
@@ -113,7 +116,7 @@ internal sealed class HidHeadsetDevice : IDisposable
             ? info.Capabilities
             : info.Capabilities with { Leds = new HashSet<ushort>() };
 
-        _interpreter = new HeadsetSignalInterpreter(capacita);
+        _interpreter = new HeadsetSignalInterpreter(capacita, lineWrites);
 
         _thread = new Thread(Run) { IsBackground = true, Name = $"Cuffia {info.Name}" };
     }
@@ -166,6 +169,10 @@ internal sealed class HidHeadsetDevice : IDisposable
     /// ascoltarla.
     /// </summary>
     /// <param name="info">Cuffia da aprire.</param>
+    /// <param name="lineWrites">
+    /// Le scritture della spia della linea, comuni a tutte le cuffie aperte dallo stesso
+    /// sorvegliante: vedi <see cref="HeadsetLineWrites"/>.
+    /// </param>
     /// <param name="pressed">Chiamato, sul thread della cuffia, per ogni pressione vera.</param>
     /// <param name="lost">
     /// Chiamato, sul thread della cuffia, quando la cuffia smette di rispondere, con il
@@ -174,7 +181,7 @@ internal sealed class HidHeadsetDevice : IDisposable
     /// <param name="log">Registro diagnostico.</param>
     /// <returns>La cuffia aperta, o <c>null</c> se non è stato possibile aprirla.</returns>
     public static HidHeadsetDevice? Open(
-        HeadsetDeviceInfo info, Action<HeadsetButton> pressed, Action<int> lost, ILogger log)
+        HeadsetDeviceInfo info, HeadsetLineWrites lineWrites, Action<HeadsetButton> pressed, Action<int> lost, ILogger log)
     {
         var canWrite = true;
         var handle = HidNative.CreateFile(
@@ -218,6 +225,7 @@ internal sealed class HidHeadsetDevice : IDisposable
             caps,
             HidNative.GetButtonFields(HidNative.ReportInput, caps.InputButtonCaps, preparsed),
             HidNative.GetButtonFields(HidNative.ReportOutput, caps.OutputButtonCaps, preparsed),
+            lineWrites,
             pressed,
             lost,
             log);
@@ -348,9 +356,22 @@ internal sealed class HidHeadsetDevice : IDisposable
         {
             if (rapporto != reportId) continue;
 
-            if (_interpreter.Feed(pulsante, premuti.Contains(usage), adesso))
+            if (_interpreter.Feed(pulsante, premuti.Contains(usage), adesso, out var eco))
             {
                 _pressed(pulsante);
+            }
+            else if (eco is { } e)
+            {
+                // A livello Normale: e' la riga che spiega un'attesa mancata senza dover
+                // chiedere all'operatore di riprodurre il guasto con il registro al
+                // massimo dettaglio.
+                _log.LogInformation(
+                    "Cuffia {Nome}: {Pulsante} scartato, eco della spia della linea {Quando}",
+                    _info.Name,
+                    pulsante,
+                    e.SinceWriteEnded is { } trascorso
+                        ? $"scritta su {e.Device} {trascorso.TotalMilliseconds:0} ms prima"
+                        : $"in scrittura su {e.Device}");
             }
         }
     }
@@ -363,6 +384,8 @@ internal sealed class HidHeadsetDevice : IDisposable
 
         if (richiesto == _shown) return;
 
+        var lineaCambia = richiesto.OffHook != _shown.OffHook;
+
         // Prima l'interprete e poi la cuffia: la conferma della cuffia puo' arrivare
         // appena scritta la spia, e a quel punto l'interprete deve gia' sapere che e'
         // un'eco.
@@ -371,7 +394,13 @@ internal sealed class HidHeadsetDevice : IDisposable
 
         if (_ledReports.Count == 0) return;
 
+        // Anche le altre cuffie aperte devono sapere che la linea sta cambiando qui: la
+        // stessa cuffia collegata due volte manda il Flash dall'altro collegamento.
+        // Vale anche la prima scrittura su una cuffia appena aperta a chiamata in corso.
+        // Vedi HeadsetLineWrites.
         var rapporto = Marshal.AllocHGlobal(_outputLength);
+        var scrittura = lineaCambia ? _lineWrites.Begin(_info.Name) : null;
+
         try
         {
             foreach (var (reportId, spie) in _ledReports)
@@ -403,6 +432,10 @@ internal sealed class HidHeadsetDevice : IDisposable
         finally
         {
             Marshal.FreeHGlobal(rapporto);
+
+            // Anche se la scrittura non e' riuscita: la cuffia puo' averla ricevuta lo
+            // stesso, e una scrittura mai chiusa scarterebbe ogni Flash da qui in poi.
+            if (scrittura is not null) _lineWrites.End(scrittura, DateTimeOffset.Now);
         }
     }
 
