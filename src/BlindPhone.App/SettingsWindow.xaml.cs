@@ -182,6 +182,9 @@ public partial class SettingsWindow : Window
         // senza salvare va tolto. Vedi OnMicGainChanged.
         Closed += (_, _) => RestoreMicGainPreview();
 
+        // Lo stesso per il livello del registro. Vedi RestoreLogLevelIfNotSaved.
+        Closed += (_, _) => RestoreLogLevelIfNotSaved();
+
         LoadDevices();
         LoadSettings(_settingsService.Current);
         LoadProductInfo();
@@ -1586,20 +1589,34 @@ public partial class SettingsWindow : Window
                 return;
             }
 
-            ReportUpdateCheck($"Trovata la versione {trovato.DisplayVersion}. Si apre la finestra con le novita'.");
+            // UNA FINESTRA DELL'AGGIORNAMENTO SOLA, ANCHE DA QUI.
+            //
+            // Non e' modale: puo' essere gia' aperta, dalla proposta dell'avvio o dal
+            // pulsante della barra, e magari star scaricando il pacchetto. Si riporta
+            // avanti quella, com'e', e lo si dice: costruirne una nuova con questo
+            // servizio perderebbe lo scaricamento in corso.
+            var giaAperta = FinestreNonModali.Aperta<UpdateWindow>() is not null;
 
-            var finestra = new UpdateWindow(
-                servizio,
-                esito,
-                UpdateCatalog.Describe(installata),
-                _serviceProvider.GetRequiredService<BackgroundUpdateDownloader>(),
-                _announcer,
-                _serviceProvider.GetRequiredService<ILogger<UpdateWindow>>())
-            {
-                Owner = this,
-            };
+            ReportUpdateCheck(giaAperta
+                ? $"Trovata la versione {trovato.DisplayVersion}. La finestra dell'aggiornamento e' gia' aperta: "
+                  + "la porto davanti."
+                : $"Trovata la versione {trovato.DisplayVersion}. Si apre la finestra con le novita'.");
 
-            finestra.ShowDialog();
+            var chiamate = _serviceProvider.GetService<CallSessionManager>();
+
+            // Il pannello serve solo a decidere dove centrarla: come ogni finestra di
+            // lavoro non ha proprietaria, quindi salvando il pannello si chiude e una
+            // finestra che sta scaricando l'aggiornamento resta aperta.
+            FinestreNonModali.MostraOAttiva(
+                () => new UpdateWindow(
+                    servizio,
+                    esito,
+                    UpdateCatalog.Describe(installata),
+                    _serviceProvider.GetRequiredService<BackgroundUpdateDownloader>(),
+                    _announcer,
+                    _serviceProvider.GetRequiredService<ILogger<UpdateWindow>>(),
+                    () => chiamate?.LiveCalls.Count > 0),
+                this);
         }
         catch (Exception ex)
         {
@@ -2095,10 +2112,18 @@ public partial class SettingsWindow : Window
 
         try
         {
-            new HelpWindow(HelpBook.Build(_hotkeyStore.Active, DateTimeOffset.Now), _announcer, topic)
-            {
-                Owner = this,
-            }.ShowDialog();
+            // La guida e' una sola in tutto il programma e non e' modale, come quella
+            // aperta dalla rubrica: se e' gia' aperta si porta avanti sull'argomento di
+            // questo pannello. Prima qui se ne apriva una seconda copia, modale, che
+            // bloccava il pannello di cui spiegava i campi.
+            //
+            // Il pannello serve solo a decidere dove centrarla: la guida non ha
+            // proprietaria, quindi resta aperta anche quando il pannello si chiude
+            // salvando.
+            FinestreNonModali.MostraOAttiva(
+                () => new HelpWindow(HelpBook.Build(_hotkeyStore.Active, DateTimeOffset.Now), _announcer, topic),
+                this,
+                finestra => finestra.ShowTopic(topic));
         }
         catch (Exception ex)
         {
@@ -3722,7 +3747,11 @@ public partial class SettingsWindow : Window
         // riavviare a ogni salvataggio, anche dopo aver cambiato soltanto il tema: una
         // domanda che compare sempre si impara a rifiutarla senza leggerla.
         Report($"Impostazioni salvate e applicate.{speechNote}{trayNote}{hotkeyNote}{secretNote}{updateNote}");
-        DialogResult = true;
+
+        // Close e non DialogResult: il pannello non e' modale, e su una finestra
+        // aperta con Show impostare DialogResult solleva un'eccezione. Vedi
+        // docs/ANALISI-FINESTRE-E-FOCUS.md, decisione D4.
+        _salvato = true;
         Close();
     }
 
@@ -3986,18 +4015,42 @@ public partial class SettingsWindow : Window
             }
         }
 
-        // Il livello del registro si applica mentre lo si cambia, per poter riprodurre
-        // subito il guasto: chiudendo senza salvare va riportato com'era, altrimenti
-        // la postazione resterebbe a scrivere in dettaglio senza che nessuno lo sappia.
-        if (_logSwitch.Minimum != _logLevelOnOpen)
-        {
-            _logSwitch.Minimum = _logLevelOnOpen;
-            _log.LogInformation("Dettaglio del registro riportato a {Level}", _logLevelOnOpen);
-        }
-
+        // Il livello del registro torna com'era alla chiusura, comunque avvenga: vedi
+        // RestoreLogLevelIfNotSaved.
         _announcer.Announce(Announcement.CommandResponse("Impostazioni chiuse senza salvare", DateTimeOffset.Now));
-        DialogResult = false;
+
+        // Close e non DialogResult: il pannello non e' modale. Per la stessa ragione,
+        // con la risposta «no» qui sopra il pannello resta aperto davvero: da modale,
+        // dopo questo gestore il pulsante Annulla chiudeva la finestra per conto suo.
         Close();
+    }
+
+    /// <summary>Se la finestra si sta chiudendo dopo un salvataggio riuscito.</summary>
+    private bool _salvato;
+
+    /// <summary>
+    /// Riporta il livello del registro a quello dell'apertura, se si chiude senza
+    /// salvare.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Il livello si applica mentre lo si cambia, per poter riprodurre subito il guasto:
+    /// chiudendo senza salvare va riportato com'era, altrimenti la postazione resterebbe
+    /// a scrivere in dettaglio senza che nessuno lo sappia.
+    /// </para>
+    /// <para>
+    /// <b>Alla chiusura e non nel pulsante Annulla</b>, come il guadagno del microfono:
+    /// la X, ALT+F4 e la chiusura della postazione non passano da Annulla, e prima
+    /// lasciavano il livello provato. Da non modale c'è un modo in più di chiudere il
+    /// pannello senza toccarlo, e la regola deve valere per tutti.
+    /// </para>
+    /// </remarks>
+    private void RestoreLogLevelIfNotSaved()
+    {
+        if (_salvato || _logSwitch.Minimum == _logLevelOnOpen) return;
+
+        _logSwitch.Minimum = _logLevelOnOpen;
+        _log.LogInformation("Dettaglio del registro riportato a {Level}", _logLevelOnOpen);
     }
 
     // -----------------------------------------------------------------------

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ProvaAltTab: misura che cosa fa ALT+TAB con le configurazioni di finestre usate da
+    BlindPhone (proprietaria non modale, modale, modale fuori dalla barra, modale su un
+    altro thread). Non fa parte della soluzione e non entra negli installatori.
+    Vedi docs/ANALISI-FINESTRE-E-FOCUS.md.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(BandaDotNet)-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>ProvaAltTab</RootNamespace>
+    <AssemblyName>prova-alt-tab</AssemblyName>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

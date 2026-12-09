@@ -19,9 +19,12 @@ namespace BlindPhone.App;
 /// stesso nome in ALT+TAB sono il caso in cui chi non vede non sa più dove ha scritto.
 /// </para>
 /// <para>
-/// <b>Tutte di proprietà della finestra principale</b>, e non l'una dell'altra: chiudendo
-/// l'elenco delle conversazioni restano aperte quelle avviate da lì, e chiudendo la
-/// postazione si chiudono tutte.
+/// <b>Nessuna ha una proprietaria</b>, né la principale né l'una dell'altra, per la
+/// stessa ragione di <see cref="FinestreNonModali"/>: con la proprietaria ALT+TAB porta
+/// dentro la conversazione e non ne riporta più fuori. Così chiudendo l'elenco delle
+/// conversazioni restano aperte quelle avviate da lì, e chiudendo la postazione le chiude
+/// tutte <see cref="ChiudiTutte"/>, che la finestra principale chiama quando si chiude
+/// davvero. Ognuna compare centrata sulla finestra di BlindPhone da cui la si apre.
 /// </para>
 /// <para>
 /// Vive sul thread dell'interfaccia, tranne <see cref="InstantMessagingService.VisibilityOf"/>,
@@ -77,8 +80,12 @@ public sealed class FinestreDeiMessaggi
         };
     }
 
-    /// <summary>Finestra a cui appartengono le finestre dei messaggi: la principale.</summary>
-    public Window? Owner { get; set; }
+    /// <summary>La finestra principale, a cui si torna per chiamare.</summary>
+    /// <remarks>
+    /// Non è la proprietaria delle finestre dei messaggi: nessuna ne ha una (vedi le note
+    /// della classe).
+    /// </remarks>
+    public Window? Principale { get; set; }
 
     /// <summary>
     /// Come chiamare un interno: lo decide la finestra principale, che sa se c'è un
@@ -118,13 +125,15 @@ public sealed class FinestreDeiMessaggi
                 ChiamaDallaFinestraAsync,
                 _log);
 
-            if (Owner is { IsLoaded: true } proprietaria) finestra.Owner = proprietaria;
+            // NESSUNA PROPRIETARIA, DI PROPOSITO: vedi le note della classe.
 
             // Si dimentica alla chiusura: riattivare una finestra chiusa solleverebbe
             // un'eccezione alla pressione successiva.
             finestra.Closed += (_, _) => _aperte.Remove(conversazione.Peer);
 
             _aperte[conversazione.Peer] = finestra;
+
+            PosizioneDellaFinestra.Centra(finestra, FinestraDiPartenza());
             finestra.Show();
 
             return finestra;
@@ -146,7 +155,7 @@ public sealed class FinestreDeiMessaggi
         {
             FinestreNonModali.MostraOAttiva(
                 () => new MessagesWindow(_messaggi, this, _rubrica, _annunci, _tasti, _impostazioni),
-                Owner ?? Application.Current.MainWindow!);
+                FinestraDiPartenza());
         }
         catch (Exception ex)
         {
@@ -169,9 +178,47 @@ public sealed class FinestreDeiMessaggi
     {
         if (Dial is null) return;
 
-        Owner?.Activate();
+        Principale?.Activate();
         await Dial(interno).ConfigureAwait(true);
     }
+
+    /// <summary>
+    /// Chiude tutte le conversazioni aperte.
+    /// </summary>
+    /// <remarks>
+    /// La chiama la finestra principale quando si chiude davvero, non quando si ripone
+    /// nell'area di notifica: senza proprietaria nessuno le chiuderebbe al suo posto, e
+    /// una conversazione rimasta aperta terrebbe vivo il processo con il telefono già
+    /// spento. L'elenco delle conversazioni non è qui: si apre con
+    /// <see cref="FinestreNonModali"/>, e si chiude con le altre finestre di lavoro.
+    /// </remarks>
+    public void ChiudiTutte()
+    {
+        // Una copia, perche' ogni chiusura toglie la sua finestra dall'elenco.
+        foreach (var finestra in _aperte.Values.ToList())
+        {
+            try
+            {
+                finestra.Close();
+            }
+            catch (InvalidOperationException)
+            {
+                // Era gia' in chiusura per conto suo: finira' da sola.
+            }
+        }
+    }
+
+    /// <summary>
+    /// La finestra su cui centrare quella che si apre: la finestra di BlindPhone attiva,
+    /// cioè quella da cui l'operatore ha chiesto la conversazione, oppure la principale.
+    /// </summary>
+    /// <remarks>
+    /// Una conversazione si apre dalla principale, dalla rubrica o dall'elenco dei
+    /// messaggi, e chi la apre non lo dichiara: la finestra attiva in quel momento è
+    /// proprio quella da cui è partito il comando.
+    /// </remarks>
+    private Window? FinestraDiPartenza()
+        => Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive) ?? Principale;
 
     /// <summary>Dove sta la finestra di una conversazione. Va chiamata sul thread dell'interfaccia.</summary>
     /// <param name="interno">Interno della conversazione.</param>

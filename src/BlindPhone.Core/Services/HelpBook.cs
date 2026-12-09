@@ -82,6 +82,9 @@ public static class HelpBook
     /// <summary>Argomento dei link di chiamata tel:, sip: e callto:.</summary>
     public const string CallLinksTopicId = "link-di-chiamata";
 
+    /// <summary>Argomento del passaggio fra le finestre di BlindPhone.</summary>
+    public const string WindowSwitchingTopicId = "passare-fra-le-finestre";
+
     /// <summary>Argomento delle statistiche d'uso anonime.</summary>
     public const string UsageStatisticsTopicId = "statistiche";
 
@@ -123,6 +126,7 @@ public static class HelpBook
         Topic("stato", "Sapere come sta andando", Stato(profile)),
         Topic("voce", "La voce, i segnali acustici e il braille", Voce(profile)),
         Topic("finestra", "Chiudere, riaprire, secondo piano", Finestra(profile)),
+        Topic(WindowSwitchingTopicId, "Passare da una finestra di BlindPhone all'altra", PassareFraLeFinestre(profile)),
         Topic(HotkeysTopicId, "Cambiare i tasti rapidi", CambiareTasti(profile)),
         Topic(SettingsTopicId, "Impostazioni e prima configurazione", Impostazioni(profile)),
         Topic(UsageStatisticsTopicId, "Le statistiche d'uso anonime", Statistiche()),
@@ -667,6 +671,33 @@ public static class HelpBook
         Quando arriva una chiamata la finestra torna davanti da sola. È l'unico caso in cui si muove senza che tu glielo abbia chiesto, e serve perché su una finestra riposta i comandi locali non arrivano. Se preferisci non essere interrotto mentre lavori in un altro programma, disattivalo da Impostazioni, scheda Accessibilità, sezione Finestra e area di notifica: per rispondere ti restano le scorciatoie globali.
 
         Le scorciatoie globali funzionano anche con BlindPhone in secondo piano. Se una non risponde, un altro programma l'ha già registrata nel sistema: BlindPhone lo segnala quando succede, e puoi assegnarne un'altra.
+        """;
+
+    /// <summary>
+    /// Come si passa fra le finestre di BlindPhone senza ALT+TAB.
+    /// </summary>
+    /// <remarks>
+    /// Spiega anche il giro con il modificatore tenuto giù, perché è il punto in cui il
+    /// comando si comporta in modo diverso da una semplice «finestra successiva»: chi
+    /// non lo sa preme due volte e lasciando il tasto fra una pressione e l'altra torna
+    /// sempre alla stessa finestra.
+    /// </remarks>
+    private static string PassareFraLeFinestre(HotkeyProfile profile) =>
+        $"""
+        Oltre alla finestra principale BlindPhone ne apre altre: la rubrica, la guida, le ultime chiamate, i messaggi. Alt Tab le mescola con quelle di tutti gli altri programmi; per passare solo fra quelle di BlindPhone c'è un comando apposta, che funziona da qualunque sua finestra.
+
+        - Passa alla finestra successiva di BlindPhone: {K(profile, HotkeyCommand.NextWindow)}
+        - Passa alla finestra precedente di BlindPhone: {K(profile, HotkeyCommand.PreviousWindow)}
+
+        Funziona come Alt Tab. Premuto e lasciato, riporta alla finestra in cui eri prima: dalla rubrica alla principale, e di nuovo alla rubrica. Per andare oltre, tieni giù il modificatore e ripremi il tasto; con la combinazione predefinita, tieni giù Alt e premi più volte F6. Le finestre arrivano una dopo l'altra, dalla più recente, e l'ordine non cambia finché non lasci il modificatore. Aggiungendo Maiusc torni indietro di una, se l'hai superata. Lasciato il modificatore, resti nella finestra in cui sei arrivato.
+
+        Quando la finestra viene davanti lo screen reader ne legge il titolo, e la voce di BlindPhone aggiunge a che punto del giro sei, per esempio finestra 2 di 3. Senza screen reader il titolo lo dice lei.
+
+        Una finestra ridotta a icona torna alla sua grandezza. La finestra principale riposta nell'area di notifica non è nel giro: si riapre con {G(profile, HotkeyCommand.ShowWindow)}.
+
+        Se è aperta una finestra che chiede una risposta, come le impostazioni, le altre restano bloccate finché non la chiudi: il comando ti riporta su quella e te lo dice. Se è aperta una sola finestra, la voce dice che non ce ne sono altre.
+
+        Il comando non esce mai da BlindPhone, e funziona anche in desktop remoto, dove Alt Tab spesso passa al computer locale. Si riassegna come gli altri, dalla scheda Tasti rapidi.
         """;
 
     private static string CambiareTasti(HotkeyProfile profile) =>

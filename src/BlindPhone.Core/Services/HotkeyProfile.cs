@@ -422,6 +422,26 @@ public sealed class HotkeyProfile
             HotkeyCommand.QuitApplication, "Q", HotkeyModifiers.Control | HotkeyModifiers.Shift,
             HotkeyScope.Local));
 
+        // PASSAGGIO FRA LE FINESTRE DI BLINDPHONE SU ALT F6, e solo locale.
+        //
+        // E' la combinazione storica di Windows per lo stesso gesto, passare fra le
+        // finestre dello stesso programma, e Word la usa ancora per tornare dal dialogo
+        // al documento: chi la conosce la prova per prima. Con le finestre WPF Windows
+        // non la gestisce piu' (misurato: docs/ANALISI-FINESTRE-E-FOCUS.md, §3), quindi
+        // non si toglie niente a nessuno. Era libera: F6 e' la rubrica, Control Maiusc
+        // F6 la rubrica globale, e nessuna locale usava Alt con un tasto funzione oltre
+        // ad Alt F4, che chiude.
+        //
+        // Con Maiusc va all'indietro, come Maiusc Tab rispetto a Tab.
+        //
+        // Nessuna globale: da un altro programma si torna a BlindPhone con Control
+        // Maiusc B, e una globale su Alt F6 la toglierebbe a Word e a ogni programma
+        // che la usa ancora.
+        profile.Set(new HotkeyBinding(
+            HotkeyCommand.NextWindow, "F6", HotkeyModifiers.Alt, HotkeyScope.Local));
+        profile.Set(new HotkeyBinding(
+            HotkeyCommand.PreviousWindow, "F6", HotkeyModifiers.Alt | HotkeyModifiers.Shift, HotkeyScope.Local));
+
         // Comandi vari.
         profile.Set(new HotkeyBinding(
             HotkeyCommand.ToggleMute, "M", HotkeyModifiers.Control, HotkeyScope.Local));

@@ -13,6 +13,14 @@
 
     Misurato: senza, TOOLWINDOW=False e APPWINDOW=False, quindi fuori da ALT+TAB.
     Vedi FinestreInAltTabTests.
+
+    NON MODALE E SENZA PROPRIETARIA: ALT+TAB DEVE ANCHE RIPORTARE INDIETRO.
+
+    Da modale teneva disabilitata la postazione, e con la principale come
+    proprietaria ALT+TAB non tornava mai a lei: per Windows le due finestre erano
+    un gruppo. Le misure e la decisione D4 sono in docs/ANALISI-FINESTRE-E-FOCUS.md.
+    La posizione la calcola PosizioneDellaFinestra; CenterScreen qui sotto e' solo
+    la riserva.
 -->
 <Window x:Class="BlindPhone.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -21,7 +29,7 @@
         Title="Impostazioni BlindPhone"
         Height="720" Width="960"
         MinHeight="520" MinWidth="640"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
         Background="{DynamicResource SurfaceBrush}"
         PreviewKeyDown="OnWindowPreviewKeyDown">

@@ -271,6 +271,39 @@ public enum HotkeyCommand
     /// </para>
     /// </remarks>
     ToggleCallForwarding,
+
+    /// <summary>
+    /// Porta davanti un'altra finestra di BlindPhone: quella usata prima di quella in cui
+    /// ci si trova.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Nasce dalla decisione D2 di docs/ANALISI-FINESTRE-E-FOCUS.md. ALT+TAB mescola le
+    /// finestre di BlindPhone con quelle di tutti gli altri programmi aperti, e finché la
+    /// rubrica o la guida hanno la principale come proprietaria non riporta nemmeno
+    /// indietro. <c>Activate</c> invece riesce sempre: un comando di BlindPhone che passa
+    /// da una sua finestra all'altra non dipende da nessuna delle due cose, e funziona
+    /// anche in desktop remoto, dove ALT+TAB va spesso al PC locale.
+    /// </para>
+    /// <para>
+    /// Sta in fondo all'elenco, come gli altri comandi aggiunti dopo, per non spostare il
+    /// valore numerico di quelli che c'erano. Come scorre le finestre lo decide
+    /// <c>GiroDelleFinestre</c>; il tasto lo intercetta in ogni finestra
+    /// <c>PassaggioFraLeFinestre</c>, nell'applicazione.
+    /// </para>
+    /// </remarks>
+    NextWindow,
+
+    /// <summary>
+    /// Come <see cref="NextWindow"/>, ma all'indietro: porta davanti la finestra di
+    /// BlindPhone usata meno di recente.
+    /// </summary>
+    /// <remarks>
+    /// Con il tasto del modificatore tenuto giù ripercorre al contrario lo stesso elenco
+    /// di <see cref="NextWindow"/>: serve a tornare indietro di una finestra quando se ne
+    /// è superata una, senza rifare il giro.
+    /// </remarks>
+    PreviousWindow,
 }
 
 /// <summary>Categoria di appartenenza di un comando, usata per raggruppare l'elenco.</summary>

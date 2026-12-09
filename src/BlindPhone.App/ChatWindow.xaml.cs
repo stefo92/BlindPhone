@@ -296,10 +296,12 @@ public partial class ChatWindow : Window
 
         try
         {
+            // Centrata su questa finestra, ma senza proprietaria: chiudendo la
+            // conversazione la guida resta aperta.
             FinestreNonModali.MostraOAttiva(
                 () => new HelpWindow(
                     HelpBook.Build(_hotkeys, DateTimeOffset.Now), _announcer, HelpBook.MessagesTopicId),
-                Owner ?? this,
+                this,
                 finestra => finestra.ShowTopic(HelpBook.MessagesTopicId));
         }
         catch (Exception ex)

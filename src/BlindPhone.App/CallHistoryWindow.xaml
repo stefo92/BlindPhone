@@ -1,18 +1,27 @@
 ﻿<!--
     ShowInTaskbar="True" NON E' UN DETTAGLIO ESTETICO: DECIDE ALT+TAB.
 
-    Una finestra di proprieta' di un'altra compare nell'elenco di ALT+TAB solo se
-    porta lo stile esteso WS_EX_APPWINDOW, e WPF glielo mette quando ShowInTaskbar
-    e' vero. Con il valore predefinito dei dialoghi - falso - questa finestra
-    spariva da ALT+TAB e dalla barra delle applicazioni: chi la lasciava, anche solo
-    perche' una chiamata entrante ha portato avanti la finestra principale, non
-    aveva piu' modo di tornarci se non chiudendo e riaprendo.
+    Con il valore predefinito dei dialoghi - falso - questa finestra spariva da
+    ALT+TAB e dalla barra delle applicazioni: chi la lasciava, anche solo perche' una
+    chiamata entrante ha portato avanti la finestra principale, non aveva piu' modo
+    di tornarci se non chiudendo e riaprendo.
 
     Per chi non vede lo schermo e' un vicolo cieco: la finestra c'e', ha il fuoco
     da qualche parte, ma nessun gesto di sistema la raggiunge.
 
     Misurato: senza, TOOLWINDOW=False e APPWINDOW=False, quindi fuori da ALT+TAB.
     Vedi FinestreInAltTabTests.
+
+    NESSUNA PROPRIETARIA: ALT+TAB DEVE ANCHE RIPORTARE INDIETRO.
+
+    Si apre con FinestreNonModali, che non le da' la principale come proprietaria.
+    Con la proprietaria ALT+TAB arrivava qui ma non tornava piu' alla principale:
+    per Windows le due finestre erano un gruppo, e scegliere la principale riportava
+    il fuoco qui. Le misure sono in docs/ANALISI-FINESTRE-E-FOCUS.md, paragrafo 3.
+
+    Senza proprietaria CenterOwner non avrebbe effetto: la posizione la calcola
+    PosizioneDellaFinestra, centrata sulla finestra da cui l'elenco si apre.
+    CenterScreen qui sotto vale solo se un giorno qualcuno la mostrasse per altra via.
 -->
 <Window x:Class="BlindPhone.App.CallHistoryWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -20,7 +29,7 @@
         Title="Ultime chiamate"
         Height="640" Width="940"
         MinHeight="440" MinWidth="680"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
         Background="{DynamicResource SurfaceBrush}"
         PreviewKeyDown="OnWindowPreviewKeyDown">
