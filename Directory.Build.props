@@ -42,23 +42,33 @@
     <!--
       Pacchetti versionati insieme al motore di esecuzione: seguono la banda.
 
-      La 10.0.15 e' il rilascio di sicurezza del 10 novembre 2026. Con la 10.0.14 del
-      25 ottobre corregge, fra quello che tocca un programma desktop, il decompressore
-      Brotli (CVE-2026-111497), la corruzione di memoria in SocketAsyncEventArgs su cui
-      poggiano i socket dello stack SIP (CVE-2026-70197, che la 10.0.13 non chiudeva
-      del tutto) e quattro difetti del motore (CVE-2026-109475, CVE-2026-118747,
-      CVE-2026-105544, CVE-2026-114155). Le correzioni di Pkcs della 10.0.13
-      (CVE-2026-84008, CVE-2026-70162) restano.
+      La 10.0.16 e' il rilascio di sicurezza dell'8 dicembre 2026. Corregge, fra
+      quello che tocca un programma desktop, la divulgazione delle credenziali
+      predefinite di WinHttpHandler quando segue un reindirizzamento (CVE-2026-133287)
+      e Microsoft.Bcl.Cryptography (GHSA-jhxf-6qff-p2jg), che il client SQL 8.0 si
+      porta dietro alla 10.0.15. Il suo SDK, il 10.0.405, chiude anche l'esecuzione di
+      codice nel client NuGet (CVE-2026-136567), cioe' nella macchina che compila.
+      Restano le correzioni della 10.0.15 del 10 novembre - il decompressore Brotli
+      (CVE-2026-111497), SocketAsyncEventArgs su cui poggiano i socket dello stack SIP
+      (CVE-2026-70197) e quattro difetti del motore (CVE-2026-109475, CVE-2026-118747,
+      CVE-2026-105544, CVE-2026-114155) - e quelle di Pkcs della 10.0.13
+      (CVE-2026-84008, CVE-2026-70162).
+
+      LA .NET 11 E' USCITA LO STESSO GIORNO, E QUI NON SI SALE.
+      E' un rilascio a supporto breve, e la ragione di stare sulla 10 e' quella scritta
+      sopra: su una postazione di un ente pubblico si sta su un motore a supporto
+      lungo. I pacchetti 11.0 che il controllo dei pacchetti superati propone sono di
+      quella banda, e non si mescolano a questa.
 
       LA BANDA DEI PACCHETTI NON BASTA: CONTA L'SDK.
       Il motore di esecuzione che finisce nell'installatore autonomo non e' scritto
-      qui, e' quello che accompagna l'SDK con cui si compila: la 10.0.15 arriva con
-      l'SDK 10.0.404. Con un SDK piu' vecchio i pacchetti salgono e il motore resta
+      qui, e' quello che accompagna l'SDK con cui si compila: la 10.0.16 arriva con
+      l'SDK 10.0.405. Con un SDK piu' vecchio i pacchetti salgono e il motore resta
       indietro, cioe' l'installatore porta proprio i difetti che questa riga dice
       corretti. Per questo tools\crea-installatore.ps1 confronta il motore pubblicato
       con questa banda e si ferma se e' piu' vecchio.
     -->
-    <BandaPacchetti Condition="'$(BandaPacchetti)' == ''">10.0.15</BandaPacchetti>
+    <BandaPacchetti Condition="'$(BandaPacchetti)' == ''">10.0.16</BandaPacchetti>
   </PropertyGroup>
 
   <PropertyGroup>
