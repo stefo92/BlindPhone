@@ -25,6 +25,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      Le prove cifrano con meno iterazioni di quelle vere: a 600.000 ogni rubrica
+      cifrata costa mezzo secondo, e le prove ne scrivono parecchie. Il valore vero
+      resta l'unico raggiungibile da fuori (EncryptedContactFile.Encrypt).
+    -->
+    <InternalsVisibleTo Include="BlindPhone.Windows.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="CsvHelper" Version="33.1.0" />
 
     <!--

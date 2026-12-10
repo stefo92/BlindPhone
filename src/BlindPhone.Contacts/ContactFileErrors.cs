@@ -25,10 +25,17 @@ public static class ContactFileErrors
     private const int SharingViolation = 32;
     private const int LockViolation = 33;
 
+    // E i due con cui dice che il disco e' pieno.
+    private const int HandleDiskFull = 39;
+    private const int DiskFull = 112;
+
     /// <summary>Descrive il guasto in italiano, pronto per essere pronunciato.</summary>
     /// <param name="exception">Errore incontrato leggendo il file.</param>
     public static string Describe(Exception exception) => exception switch
     {
+        // La rubrica cifrata dice da se' che cosa non va: e' gia' una frase.
+        EncryptedContactFileException cifrata => cifrata.Message,
+
         FileNotFoundException or DirectoryNotFoundException
             => "Il file non esiste piu': controlla il percorso",
 
@@ -45,6 +52,35 @@ public static class ContactFileErrors
                + "copialo prima sul disco locale",
 
         _ => "Il file non e' leggibile. Verifica che sia un CSV o un backup di banca dati",
+    };
+
+    /// <summary>
+    /// Descrive un guasto di scrittura, cioè di un'esportazione, in italiano.
+    /// </summary>
+    /// <param name="exception">Errore incontrato scrivendo il file.</param>
+    /// <remarks>
+    /// Le frasi sono diverse da quelle della lettura perché il rimedio è diverso: chi
+    /// esporta sceglie dove scrivere, e quasi sempre basta scegliere un'altra cartella o
+    /// un altro nome.
+    /// </remarks>
+    public static string DescribeWrite(Exception exception) => exception switch
+    {
+        DirectoryNotFoundException
+            => "La cartella scelta non esiste piu'. Se e' su una chiavetta o in rete, controlla che sia collegata",
+
+        UnauthorizedAccessException
+            => "Windows non concede di scrivere in questa cartella o su questo file. Scegli un'altra cartella, per esempio Documenti",
+
+        IOException io when IsLocked(io)
+            => "Un file con lo stesso nome e' aperto in un altro programma, per esempio Excel. Chiudilo e riprova, oppure salva con un altro nome",
+
+        IOException io when (io.HResult & 0xFFFF) is DiskFull or HandleDiskFull
+            => "Lo spazio sul disco scelto e' finito. Libera spazio o scegli un altro disco",
+
+        IOException
+            => "Il file non si lascia scrivere. Se la cartella e' in rete o su una chiavetta, controlla che sia ancora collegata",
+
+        _ => "Esportazione non riuscita. I dettagli sono nel registro diagnostico",
     };
 
     /// <summary>Il file è tenuto aperto da un altro processo.</summary>

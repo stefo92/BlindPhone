@@ -1,0 +1,171 @@
+using System.Security.Cryptography;
+using BlindPhone.Core.Abstractions;
+using Microsoft.Extensions.Logging;
+
+namespace BlindPhone.Contacts;
+
+/// <summary>Esito di un'esportazione della rubrica.</summary>
+/// <param name="Count">Voci scritte nel file.</param>
+/// <param name="Encrypted">Se il file è la rubrica cifrata di BlindPhone.</param>
+public sealed record ContactExportResult(int Count, bool Encrypted);
+
+/// <summary>
+/// Esporta la rubrica della postazione in un file, in chiaro o cifrato, e prepara la
+/// lettura di una rubrica cifrata da importare.
+/// </summary>
+/// <remarks>
+/// Sta qui e non nella finestra delle impostazioni perché le prove la devono poter
+/// esercitare per intero — archivio, file, rilettura — senza aprire finestre.
+/// </remarks>
+public static class ContactExport
+{
+    /// <summary>Esporta tutte le voci dell'archivio.</summary>
+    /// <param name="contacts">Archivio della postazione.</param>
+    /// <param name="path">File di destinazione; se esiste viene sostituito.</param>
+    /// <param name="password">
+    /// Password della rubrica cifrata, oppure <c>null</c> per il CSV in chiaro.
+    /// </param>
+    /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <returns>Quante voci sono state scritte, e in che forma.</returns>
+    /// <remarks>
+    /// <b>Con la password il CSV in chiaro non tocca mai il disco.</b> Si compone e si
+    /// cifra in memoria, e la copia in chiaro si azzera appena cifrata: sul disco arriva
+    /// soltanto il file cifrato.
+    /// </remarks>
+    public static async Task<ContactExportResult> ExportAsync(
+        IContactRepository contacts,
+        string path,
+        string? password,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(contacts);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        var voci = await contacts.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var csv = ContactCsvExport.ToBytes(voci);
+
+        if (password is null)
+        {
+            WriteReplacing(path, csv);
+            return new ContactExportResult(voci.Count, Encrypted: false);
+        }
+
+        byte[] cifrato;
+
+        try
+        {
+            cifrato = EncryptedContactFile.Encrypt(csv, password);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(csv);
+        }
+
+        WriteReplacing(path, cifrato);
+
+        return new ContactExportResult(voci.Count, Encrypted: true);
+    }
+
+    /// <summary>
+    /// Scrive il file passando da uno temporaneo nella stessa cartella.
+    /// </summary>
+    /// <param name="path">File di destinazione.</param>
+    /// <param name="content">Contenuto.</param>
+    /// <remarks>
+    /// Un'esportazione interrotta — la chiavetta tolta, la cartella di rete caduta — non
+    /// lascia un file a metà con il nome giusto, che si scoprirebbe incompleto solo
+    /// importandolo su un'altra postazione. E un file esistente con lo stesso nome resta
+    /// com'era finché quello nuovo non è scritto per intero.
+    /// </remarks>
+    public static void WriteReplacing(string path, ReadOnlySpan<byte> content)
+    {
+        var completo = Path.GetFullPath(path);
+        var cartella = Path.GetDirectoryName(completo)
+                       ?? throw new ArgumentException("Il percorso non ha una cartella", nameof(path));
+
+        var temporaneo = Path.Combine(cartella, $"{Path.GetFileName(completo)}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            using (var stream = new FileStream(temporaneo, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(content);
+                stream.Flush(flushToDisk: true);
+            }
+
+            try
+            {
+                File.Move(temporaneo, completo, overwrite: true);
+            }
+            catch (UnauthorizedAccessException) when (HeldOpen(completo) is { } aperto)
+            {
+                // SOSTITUIRE UN FILE APERTO IN EXCEL DICE "ACCESSO NEGATO".
+                //
+                // Windows risponde cosi' quando il file da sostituire e' tenuto aperto,
+                // e l'operatore si sentirebbe dire che non ha i permessi sulla cartella:
+                // la causa sbagliata, che manda a cercare dalla parte opposta. Si
+                // riferisce invece il guasto vero, che ContactFileErrors sa dire.
+                throw aperto;
+            }
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(temporaneo)) File.Delete(temporaneo);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Il guasto da riferire e' quello della scrittura, non questo.
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Il guasto di condivisione di un file tenuto aperto da un altro programma, oppure
+    /// <c>null</c> se il file non c'è o non è aperto.
+    /// </summary>
+    /// <param name="path">File da controllare.</param>
+    private static IOException? HeldOpen(string path)
+    {
+        if (!File.Exists(path)) return null;
+
+        try
+        {
+            using var prova = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return null;
+        }
+        catch (IOException ex) when (ContactFileErrors.IsLocked(ex))
+        {
+            return ex;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Sola lettura o permessi: l'accesso negato era la causa vera.
+            return null;
+        }
+    }
+
+    /// <summary>Il nome con cui le voci di una rubrica cifrata entrano nell'archivio.</summary>
+    /// <param name="path">Percorso del file importato.</param>
+    /// <remarks>
+    /// Come «CSV: nome del file» per i CSV: dice da dove arrivano le voci, e permette di
+    /// sostituire quelle importate in precedenza dallo stesso file senza toccare le altre.
+    /// </remarks>
+    public static string EncryptedSourceName(string path) => $"Rubrica cifrata: {Path.GetFileName(path)}";
+
+    /// <summary>
+    /// La sorgente da cui importare il CSV contenuto in una rubrica cifrata già aperta.
+    /// </summary>
+    /// <param name="csv">Il CSV decifrato. Resta del chiamante, che lo azzera quando ha finito.</param>
+    /// <param name="path">Percorso del file cifrato.</param>
+    /// <param name="logger">Log diagnostico.</param>
+    /// <remarks>
+    /// L'abbinamento è quello del formato, <see cref="ContactCsvExport.ReadMapping"/>:
+    /// il file l'ha scritto BlindPhone, e non c'è niente da chiedere all'operatore.
+    /// </remarks>
+    public static CsvContactSource EncryptedSource(byte[] csv, string path, ILogger<CsvContactSource>? logger = null)
+        => CsvContactSource.FromContent(csv, EncryptedSourceName(path), ContactCsvExport.ReadMapping, logger);
+}

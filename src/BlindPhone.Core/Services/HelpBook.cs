@@ -561,6 +561,20 @@ public static class HelpBook
         Il file viene solo letto, mai eseguito, e non viene modificato: un backup resta identico a com'era.
 
         Un backup nativo di SQL Server, quello con estensione punto bak prodotto dal comando di backup, non si può leggere: è un formato binario che solo SQL Server sa aprire. In quel caso chiedi a chi te l'ha dato un'esportazione in formato testo oppure un CSV della sola tabella della rubrica.
+
+        Per portare la rubrica su un'altra postazione, o consegnarla all'ufficio informatico, c'è il pulsante «Esporta la rubrica», Alt P, in fondo alla scheda Rubrica delle impostazioni. Esporta tutte le voci, da qualunque provenienza arrivino, in una di due forme.
+
+        La forma proposta è il file cifrato di BlindPhone, con estensione punto bprubrica. Si apre soltanto importandolo in BlindPhone, con la password: chi lo trova su una chiavetta o in un allegato non legge niente. La password la propone BlindPhone, sedici lettere e cifre in quattro gruppi, senza i caratteri che si confondono a voce come zero e o, uno ed elle; puoi generarne un'altra o scriverne una tua di almeno dodici caratteri. BlindPhone non la conserva da nessuna parte: annotala prima di esportare, perché senza password il file non si apre più, nemmeno per l'assistenza.
+
+        La password va comunicata per un'altra via, per esempio a voce al telefono, e mai nello stesso messaggio del file. Il pulsante «Copia la password» la mette negli appunti chiedendo a Windows di non tenerla nella cronologia degli appunti.
+
+        Per importare il file cifrato si sceglie come un CSV, al passo «File da importare»: BlindPhone lo riconosce dal contenuto e chiede la password. Una password generata si può scrivere anche senza trattini e con le maiuscole. Se la password non apre il file, o è sbagliata o il file è stato modificato dopo l'esportazione: le due cose non si distinguono, ed è voluto. L'abbinamento delle colonne non serve, perché il file l'ha scritto BlindPhone: dopo la password si passa all'anteprima.
+
+        L'altra forma è il file CSV in chiaro, che si apre con Excel già diviso in colonne. Non è protetto: chi lo apre legge nomi, numeri e note, e per questo BlindPhone chiede una conferma, e un'altra se la cartella è in rete o sincronizzata con OneDrive. Si reimporta come qualunque CSV, con le colonne abbinate da sole.
+
+        Il file contiene nominativo, nome e cognome, i recapiti, descrizione, reparto, ente, qualifica, padiglione, piano, posta elettronica, pronuncia, note e provenienza. Un interno, un telefono e un cellulare per voce tornano indietro reimportando; gli altri numeri finiscono nella colonna «Altri numeri», che si legge ma non si reimporta, e lo stesso vale per note e provenienza. Preferiti, numeri rapidi, VIP e «non trasferire» restano sulla postazione e non si esportano: li decide l'operatore di ogni postazione.
+
+        Un valore che Excel eseguirebbe come formula, perché comincia con uguale o chiocciola, riceve un apostrofo davanti; reimportando, BlindPhone lo toglie. I numeri di telefono con il più davanti restano come sono. Excel però toglie gli zeri iniziali dei numeri se apri il file con un doppio clic e poi lo salvi: per modificarlo, usa Dati, Da testo o CSV, e indica le colonne dei numeri come testo.
         """;
 
     private static string UltimeChiamate(HotkeyProfile profile) =>

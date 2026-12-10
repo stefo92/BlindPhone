@@ -1,0 +1,115 @@
+<Window x:Class="BlindPhone.App.ExportContactsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Esporta la rubrica"
+        Width="680"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <!--
+        ESPORTAZIONE DELLA RUBRICA
+
+        Due forme, scelte con i pulsanti di opzione invece che con due pulsanti: si
+        percorrono con le frecce, lo screen reader dice "1 di 2", e ognuna porta con
+        se' che cosa comporta. La cifrata e' quella di partenza: chi non ci pensa esce
+        con il file protetto, e chi deve consegnarlo in chiaro lo sceglie sapendo che
+        cosa significa. Le ragioni sono in docs/ANALISI-ESPORTAZIONE-RUBRICA.md.
+
+        LA PASSWORD E' UNA CASELLA DI TESTO, NON UNA CASELLA DELLE PASSWORD.
+
+        Va letta e annotata, o dettata al telefono a chi importera' il file: con i
+        pallini al posto delle lettere lo screen reader direbbe "asterisco" sedici
+        volte. Arriva gia' generata, e chi vuole ne scrive una sua al suo posto.
+
+        ShowInTaskbar="False": e' un dialogo che si chiude rispondendo, come il
+        salvataggio dei tasti, e non una finestra in cui ci si ferma a lavorare.
+    -->
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   x:Name="SummaryText"
+                   FontWeight="Bold"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,12"
+                   Text=""
+                   AutomationProperties.Name="Rubrica da esportare" />
+
+        <GroupBox Grid.Row="1"
+                  Header="Come salvare il file"
+                  Padding="10"
+                  AutomationProperties.Name="Forma del file">
+            <StackPanel>
+                <RadioButton x:Name="EncryptedOption"
+                             GroupName="ExportKind"
+                             IsChecked="True"
+                             Content="File _cifrato di BlindPhone, protetto da password"
+                             AutomationProperties.Name="File cifrato di BlindPhone, protetto da password"
+                             AutomationProperties.HelpText="Si apre solo importandolo in BlindPhone, con la password. Serve a portare la rubrica su un'altra postazione."
+                             Checked="OnOptionChanged" />
+                <TextBlock Margin="24,2,0,10"
+                           Opacity="0.85"
+                           TextWrapping="Wrap"
+                           Text="Si importa da Impostazioni, scheda Rubrica, su qualunque postazione con BlindPhone. Senza la password non si apre." />
+
+                <RadioButton x:Name="PlainOption"
+                             GroupName="ExportKind"
+                             Content="File CSV in c_hiaro, che si apre con Excel"
+                             AutomationProperties.Name="File CSV in chiaro, che si apre con Excel"
+                             AutomationProperties.HelpText="Non e' protetto: chi ha il file legge nomi, numeri e note. Si reimporta in BlindPhone come qualunque CSV."
+                             Checked="OnOptionChanged" />
+                <TextBlock Margin="24,2,0,0"
+                           Opacity="0.85"
+                           TextWrapping="Wrap"
+                           Text="Non lasciarlo su chiavette, cartelle condivise o allegati: chi lo apre legge tutto." />
+            </StackPanel>
+        </GroupBox>
+
+        <StackPanel Grid.Row="2" x:Name="PasswordPanel" Margin="0,12,0,0">
+            <Label Target="{Binding ElementName=PasswordText}" Content="_Password del file" Padding="0,0,0,4" />
+            <TextBox x:Name="PasswordText"
+                     FontSize="20"
+                     FontFamily="Consolas"
+                     Padding="6"
+                     MinHeight="40"
+                     AutomationProperties.Name="Password del file"
+                     AutomationProperties.HelpText="Generata da BlindPhone: puoi tenerla o scriverne una tua di almeno 12 caratteri. Annotala: BlindPhone non la conserva, e senza la password il file non si apre." />
+
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button x:Name="GenerateButton" Content="_Genera un'altra password" Margin="0,0,8,0"
+                        AutomationProperties.Name="Genera un'altra password"
+                        Click="OnGenerateClick" />
+                <Button x:Name="CopyButton" Content="C_opia la password"
+                        AutomationProperties.Name="Copia la password negli appunti"
+                        Click="OnCopyClick" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Grid.Row="3"
+                   x:Name="EffectText"
+                   Margin="0,12,0,0"
+                   TextWrapping="Wrap"
+                   Text=""
+                   AutomationProperties.Name="Effetto della scelta"
+                   AutomationProperties.LiveSetting="Assertive" />
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="ExportButton" Content="_Esporta..." IsDefault="True" Margin="0,0,8,0" MinWidth="120"
+                    AutomationProperties.Name="Esporta e scegli dove salvare il file"
+                    Click="OnExportClick" />
+            <Button x:Name="CancelButton" Content="Annu_lla" IsCancel="True" MinWidth="120"
+                    AutomationProperties.Name="Chiudi senza esportare"
+                    Click="OnCancelClick" />
+        </StackPanel>
+    </Grid>
+</Window>
