@@ -70,6 +70,43 @@ public sealed class TransferSession
         Phase = TransferPhase.Consulting;
     }
 
+    /// <summary>
+    /// Fino a quando il trasferimento aspetta il primo squillo del collega prima di
+    /// partire; <c>null</c> se non lo sta aspettando.
+    /// </summary>
+    /// <remarks>
+    /// Con l'attesa su occupato accesa il trasferimento verso un interno non parte
+    /// finché il collega non squilla: il centralino del committente conferma il
+    /// trasferimento prima di sapere se il collega è occupato, e da lì il cliente torna
+    /// all'operatore o si perde. Aspettando lo squillo, un rifiuto arriva quando il
+    /// cliente è ancora qui, e può andare in attesa.
+    /// </remarks>
+    public DateTimeOffset? RingingGateUntil { get; private set; }
+
+    /// <summary>
+    /// <c>true</c> se la consultazione è nata da un trasferimento cieco, che con l'attesa
+    /// su occupato accesa chiama prima il collega.
+    /// </summary>
+    public bool IsBlindViaRinging { get; private set; }
+
+    /// <summary>Comincia ad aspettare il primo squillo del collega.</summary>
+    /// <param name="until">Oltre questo istante il trasferimento parte comunque.</param>
+    /// <param name="blind">Se l'operatore aveva chiesto un trasferimento cieco.</param>
+    public void OpenRingingGate(DateTimeOffset until, bool blind)
+    {
+        RingingGateUntil = until;
+        IsBlindViaRinging |= blind;
+    }
+
+    /// <summary>Smette di aspettare lo squillo.</summary>
+    /// <returns><c>true</c> se lo stava aspettando: chi lo chiude decide che cosa fare.</returns>
+    public bool CloseRingingGate()
+    {
+        var wasOpen = RingingGateUntil is not null;
+        RingingGateUntil = null;
+        return wasOpen;
+    }
+
     /// <summary>Registra l'invio del comando di trasferimento al centralino.</summary>
     /// <param name="mode">Modalita' con cui il trasferimento e' stato inviato.</param>
     public void BeginCompletion(TransferMode mode)

@@ -55,4 +55,24 @@ public enum CallState
     /// </para>
     /// </remarks>
     Conferenced = 7,
+
+    /// <summary>
+    /// Cliente che aspetta un collega occupato sulla linea dell'operatore: microfono e
+    /// cuffia sono staccati, e al loro posto il cliente sente musica e messaggio.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Non è <see cref="Held"/>, anche se per l'operatore il cliente è «messo da
+    /// parte»: chi è in attesa normale lo riprende l'operatore con l'alternanza, il
+    /// promemoria glielo ricorda, e la chiusura di un'altra linea lo riporta in
+    /// conversazione da solo. Il cliente in attesa del collega non deve subire niente di
+    /// tutto questo: lo passa il telefono al collega quando si libera, e l'operatore lo
+    /// trova nell'elenco dei clienti in attesa.
+    /// </para>
+    /// <para>
+    /// Esiste solo con l'attesa su occupato in modalità linea; nelle altre modalità il
+    /// cliente lascia la linea dell'operatore e la chiamata qui finisce.
+    /// </para>
+    /// </remarks>
+    AwaitingColleague = 8,
 }

@@ -379,6 +379,59 @@ public sealed class CallSessionManager : IAsyncDisposable
         lock (_gate) return _calls.GetValueOrDefault(callId);
     }
 
+    /// <summary>
+    /// Riconosce le chiamate del motore che non appartengono alla postazione, e i cui
+    /// eventi vanno quindi ignorati.
+    /// </summary>
+    /// <remarks>
+    /// Sono le richiamate dell'attesa su interno occupato: partono dallo stesso motore
+    /// per sapere se il collega si è liberato, ma l'operatore non le ha fatte e non le
+    /// sente. Senza il filtro la loro chiusura, che con il collega ancora occupato
+    /// avviene ogni venti secondi, contava come «l'altra linea ha chiuso» e riportava
+    /// in conversazione da sola la chiamata in attesa.
+    /// </remarks>
+    public Func<string, bool>? ForeignCallFilter { get; set; }
+
+    /// <summary>
+    /// Mette in attesa chi sta parlando con l'operatore — la chiamata attiva o la
+    /// conferenza intera — senza annunciarlo.
+    /// </summary>
+    /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <remarks>
+    /// Serve a riprendere un cliente dall'attesa del collega: l'operatore torna da lui,
+    /// e chi era in linea aspetta, come quando si risponde a una seconda chiamata.
+    /// </remarks>
+    public async Task HoldTalkingAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsConferenceActive)
+        {
+            await ParkConferenceAsync(announce: false, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (ActiveCall is { } active)
+        {
+            await _telephony.HoldAsync(active.Id, cancellationToken).ConfigureAwait(false);
+            ApplyTrigger(active.Id, CallTrigger.Hold);
+        }
+    }
+
+    /// <summary>Risponde a una chiamata precisa che sta squillando, mettendo in attesa chi è in linea.</summary>
+    /// <param name="callId">Chiamata a cui rispondere.</param>
+    /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <returns><c>true</c> se la chiamata squillava ed è stata risposta.</returns>
+    public async Task<bool> AnswerCallAsync(string callId, CancellationToken cancellationToken = default)
+    {
+        var call = GetCall(callId);
+        if (call is not { State: CallState.Alerting }) return false;
+
+        await HoldTalkingAsync(cancellationToken).ConfigureAwait(false);
+
+        await _telephony.AnswerAsync(callId, cancellationToken).ConfigureAwait(false);
+        ApplyTrigger(callId, CallTrigger.Answer);
+        return true;
+    }
+
     // -----------------------------------------------------------------------
     // Comandi dell'operatore
     // -----------------------------------------------------------------------
@@ -1455,16 +1508,27 @@ public sealed class CallSessionManager : IAsyncDisposable
     private void OnCallProgress(object? sender, CallProgressEventArgs e)
     {
         var call = GetCall(e.CallId);
+
+        if (call is null && ForeignCallFilter?.Invoke(e.CallId) == true)
+        {
+            _log.LogDebug("Evento {Trigger} di una chiamata di servizio {CallId}: ignorato", e.Trigger, e.CallId);
+            return;
+        }
+
         if (call is not null && e.NegotiatedCodec is not null)
         {
             call.SetMediaProfile(e.NegotiatedCodec, e.IsWideband, e.IsEncrypted);
         }
+
+        if (call is not null && e.SipStatus is { } status) call.SetEndStatusCode(status);
+        if (call is not null && e.Q850Cause is { } cause) call.SetEndQ850Cause(cause);
 
         // Lo squillo della destinazione non e' una transizione: la chiamata resta in
         // Calling. Governa solo il tono di libero, e non produce annunci parlati
         // perche' si sovrapporrebbero al tono che sta per partire.
         if (e.Trigger == CallTrigger.RemoteRinging)
         {
+            call?.MarkRemoteRinging(e.At);
             HandleRemoteRinging(e);
             return;
         }

@@ -232,16 +232,18 @@ public sealed class FinestraPrincipaleTests
     [Fact]
     public void LOrdineDiTabulazioneSegueLOrdineVisivo()
     {
-        // Postazione, chiamata, coda, colleghi, composizione: lo stesso ordine in cui
-        // l'occhio legge la finestra, larga o stretta. La casella del nome resta la terza
-        // tappa, dopo la pausa e i comandi, come quando la barra era una sola.
+        // Postazione, chiamata, coda, colleghi, clienti in attesa del collega,
+        // composizione: lo stesso ordine in cui l'occhio legge la finestra, larga o
+        // stretta. La casella del nome resta la terza tappa, dopo la pausa e i comandi,
+        // come quando la barra era una sola. L'elenco dei clienti in attesa e' una tappa
+        // solo quando compare, cioe' quando qualcuno aspetta.
         var tappe = TappeDiTabulazione(Finestra());
 
         string[] attese =
         [
             "ServicePauseButton", "StationCommandBar",
             "ConnectedToBox", "CallCommandBar", "OnHoldBox",
-            "QueueList", "ColleaguesList",
+            "QueueList", "ColleaguesList", "WaitingList",
             "DialerBox", "DialButton", "SuggestionsGrid",
         ];
 
@@ -275,6 +277,7 @@ public sealed class FinestraPrincipaleTests
     [Theory]
     [InlineData("QueueList")]
     [InlineData("ColleaguesList")]
+    [InlineData("WaitingList")]
     public void LeVociSiLeggonoComePrima(string nome)
     {
         // Cambia come si vedono, non come si sentono: il nome accessibile della voce

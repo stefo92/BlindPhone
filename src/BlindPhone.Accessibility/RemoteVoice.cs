@@ -60,7 +60,16 @@ public sealed class RemoteVoice : IDisposable
     /// serve. Un'eccezione lo costringerebbe a gestire come errore una cosa che ha già
     /// una risposta.
     /// </remarks>
-    public short[] Render(string text)
+    public short[] Render(string text) => Render(text, logText: true);
+
+    /// <summary>Sintetizza una frase, scegliendo se scriverla nel registro.</summary>
+    /// <param name="text">Frase da sintetizzare.</param>
+    /// <param name="logText">
+    /// <c>false</c> per le frasi che contengono il nome di chi chiama, come quella che
+    /// l'attesa su occupato fa sentire al collega: il registro non deve conservarlo.
+    /// </param>
+    /// <returns>Campioni a <see cref="SampleRate"/> Hz, vuoto se la sintesi non è possibile.</returns>
+    public short[] Render(string text, bool logText)
     {
         if (string.IsNullOrWhiteSpace(text)) return [];
 
@@ -85,9 +94,17 @@ public sealed class RemoteVoice : IDisposable
 
                 Buffer.BlockCopy(bytes, 0, samples, 0, samples.Length * 2);
 
-                _log.LogInformation(
-                    "Avviso per l'interlocutore sintetizzato: \"{Testo}\", {Ms} ms",
-                    text, samples.Length * 1000 / SampleRate);
+                if (logText)
+                {
+                    _log.LogInformation(
+                        "Avviso per l'interlocutore sintetizzato: \"{Testo}\", {Ms} ms",
+                        text, samples.Length * 1000 / SampleRate);
+                }
+                else
+                {
+                    _log.LogInformation(
+                        "Avviso per l'interlocutore sintetizzato: {Ms} ms", samples.Length * 1000 / SampleRate);
+                }
 
                 return samples;
             }

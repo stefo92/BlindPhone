@@ -69,6 +69,20 @@ ma INVIO fa la stessa cosa senza dipendere dalla velocità con cui si preme.
 
 Se l'interno è occupato o non risponde, il chiamante esterno viene ripreso automaticamente.
 
+### Quando il collega è occupato: l'attesa
+
+Se il tecnico ha attivato l'attesa su occupato (Impostazioni, scheda «Attesa su
+occupato»), con il collega occupato il cliente non torna da te: va in attesa con
+musica e messaggio, e passa al collega appena si libera. La voce te lo dice.
+
+- **ESC nei primi dieci secondi: riprende il cliente appena andato in attesa**
+- Clienti in attesa — Locale: Maiusc F7. Porta il cursore sull'elenco e dice quanti
+  sono. L'elenco compare nella finestra solo quando qualcuno aspetta
+- Nell'elenco: **Più** o Invio riprende il cliente, **diviso** o Canc chiude la sua
+  chiamata, **meno** lo passa a un altro interno (scrivi l'interno nel campo di
+  composizione e premi Invio; ESC annulla)
+- Control F5, il riepilogo dello stato, dice quanti clienti aspettano
+
 Dopo un trasferimento alla cieca il centralino può restituirti la chiamata che
 l'interno non ha preso: squilla di nuovo e la voce dice «Torna dal trasferimento
 non risposto» con il nome del chiamante. Si risponde con F2.
@@ -125,6 +139,7 @@ sola delle due linee senza che si possa dire quale.
 
 - Focus sul campo di composizione (dialer) — Locale: F8 — Globale: Control Maiusc F8
 - Focus sull'elenco chiamate in coda — Locale: Control F10 — Globale: Control Maiusc F10
+- Focus sull'elenco dei clienti in attesa del collega — Locale: Maiusc F7
 - Apri rubrica — Locale: F6 — Globale: Control Maiusc F6
 - Apri ultime chiamate — Locale: F11 — Globale: Control Maiusc F11
 - Messaggi ai colleghi — Locale: Alt M. Sul collega evidenziato, o con un interno

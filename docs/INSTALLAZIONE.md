@@ -726,6 +726,96 @@ qualcuno non lo accende: nessuna descrizione di sessione cambia per chi aggiorna
 
 ---
 
+## 7-ter. Attesa su occupato: che cosa preparare
+
+Il centralino in uso non mette in coda le chiamate verso un interno occupato: senza
+questa funzione, a un collega occupato l'operatore non riesce a passare nessuno. Con
+la funzione attiva il cliente resta in attesa con musica e messaggio e passa al
+collega appena si libera. L'analisi completa, con le decisioni prese, è in
+[ANALISI-ATTESA-SU-OCCUPATO.md](ANALISI-ATTESA-SU-OCCUPATO.md).
+
+**Di partenza è spenta.** Una postazione aggiornata si comporta come prima finché il
+tecnico non sceglie una modalità in Impostazioni, scheda «Attesa su occupato». Tutto
+si salva in `settings.json`, nella sezione `colleagueWait`; la password dell'interno
+d'appoggio va nell'archivio cifrato dei segreti, legata al server dell'account come
+quelle degli account. Chi blocca la sezione `Calls` con il criterio di postazione
+blocca anche questa scheda.
+
+### Le modalità
+
+| Modalità | Dove aspetta il cliente | Che cosa serve |
+|---|---|---|
+| **Sulla linea dell'operatore** | Sulla postazione, con la musica di BlindPhone | Niente sul centralino. Le linee della postazione restano occupate mentre i clienti aspettano |
+| **Su un interno d'appoggio** | Su un secondo interno che BlindPhone registra accanto a quello dell'operatore | Un interno in più sul centralino, solo per l'attesa (vedi sotto) |
+| **Al centralino** | Nella coda su occupato del centralino | Un centralino che la offra, e il suo codice da comporre davanti all'interno |
+| **Automatica** | Sull'interno d'appoggio quando è registrato, altrimenti sulla linea dell'operatore | Come «Su un interno d'appoggio»; senza interno, come «Sulla linea» |
+
+### L'interno d'appoggio
+
+- Va creato sul centralino come un interno qualunque, **uno per postazione**, con
+  almeno 14 chiamate contemporanee ammesse se si vuole arrivare al massimo di clienti
+  in attesa.
+- BlindPhone lo registra sullo stesso server dell'account in uso, con lo stesso
+  trasporto e lo stesso proxy: nella scheda si scrivono soltanto interno, nome per
+  l'autenticazione se diverso, password e porta locale.
+- **La porta locale deve essere diversa** da quella dell'account dell'operatore; zero
+  la lascia scegliere al sistema. Se la rete della postazione filtra le porte, va
+  aperta anche questa.
+- L'interno d'appoggio non apre né microfono né cuffia, non riceve la segreteria e
+  non compare all'operatore: chiamate inattese verso di lui vengono chiuse.
+- I clienti tornano all'operatore con un trasferimento verso il suo interno, a cui la
+  postazione risponde da sola: **l'interno dell'operatore deve poter ricevere un
+  trasferimento dall'interno d'appoggio** anche quando ha già una chiamata in corso.
+
+### Come si accorge che il collega si è liberato
+
+Con lo stato degli interni dal centralino (BLF), dove c'è; altrimenti richiamando il
+collega in silenzio a intervalli e ascoltando l'esito: risposta SIP 486 o 600, oppure
+il tono di occupato a 425 Hz quando il centralino risponde comunque e fa sentire il
+tono. Codici e cadenze si cambiano nel gruppo «Avanzate» della scheda, se il
+centralino ne usa di diversi.
+
+### Il centralino che rifiuta con 480 o 603
+
+Alcuni centralini, fra cui quello provato il 10 dicembre 2026, non rispondono 486 al
+collega occupato. Rifiutano con 480 o 603, senza far squillare, e allo stesso modo
+l'interno spento. In questo caso BlindPhone mette il cliente in attesa solo se il
+**BLF del collega dice occupato**. Se il BLF dice altro, o per quell'interno non
+arriva, il cliente torna all'operatore e la voce dice perché.
+
+- **Il BLF serve per ogni interno a cui si trasferisce.** Durante il trasferimento
+  BlindPhone sottoscrive da solo lo stato dell'interno: il centralino deve permettere
+  la sottoscrizione all'interno dell'operatore. Un 404 alla sottoscrizione `dialog`
+  nel registro vuol dire che per quell'interno il BLF non è abilitato.
+- **Non scrivere 480 o 603 fra i «Codici di occupato».** Un codice scritto lì vale
+  sempre come occupato, senza guardare il BLF: un cliente diretto a un interno spento
+  aspetterebbe fino alla scadenza.
+- **Il trasferimento cieco verso un interno chiama prima il collega**, con l'attesa
+  accesa, e gli passa il cliente al primo squillo. Il centralino infatti conferma il
+  trasferimento cieco prima di sapere se il collega è libero. Il collega sente un
+  attimo di squillo in più.
+- **Nel registro**, ogni consultazione verso un interno chiusa senza risposta ha una
+  riga che comincia con «Consultazione», con codice SIP, causa Q.850, squillo sì o
+  no, stato BLF e decisione.
+
+### Che cosa va provato sul centralino reale
+
+Prima di attivare la funzione su una postazione in servizio, con due interni di
+prova:
+
+1. Collega occupato, trasferimento con F9 e Invio: il cliente deve andare in attesa
+   e sentire musica e messaggio. Si ripete con il doppio F9, e con un collega dal
+   telefono spento: quel cliente deve tornare all'operatore con «non raggiungibile».
+2. Il collega chiude la sua chiamata: il cliente deve passargli entro l'intervallo
+   della richiamata.
+3. ESC nei primi dieci secondi: il cliente deve tornare all'operatore.
+4. Con l'interno d'appoggio: il cliente deve arrivare sull'appoggio, e con Maiusc F7
+   e il tasto più deve tornare all'operatore.
+5. Chiusura di BlindPhone con un cliente in attesa: dopo la conferma il cliente deve
+   arrivare al numero di riserva, se è stato indicato.
+
+---
+
 ## 8. Preconfigurare le postazioni
 
 Configurare una postazione a mano significa percorrere otto schede, una cinquantina

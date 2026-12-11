@@ -165,6 +165,13 @@ public sealed class AnnouncementCoverageTests
                 call.TryApply(CallTrigger.ConferenceJoined, Now, out _);
                 break;
 
+            case CallState.AwaitingColleague:
+                call.TryApply(CallTrigger.IncomingCall, Now, out _);
+                call.TryApply(CallTrigger.Answer, Now, out _);
+                call.TryApply(CallTrigger.TransferStarted, Now, out _);
+                call.TryApply(CallTrigger.ColleagueWaitStarted, Now, out _);
+                break;
+
             case CallState.Terminated:
                 call.TryApply(CallTrigger.IncomingCall, Now, out _);
                 call.TryApply(CallTrigger.HangUp, Now, out _);

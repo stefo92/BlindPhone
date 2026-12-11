@@ -114,6 +114,11 @@ public sealed record QueueRow(
     }
 }
 
+/// <summary>Un cliente in attesa del collega occupato, come riga dell'elenco.</summary>
+/// <param name="Id">Identificativo dell'attesa, per i comandi dell'elenco.</param>
+/// <param name="AccessibleText">La riga come si legge: chi, per chi, da quanto.</param>
+public sealed record WaitingCustomerRow(string Id, string AccessibleText);
+
 /// <summary>Riga dell'elenco dei colleghi in turno.</summary>
 /// <param name="Status">Stato in parole, nella pastiglia in testa alla voce.</param>
 /// <param name="Name">Nominativo, oppure stringa vuota se non se ne conosce nessuno.</param>
@@ -459,6 +464,21 @@ public partial class MainWindow : Window
         // segreteria e' un servizio in piu', e la finestra deve partire anche senza.
         _voicemail = _serviceProvider.GetService<VoicemailService>();
         if (_voicemail is not null) _voicemail.Changed += OnVoicemailChanged;
+
+        // L'attesa su occupato, con la stessa regola: dal contenitore, e la finestra parte
+        // anche senza. Vedi docs/ANALISI-ATTESA-SU-OCCUPATO.md.
+        _wait = _serviceProvider.GetService<ColleagueWaitService>();
+        WaitingList.ItemsSource = _waitingRows;
+
+        if (_wait is not null)
+        {
+            _wait.CustomersChanged += OnWaitingCustomersChanged;
+            ApplyWaitKeyNames(hotkeys);
+        }
+
+        // Il passaggio a un altro interno vale finche' il cursore resta nel campo: chi
+        // se ne va e poi torna a comporre deve chiamare, non spostare un cliente.
+        DialerBox.LostKeyboardFocus += (_, _) => _pendingWaitRedirect = null;
 
         // I messaggi dei colleghi, con la stessa regola della segreteria: dal
         // contenitore, prima che il motore parta, e la finestra parte anche senza.
@@ -977,6 +997,10 @@ public partial class MainWindow : Window
     /// </remarks>
     private bool IsStationFreeForUpdate()
         => _calls.LiveCalls.Count == 0
+
+           // I clienti sull'interno d'appoggio non sono chiamate di questa linea, ma
+           // cadrebbero con il programma: l'aggiornamento li aspetta (R11).
+           && _wait?.HasWaitingCustomers != true
            && !System.Windows.Interop.ComponentDispatcher.IsThreadModal
            && FinestreNonModali.Aperta<SettingsWindow>() is null;
 
@@ -1051,7 +1075,7 @@ public partial class MainWindow : Window
                     _serviceProvider.GetRequiredService<BackgroundUpdateDownloader>(),
                     _announcer,
                     _serviceProvider.GetRequiredService<ILogger<UpdateWindow>>(),
-                    () => _calls.LiveCalls.Count > 0),
+                    () => _calls.LiveCalls.Count > 0 || _wait?.HasWaitingCustomers == true),
                 this);
         }
         catch (Exception ex)
@@ -1426,6 +1450,16 @@ public partial class MainWindow : Window
     /// <summary>Se la sezione dei colleghi è a schermo, oppure <c>null</c> prima del primo giro.</summary>
     private bool? _colleaguesSectionVisible;
 
+    /// <summary>L'attesa su occupato; <c>null</c> se il contenitore non la offre.</summary>
+    private readonly ColleagueWaitService? _wait;
+
+    private readonly ObservableCollection<WaitingCustomerRow> _waitingRows = [];
+
+    /// <summary>L'attesa da passare a un altro interno, mentre l'operatore lo scrive nel campo di composizione.</summary>
+    private string? _pendingWaitRedirect;
+
+    private DateTimeOffset _waitingRowsWrittenAt;
+
 
     /// <summary>
     /// Riscrive l'elenco dei colleghi quando il quadro cambia.
@@ -1618,6 +1652,247 @@ public partial class MainWindow : Window
         // con quello che si sapeva, e l'elenco si riallinea da se' all'arrivo delle
         // risposte. Attenderla qui bloccherebbe il cursore per qualche secondo.
         _ = _shift.RefreshAsync();
+    }
+
+    // -----------------------------------------------------------------------
+    // Clienti in attesa del collega occupato
+    // -----------------------------------------------------------------------
+
+    /// <summary>Dà al servizio d'attesa i nomi dei tasti che i suoi annunci nominano.</summary>
+    private void ApplyWaitKeyNames(HotkeyProfile profile)
+    {
+        if (_wait is null) return;
+
+        _wait.CancelKeyName = LocalKeyName(profile, HotkeyCommand.Cancel, "Esc");
+        _wait.ResumeKeyName = LocalKeyName(profile, HotkeyCommand.ToggleHold, "F4");
+    }
+
+    /// <summary>
+    /// Riscrive l'elenco quando un cliente entra, passa, torna o se ne va.
+    /// </summary>
+    /// <remarks>
+    /// L'evento arriva dai fili della telefonia: si passa dal dispatcher, e senza
+    /// aspettarlo, perché il servizio può avvisare mentre è dentro un suo passaggio.
+    /// </remarks>
+    private void OnWaitingCustomersChanged(object? sender, EventArgs e)
+        => Dispatcher.BeginInvoke(RefreshWaitingCustomers);
+
+    /// <summary>
+    /// Riscrive l'elenco dei clienti in attesa e mostra o toglie la sezione.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>La sezione c'è solo quando qualcuno aspetta.</b> Un elenco vuoto sul percorso
+    /// di navigazione costerebbe una tabulazione e un annuncio a ogni giro per non dire
+    /// nulla, come per la coda e i colleghi.
+    /// </para>
+    /// <para>
+    /// <b>La riga selezionata si conserva</b>, e si tocca solo la riga che è cambiata: lo
+    /// stesso accorgimento dell'elenco dei colleghi, per non togliere la riga da sotto il
+    /// cursore di chi la sta leggendo.
+    /// </para>
+    /// </remarks>
+    private void RefreshWaitingCustomers()
+    {
+        if (_wait is null) return;
+
+        var now = DateTimeOffset.Now;
+        var selezionato = (WaitingList.SelectedItem as WaitingCustomerRow)?.Id;
+        var avevaIlCursore = WaitingSection.IsKeyboardFocusWithin;
+
+        var righe = _wait.Customers
+            .Select(c => new WaitingCustomerRow(c.Id, c.Describe(now)))
+            .ToList();
+
+        if (righe.Select(r => r.Id).SequenceEqual(_waitingRows.Select(r => r.Id)))
+        {
+            for (var i = 0; i < righe.Count; i++)
+            {
+                if (_waitingRows[i] != righe[i]) _waitingRows[i] = righe[i];
+            }
+        }
+        else
+        {
+            _waitingRows.Clear();
+            foreach (var riga in righe) _waitingRows.Add(riga);
+        }
+
+        _waitingRowsWrittenAt = now;
+
+        WaitingHeaderText.Text = righe.Count == 0
+            ? "Clienti in attesa del collega"
+            : $"Clienti in attesa del collega: {righe.Count}";
+
+        var visibile = righe.Count > 0;
+
+        if ((WaitingSection.Visibility == Visibility.Visible) != visibile)
+        {
+            WaitingSection.Visibility = visibile ? Visibility.Visible : Visibility.Collapsed;
+            WaitingRow.Height = visibile ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            WaitingRow.MinHeight = visibile ? MinimumListHeight : 0;
+
+            ApplyWorkAreaLayout();
+
+            // L'ultimo cliente se n'e' andato mentre il cursore era sull'elenco: si torna al
+            // campo di composizione, invece di lasciare il cursore su una sezione sparita.
+            if (!visibile && avevaIlCursore)
+            {
+                DialerBox.Focus();
+                _announcer.Announce(Announcement.CommandResponse(
+                    $"{ColleagueWaitTexts.NoneWaiting}. Campo di composizione", now));
+            }
+        }
+
+        if (!visibile) return;
+
+        var daSelezionare = _waitingRows.FirstOrDefault(r => r.Id == selezionato)
+                            ?? (avevaIlCursore ? _waitingRows[0] : null);
+
+        if (daSelezionare is null || ReferenceEquals(WaitingList.SelectedItem, daSelezionare)) return;
+
+        WaitingList.SelectedItem = daSelezionare;
+
+        if (!avevaIlCursore) return;
+
+        WaitingList.UpdateLayout();
+        if (WaitingList.ItemContainerGenerator.ContainerFromItem(daSelezionare) is System.Windows.Controls.ListViewItem voce) voce.Focus();
+    }
+
+    /// <summary>
+    /// Porta il cursore sull'elenco dei clienti in attesa e dice quanti sono.
+    /// </summary>
+    /// <remarks>
+    /// Come il tasto dei colleghi, parla anche quando non c'è niente da mostrare: un
+    /// tasto muto è indistinguibile da un tasto che non funziona.
+    /// </remarks>
+    private void FocusWaitingCustomersList()
+    {
+        var now = DateTimeOffset.Now;
+
+        if (_wait is null || !_wait.Options.IsEnabled)
+        {
+            _announcer.Announce(Announcement.CommandResponse(
+                "Attesa su occupato spenta: si attiva in Impostazioni, scheda Attesa su occupato", now));
+            return;
+        }
+
+        RefreshWaitingCustomers();
+
+        if (_waitingRows.Count == 0)
+        {
+            _announcer.Announce(Announcement.CommandResponse(ColleagueWaitTexts.NoneWaiting, now));
+            return;
+        }
+
+        if (WaitingList.SelectedIndex < 0) WaitingList.SelectedIndex = 0;
+
+        WaitingList.UpdateLayout();
+
+        if (WaitingList.ItemContainerGenerator.ContainerFromIndex(WaitingList.SelectedIndex) is System.Windows.Controls.ListViewItem voce)
+            voce.Focus();
+        else
+            WaitingList.Focus();
+
+        _announcer.Announce(Announcement.CommandResponse(ColleagueWaitTexts.Summary(_waitingRows.Count), now));
+    }
+
+    /// <summary>
+    /// I tasti dell'elenco: più riprende, diviso chiude, meno passa a un altro interno.
+    /// </summary>
+    /// <remarks>
+    /// Invio e Canc fanno lo stesso di più e diviso, per le tastiere senza tastierino
+    /// numerico; il meno della riga principale vale come quello del tastierino.
+    /// </remarks>
+    private async void OnWaitingListKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_wait is null || WaitingList.SelectedItem is not WaitingCustomerRow riga) return;
+
+        try
+        {
+            switch (e.Key)
+            {
+                case Key.Add or Key.OemPlus or Key.Enter:
+                    e.Handled = true;
+                    await _wait.ResumeAsync(riga.Id).ConfigureAwait(true);
+                    break;
+
+                case Key.Divide or Key.Delete:
+                    e.Handled = true;
+                    await _wait.CloseAsync(riga.Id).ConfigureAwait(true);
+                    break;
+
+                case Key.Subtract or Key.OemMinus:
+                    e.Handled = true;
+                    BeginWaitRedirect(riga);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Comando sull'elenco dei clienti in attesa non riuscito");
+            _announcer.Announce(Announcement.High("Comando non riuscito", DateTimeOffset.Now, EarconKind.CommandRejected));
+        }
+    }
+
+    /// <summary>
+    /// Comincia il passaggio di un cliente in attesa a un altro interno: il numero si
+    /// scrive nel campo di composizione e si conferma con Invio.
+    /// </summary>
+    /// <remarks>
+    /// Il campo di composizione e non una finestra apposta: è il posto dove l'operatore
+    /// scrive i numeri tutto il giorno, con la rubrica che gli suggerisce i nomi.
+    /// </remarks>
+    private void BeginWaitRedirect(WaitingCustomerRow riga)
+    {
+        DialerBox.Clear();
+        DialerBox.Focus();
+
+        // Dopo il focus: il campo che lo riceve non lo perde, e il passaggio resta in
+        // sospeso finche' il cursore e' li'.
+        _pendingWaitRedirect = riga.Id;
+
+        _announcer.Announce(Announcement.CommandResponse(
+            "Scrivi l'interno a cui passarlo e premi Invio. "
+            + $"{LocalKeyName(_hotkeys, HotkeyCommand.Cancel, "Esc")} annulla",
+            DateTimeOffset.Now));
+    }
+
+    /// <summary>Completa il passaggio con l'interno scritto nel campo di composizione.</summary>
+    private async Task CompleteWaitRedirectAsync(string id)
+    {
+        if (_wait is null) return;
+
+        var numero = new string(DialerBox.Text.Where(c => char.IsDigit(c) || c is '*' or '#').ToArray());
+
+        if (numero.Length == 0)
+        {
+            _announcer.Announce(Announcement.CommandResponse(
+                "Scrivi il numero dell'interno, poi Invio", DateTimeOffset.Now));
+            return;
+        }
+
+        _pendingWaitRedirect = null;
+
+        var voce = $"interno {numero}";
+
+        try
+        {
+            var trovati = await _contacts.ResolveByNumberAsync(numero, CancellationToken.None).ConfigureAwait(true);
+            if (trovati.Count == 1) voce = trovati[0].SpeechName;
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug(ex, "Ricerca in rubrica dell'interno per il passaggio non riuscita");
+        }
+
+        DialerBox.Clear();
+
+        if (!await _wait.RedirectAsync(id, numero, voce).ConfigureAwait(true))
+        {
+            _announcer.Announce(Announcement.CommandResponse(
+                "Passaggio non possibile: il cliente non e' piu' in attesa, o lo si sta gia' passando",
+                DateTimeOffset.Now));
+        }
     }
 
     private async void OnColleaguesListKeyDown(object sender, KeyEventArgs e)
@@ -2000,10 +2275,81 @@ public partial class MainWindow : Window
             }
         }
 
+        // CLIENTI IN ATTESA DEL COLLEGA (decisione D10 dell'analisi): si chiede conferma,
+        // e confermando passano al numero di riserva; senza numero di riserva le loro
+        // chiamate si chiudono. Lasciarli dove sono non e' possibile: sulla linea
+        // dell'operatore o sull'interno d'appoggio cadrebbero con il programma, senza
+        // che nessuno lo dica.
+        var clienti = _wait?.Count ?? 0;
+
+        if (clienti > 0)
+        {
+            if (!IsVisible) RestoreWindow(null);
+
+            var riserva = _wait!.Options.FallbackNumber.Trim();
+            var esito = riserva.Length > 0
+                ? $"passano al numero {riserva}"
+                : clienti == 1 ? "la sua chiamata si chiude" : "le loro chiamate si chiudono";
+
+            var answer = MessageBox.Show(
+                this,
+                $"{char.ToUpperInvariant(ColleagueWaitTexts.Summary(clienti)[0])}{ColleagueWaitTexts.Summary(clienti)[1..]}.\n\n"
+                + $"Uscendo da BlindPhone {esito}.\n\nUscire lo stesso?",
+                "Esci da BlindPhone",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (answer != MessageBoxResult.Yes)
+            {
+                _announcer.Announce(Announcement.CommandResponse(
+                    "Uscita annullata: i clienti restano in attesa", DateTimeOffset.Now));
+                return;
+            }
+        }
+
         _exiting = true;
         _log.LogInformation("Uscita richiesta dall'operatore");
 
         _announcer.Announce(Announcement.CommandResponse("Chiusura di BlindPhone", DateTimeOffset.Now));
+
+        if (clienti > 0)
+        {
+            _ = HandOffWaitingAndShutdownAsync();
+            return;
+        }
+
+        Application.Current.Shutdown();
+    }
+
+    /// <summary>Passa i clienti in attesa al numero di riserva, poi chiude.</summary>
+    /// <remarks>
+    /// Al massimo qualche secondo: un centralino che non risponde non deve tenere aperto
+    /// un programma che l'operatore ha deciso di chiudere.
+    /// </remarks>
+    private async Task HandOffWaitingAndShutdownAsync()
+    {
+        try
+        {
+            using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var passati = await _wait!.HandOffAllAsync(limite.Token).ConfigureAwait(true);
+            var riserva = _wait.Options.FallbackNumber.Trim();
+
+            if (riserva.Length > 0 && passati > 0)
+            {
+                _announcer.Announce(Announcement.CommandResponse(
+                    ColleagueWaitTexts.ShutdownHandOff(passati, riserva), DateTimeOffset.Now));
+
+                // Il trasferimento si conclude con la notifica del centralino: un attimo
+                // per lasciarla arrivare, prima di chiudere la linea.
+                await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Passaggio dei clienti in attesa alla chiusura non completato");
+        }
+
         Application.Current.Shutdown();
     }
 
@@ -2147,6 +2493,9 @@ public partial class MainWindow : Window
             _conferenceOptions.ConferenceKeyName = LocalKeyName(profile, HotkeyCommand.Conference, "F7");
             _conferenceOptions.HoldKeyName = LocalKeyName(profile, HotkeyCommand.ToggleHold, "F4");
             _conferenceOptions.DialerKeyName = LocalKeyName(profile, HotkeyCommand.FocusDialer, "F8");
+
+            // E per l'attesa su occupato, che nomina il tasto che riprende il cliente.
+            ApplyWaitKeyNames(profile);
 
             var message = refused.Count == 0
                 ? $"Tasti rapidi aggiornati: profilo {profile.Name} attivo"
@@ -2553,6 +2902,10 @@ public partial class MainWindow : Window
 
                 case HotkeyCommand.FocusColleagues:
                     FocusColleaguesList();
+                    break;
+
+                case HotkeyCommand.FocusWaitingCustomers:
+                    FocusWaitingCustomersList();
                     break;
 
                 case HotkeyCommand.FocusQueue:
@@ -3472,6 +3825,26 @@ public partial class MainWindow : Window
             return;
         }
 
+        // Il passaggio di un cliente in attesa a un altro interno, mentre lo si scrive.
+        if (_pendingWaitRedirect is not null)
+        {
+            _pendingWaitRedirect = null;
+            DialerBox.Clear();
+            _announcer.Announce(Announcement.CommandResponse(
+                "Passaggio annullato: il cliente aspetta ancora lo stesso collega", DateTimeOffset.Now));
+            return;
+        }
+
+        // ATTESA SU OCCUPATO: nei primi secondi il tasto di annullamento riprende il
+        // cliente appena andato in attesa da solo. E' la via d'uscita promessa
+        // dall'annuncio, e viene prima della pulizia del campo, che dopo un
+        // trasferimento contiene ancora l'interno del collega.
+        if (_wait?.CanTakeBackLatest == true)
+        {
+            await _wait.TakeBackLatestAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (!string.IsNullOrEmpty(DialerBox.Text))
         {
             DialerBox.Clear();
@@ -3592,6 +3965,12 @@ public partial class MainWindow : Window
         if (_messaging?.UnreadTotal is > 0 and var daLeggere)
         {
             text = $"{text.TrimEnd().TrimEnd('.')}. Messaggi dei colleghi: {InstantMessageTexts.Unread(daLeggere)}.";
+        }
+
+        // I clienti in attesa del collega, con la stessa regola: solo se ce ne sono.
+        if (_wait?.Count is > 0 and var inAttesa)
+        {
+            text = $"{text.TrimEnd().TrimEnd('.')}. {ColleagueWaitTexts.Summary(inAttesa)}.";
         }
 
         _announcer.Announce(Announcement.CommandResponse(text, DateTimeOffset.Now));
@@ -5335,6 +5714,12 @@ public partial class MainWindow : Window
 
         e.Handled = true;
 
+        if (_pendingWaitRedirect is { } attesa)
+        {
+            await CompleteWaitRedirectAsync(attesa).ConfigureAwait(true);
+            return;
+        }
+
         await FlushPendingSuggestionSearchAsync().ConfigureAwait(true);
         await DialAsync().ConfigureAwait(true);
     }
@@ -6251,6 +6636,14 @@ public partial class MainWindow : Window
         UpdateServiceClock(now);
         UpdateStatusBand(now);
 
+        // Il tempo d'attesa dei clienti, ogni quindici secondi e non sotto il cursore: una
+        // riga che cambia nome mentre la si legge fa ripartire il lettore di schermo.
+        if (_waitingRows.Count > 0 && now - _waitingRowsWrittenAt >= TimeSpan.FromSeconds(15)
+            && !WaitingSection.IsKeyboardFocusWithin)
+        {
+            RefreshWaitingCustomers();
+        }
+
         if (OnHoldBox.IsKeyboardFocusWithin) return;
 
         SetBoardText(OnHoldBox, CallBoardTexts.OnHold(_calls.WaitingCalls, now));
@@ -6292,7 +6685,8 @@ public partial class MainWindow : Window
 
         var available = host.ActualWidth - RootGrid.Margin.Left - RootGrid.Margin.Right;
         var hasSide = QueueSection.Visibility == Visibility.Visible
-                      || ColleaguesSection.Visibility == Visibility.Visible;
+                      || ColleaguesSection.Visibility == Visibility.Visible
+                      || WaitingSection.Visibility == Visibility.Visible;
 
         var layout = MainWindowLayout.ArrangeWorkArea(available, hasSide);
 
@@ -6522,7 +6916,8 @@ public partial class MainWindow : Window
         if (_workArea is not { } layout) return null;
 
         var liste = (QueueSection.Visibility == Visibility.Visible ? 1 : 0)
-                    + (ColleaguesSection.Visibility == Visibility.Visible ? 1 : 0);
+                    + (ColleaguesSection.Visibility == Visibility.Visible ? 1 : 0)
+                    + (WaitingSection.Visibility == Visibility.Visible ? 1 : 0);
 
         return MainWindowLayout.WorkRowMinimum(layout, CallCardNaturalHeight(), liste);
     }

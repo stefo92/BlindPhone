@@ -1,4 +1,5 @@
 using BlindPhone.Core.Domain;
+using BlindPhone.Core.Services;
 
 namespace BlindPhone.Core.Abstractions;
 
@@ -424,6 +425,50 @@ public interface ITelephonyEngine : IAsyncDisposable
     void PlayToRemote(string callId, short[] pcm, int sampleRate);
 
     /// <summary>
+    /// Compone un numero senza che la postazione ne senta niente: né microfono né
+    /// cuffia sono collegati alla chiamata.
+    /// </summary>
+    /// <param name="destination">Numero da comporre, così come va al centralino.</param>
+    /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <returns>Identificativo locale della chiamata.</returns>
+    /// <remarks>
+    /// Serve all'attesa su interno occupato per richiamare il collega e capire se si è
+    /// liberato: l'operatore intanto parla con altri, e quella chiamata non deve
+    /// arrivargli in cuffia né prendergli il microfono. Il motore che non sa farlo
+    /// compone come sempre.
+    /// </remarks>
+    Task<string> DialSilentAsync(string destination, CancellationToken cancellationToken)
+        => DialAsync(destination, cancellationToken);
+
+    /// <summary>
+    /// Mette la chiamata in attesa sulla postazione: microfono e cuffia staccati, e al
+    /// loro posto un lettore che fa sentire all'interlocutore musica e messaggio.
+    /// </summary>
+    /// <param name="callId">Chiamata da mettere in attesa.</param>
+    /// <param name="audio">Musica e messaggio da far sentire.</param>
+    /// <returns><c>true</c> se il motore l'ha fatto.</returns>
+    /// <remarks>
+    /// Al centralino non si manda nessuna attesa SIP: per lui la chiamata è in
+    /// conversazione, e l'audio continuo evita che un apparato di rete la chiuda per
+    /// silenzio. Se la chiamata era in attesa SIP, il motore la riprende.
+    /// </remarks>
+    bool BeginLocalHold(string callId, HoldAudio audio) => false;
+
+    /// <summary>Toglie l'attesa locale e ricollega microfono e cuffia, se la chiamata è in primo piano.</summary>
+    /// <param name="callId">Chiamata da riprendere.</param>
+    void EndLocalHold(string callId) { }
+
+    /// <summary>
+    /// Ascolta l'audio che arriva sulla chiamata e riconosce i toni di occupato e di
+    /// libero; <paramref name="listener"/> <c>null</c> smette di ascoltare.
+    /// </summary>
+    /// <param name="callId">Chiamata da ascoltare.</param>
+    /// <param name="busy">Cadenza dell'occupato.</param>
+    /// <param name="ringback">Cadenza del libero.</param>
+    /// <param name="listener">Chi riceve il tono riconosciuto, dal thread dell'audio.</param>
+    void SetToneListener(string callId, ToneCadence busy, ToneCadence ringback, Action<InBandTone>? listener) { }
+
+    /// <summary>
     /// <c>true</c> se il motore è simulato: le chiamate si comportano come vere ma
     /// nessuna telefonata parte davvero.
     /// </summary>
@@ -473,6 +518,15 @@ public sealed record IncomingCallEventArgs(
 /// tono di libero arriva dalla rete da quello in cui va generato localmente,
 /// altrimenti si sentirebbero due toni sfasati oppure nessuno.
 /// </param>
+/// <param name="SipStatus">
+/// Codice della risposta SIP che ha chiuso la chiamata, quando è una risposta di
+/// errore: serve a riconoscere come occupato i codici che il tecnico aggiunge.
+/// </param>
+/// <param name="Q850Cause">
+/// Causa Q.850 dell'intestazione <c>Reason</c> della stessa risposta, se il centralino
+/// la manda. Va nel registro: lo stesso codice SIP può voler dire cose diverse, e la
+/// causa aiuta a capire quale.
+/// </param>
 public sealed record CallProgressEventArgs(
     string CallId,
     CallTrigger Trigger,
@@ -481,7 +535,9 @@ public sealed record CallProgressEventArgs(
     bool IsWideband,
     bool IsEncrypted,
     DateTimeOffset At,
-    bool HasEarlyMedia = false);
+    bool HasEarlyMedia = false,
+    int? SipStatus = null,
+    int? Q850Cause = null);
 
 /// <summary>Avanzamento di un trasferimento richiesto.</summary>
 /// <param name="CallId">Chiamata trasferita.</param>

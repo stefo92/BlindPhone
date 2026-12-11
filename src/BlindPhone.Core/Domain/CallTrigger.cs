@@ -88,4 +88,10 @@ public enum CallTrigger
 
     /// <summary>Perdita della chiamata per guasto di rete o del media.</summary>
     Failed,
+
+    /// <summary>
+    /// Il collega a cui l'operatore passava il cliente è occupato, e il cliente resta
+    /// sulla linea ad aspettarlo con musica e messaggio.
+    /// </summary>
+    ColleagueWaitStarted,
 }

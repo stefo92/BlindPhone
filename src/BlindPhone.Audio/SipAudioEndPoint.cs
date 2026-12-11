@@ -35,7 +35,7 @@ namespace BlindPhone.Audio;
 /// un posto operatore si traduce in sovrapposizioni di voce con l'interlocutore.
 /// </para>
 /// </remarks>
-public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
+public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable, IPacedSource
 {
     /// <summary>Durata di un pacchetto audio, in millisecondi.</summary>
     /// <remarks>
@@ -199,6 +199,129 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     private bool _sinkPaused;
     private bool _started;
     private bool _disposed;
+
+    // Attesa locale e chiamate senza dispositivi: vedi BeginLocalHold e Headless.
+    private readonly Lock _pacedGate = new();
+    private BlindPhone.Core.Domain.HoldAudio? _holdAudio;
+    private HoldAudioPlayer? _holdPlayer;
+    private short[] _pacedFrame = [];
+    private bool _paced;
+
+    /// <summary>
+    /// <c>true</c> se la chiamata non apre né microfono né cuffia: i pacchetti partono a
+    /// ritmo regolare con silenzio, o con musica e messaggio durante l'attesa locale.
+    /// </summary>
+    /// <remarks>
+    /// Serve alle richiamate dell'attesa su occupato e all'interno d'appoggio: chiamate
+    /// che l'operatore non deve sentire e che non devono prendergli il microfono. L'audio
+    /// che arriva si decodifica comunque, per riconoscere i toni.
+    /// </remarks>
+    public bool Headless { get; init; }
+
+    /// <summary><c>true</c> se la chiamata è in attesa locale, con il lettore al posto del microfono.</summary>
+    public bool IsLocallyHeld => _holdPlayer is not null;
+
+    /// <inheritdoc />
+    int IPacedSource.PacketMilliseconds => FrameMilliseconds;
+
+    /// <summary>
+    /// Mette la chiamata in attesa locale: microfono e cuffia si chiudono, e
+    /// all'interlocutore arrivano musica e messaggio a ritmo regolare.
+    /// </summary>
+    /// <param name="audio">Musica e messaggio.</param>
+    public void BeginLocalHold(BlindPhone.Core.Domain.HoldAudio audio)
+    {
+        lock (_devicesGate)
+        {
+            lock (_pacedGate)
+            {
+                _holdAudio = audio;
+                _holdPlayer = new HoldAudioPlayer(audio, _sourceFormat.ClockRate);
+            }
+
+            if (!Headless)
+            {
+                StopCapture();
+                StopRender();
+            }
+
+            StartPacing();
+        }
+
+        _log.LogInformation("Attesa locale: microfono e cuffia staccati, musica e messaggio all'interlocutore");
+    }
+
+    /// <summary>Toglie l'attesa locale e riapre microfono e cuffia.</summary>
+    public void EndLocalHold()
+    {
+        lock (_devicesGate)
+        {
+            if (_holdPlayer is null) return;
+
+            if (!Headless) StopPacing();
+
+            lock (_pacedGate)
+            {
+                _holdPlayer = null;
+                _holdAudio = null;
+            }
+
+            if (_started && !Headless)
+            {
+                StartCapture();
+                StartRender();
+            }
+        }
+
+        _log.LogInformation("Attesa locale chiusa: microfono e cuffia di nuovo collegati");
+    }
+
+    private void StartPacing()
+    {
+        if (_paced) return;
+        _paced = true;
+        FramePacer.Register(this);
+    }
+
+    private void StopPacing()
+    {
+        if (!_paced) return;
+        _paced = false;
+        FramePacer.Unregister(this);
+
+        // Si aspetta che un pacchetto eventualmente in corso finisca: da qui in poi a
+        // mandare e' di nuovo il microfono, e due mittenti insieme mescolerebbero i
+        // pacchetti.
+        lock (_pacedGate) { }
+    }
+
+    /// <inheritdoc />
+    void IPacedSource.SendPacedFrame()
+    {
+        lock (_pacedGate)
+        {
+            if (_disposed || !_paced) return;
+
+            var rate = _sourceFormat.ClockRate;
+            var count = rate * FrameMilliseconds / 1000;
+            if (count <= 0) return;
+
+            if (_pacedFrame.Length != count) _pacedFrame = new short[count];
+
+            if (_holdAudio is { } audio)
+            {
+                // Il codec puo' cambiare a chiamata avviata: il lettore segue.
+                if (_holdPlayer is null || _holdPlayer.Rate != rate) _holdPlayer = new HoldAudioPlayer(audio, rate);
+                _holdPlayer.Fill(_pacedFrame);
+            }
+            else
+            {
+                Array.Clear(_pacedFrame);
+            }
+
+            SendFrame(_pacedFrame, count);
+        }
+    }
 
     /// <summary>
     /// Solo per le prove: chiamato all'inizio di ogni apertura del microfono o della
@@ -805,8 +928,15 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
             _lastSilenceMilliseconds = 0;
             _lastPaddedBytes = 0;
 
-            StartCapture();
-            StartRender();
+            if (Headless || _holdPlayer is not null)
+            {
+                StartPacing();
+            }
+            else
+            {
+                StartCapture();
+                StartRender();
+            }
         }
 
         return Task.CompletedTask;
@@ -814,6 +944,10 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
 
     private void StartCapture()
     {
+        // Senza dispositivi, o in attesa locale, il microfono non si apre mai: nemmeno
+        // quando un cambio di codec chiede di riaprirlo.
+        if (Headless || _holdPlayer is not null) return;
+
         try
         {
             DeviceOpening?.Invoke(DataFlow.Capture, _sourceFormat.ClockRate);
@@ -1194,8 +1328,9 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
             // secondo per tutta la durata della chiamata.
             if (_encodeBuffer.Length != sampleCount) _encodeBuffer = new short[sampleCount];
 
-            // In muto si trasmette silenzio, non si smette di trasmettere.
-            if (_sourcePaused) Array.Clear(_encodeBuffer);
+            // In muto si trasmette silenzio, non si smette di trasmettere. Il muto e' del
+            // microfono: la musica dell'attesa locale passa lo stesso.
+            if (_sourcePaused && _holdPlayer is null) Array.Clear(_encodeBuffer);
             else Array.Copy(samples, _encodeBuffer, sampleCount);
 
             // In conferenza a questo interlocutore va anche la voce dell'altro. Il
@@ -1239,6 +1374,8 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
 
     private void StartRender()
     {
+        if (Headless || _holdPlayer is not null) return;
+
         try
         {
             DeviceOpening?.Invoke(DataFlow.Render, _sinkFormat.ClockRate);
@@ -2316,6 +2453,7 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
             if (!_started) return;
 
             _started = false;
+            StopPacing();
 
             // La registrazione della conversazione si chiude per prima e si converte: una
             // chiamata che finisce mentre si registra non deve lasciare il file di lavoro a
@@ -2359,5 +2497,7 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
         EndConference();
 
         StopEverything();
+
+        lock (_devicesGate) StopPacing();
     }
 }

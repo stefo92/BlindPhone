@@ -1,4 +1,5 @@
 using BlindPhone.Core.Abstractions;
+using BlindPhone.Core.Services;
 using BlindPhone.Core.Domain;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -380,6 +381,20 @@ public sealed class SwitchableTelephonyEngine : ITelephonyEngine
     /// <inheritdoc />
     public void PlayToRemote(string callId, short[] pcm, int sampleRate)
         => _inner.PlayToRemote(callId, pcm, sampleRate);
+
+    /// <inheritdoc />
+    public Task<string> DialSilentAsync(string destination, CancellationToken cancellationToken)
+        => _inner.DialSilentAsync(destination, cancellationToken);
+
+    /// <inheritdoc />
+    public bool BeginLocalHold(string callId, HoldAudio audio) => _inner.BeginLocalHold(callId, audio);
+
+    /// <inheritdoc />
+    public void EndLocalHold(string callId) => _inner.EndLocalHold(callId);
+
+    /// <inheritdoc />
+    public void SetToneListener(string callId, ToneCadence busy, ToneCadence ringback, Action<InBandTone>? listener)
+        => _inner.SetToneListener(callId, busy, ringback, listener);
 
     /// <inheritdoc />
     /// <remarks>

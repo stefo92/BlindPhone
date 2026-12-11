@@ -1129,6 +1129,9 @@ public partial class SettingsWindow : Window
         NetRtpPortMin.Text = settings.Network.RtpPortMin.ToString(CultureInfo.InvariantCulture);
         NetRtpPortMax.Text = settings.Network.RtpPortMax.ToString(CultureInfo.InvariantCulture);
 
+        // Attesa su occupato
+        LoadColleagueWait(settings);
+
         // Colleghi in turno
         ColleaguesMonitored.Text = settings.Colleagues.Monitored;
         ColleaguesRefresh.Text = settings.Colleagues.RefreshSeconds.ToString(CultureInfo.InvariantCulture);
@@ -1163,6 +1166,213 @@ public partial class SettingsWindow : Window
         => UpdateSrtpHint();
 
     private void OnAnnounceRecordingChanged(object sender, RoutedEventArgs e) => UpdateAnnounceRecordingHint();
+
+    // -----------------------------------------------------------------------
+    // Attesa su occupato
+    // -----------------------------------------------------------------------
+
+    /// <summary>Riempie la scheda «Attesa su occupato».</summary>
+    /// <param name="settings">Impostazioni correnti.</param>
+    /// <remarks>
+    /// La password dell'interno d'appoggio si legge per il server dell'account in uso,
+    /// che è quello verso cui partirà: se l'account è cambiato da quando è stata
+    /// inserita, il campo resta vuoto e va reinserita, come per le password degli account.
+    /// </remarks>
+    private void LoadColleagueWait(AppSettings settings)
+    {
+        var attesa = settings.ColleagueWait;
+
+        SelectByTag(ColleagueWaitMode, attesa.Mode.ToString());
+        ColleagueWaitPbxPrefix.Text = attesa.PbxPrefix;
+
+        ColleagueWaitRelayExtension.Text = attesa.Relay.Extension;
+        ColleagueWaitRelayAuthId.Text = attesa.Relay.AuthId;
+        ColleagueWaitRelayPort.Text = attesa.Relay.LocalPort.ToString(CultureInfo.InvariantCulture);
+        ColleagueWaitRelayPassword.Password = _settingsService.Secrets.GetForHost(
+            RelayExtensionSettings.PasswordKey,
+            settings.ActiveSipAccount.EffectiveRegistrar,
+            "la password dell'interno d'appoggio");
+
+        SelectByTag(ColleagueWaitFreeDetection, attesa.FreeDetection.ToString());
+        ColleagueWaitProbeSeconds.Text = attesa.ProbeSeconds.ToString(CultureInfo.InvariantCulture);
+        ColleagueWaitControlProbeSeconds.Text = attesa.ControlProbeSeconds.ToString(CultureInfo.InvariantCulture);
+        ColleagueWaitToneOnly.Text = attesa.ToneOnlyExtensions;
+        SelectByTag(ColleagueWaitHandOver, attesa.HandOver.ToString());
+
+        ColleagueWaitMessage.Text = attesa.Message;
+        ColleagueWaitMessageSeconds.Text = attesa.MessageSeconds.ToString(CultureInfo.InvariantCulture);
+        ColleagueWaitMusicFile.Text = attesa.MusicFile;
+
+        ColleagueWaitMaxSeconds.Text = attesa.MaxWaitSeconds.ToString(CultureInfo.InvariantCulture);
+        SelectByTag(ColleagueWaitExpiry, attesa.Expiry.ToString());
+        ColleagueWaitVoicemailPrefix.Text = attesa.VoicemailPrefix;
+
+        ColleagueWaitMaxWaiting.Text = attesa.MaxWaiting.ToString(CultureInfo.InvariantCulture);
+        ColleagueWaitBusyCodes.Text = attesa.BusyCodes;
+        ColleagueWaitFallbackNumber.Text = attesa.FallbackNumber;
+        ColleagueWaitBusyCadence.Text = attesa.BusyCadence;
+        ColleagueWaitRingbackCadence.Text = attesa.RingbackCadence;
+
+        UpdateColleagueWaitHint();
+    }
+
+    /// <summary>La sezione come la scheda la descrive adesso, per il salvataggio.</summary>
+    /// <param name="current">Sezione salvata, di cui conservare ciò che la scheda non mostra.</param>
+    private ColleagueWaitSettings BuildColleagueWait(ColleagueWaitSettings current) => current with
+    {
+        Mode = ParseEnum(SelectedTag(ColleagueWaitMode), Core.Domain.WaitMode.No),
+        PbxPrefix = ColleagueWaitPbxPrefix.Text.Trim(),
+        Relay = current.Relay with
+        {
+            Extension = ColleagueWaitRelayExtension.Text.Trim(),
+            AuthId = ColleagueWaitRelayAuthId.Text.Trim(),
+            LocalPort = ParseInt(ColleagueWaitRelayPort.Text, 0),
+        },
+        FreeDetection = ParseEnum(SelectedTag(ColleagueWaitFreeDetection), FreeDetection.Auto),
+        ProbeSeconds = ParseInt(ColleagueWaitProbeSeconds.Text, 20),
+        ControlProbeSeconds = ParseInt(ColleagueWaitControlProbeSeconds.Text, 60),
+        ToneOnlyExtensions = string.Join(", ", ColleagueWaitOptions.ParseExtensions(ColleagueWaitToneOnly.Text)),
+        HandOver = ParseEnum(SelectedTag(ColleagueWaitHandOver), HandOverMoment.Squillo),
+        Message = string.IsNullOrWhiteSpace(ColleagueWaitMessage.Text)
+            ? ColleagueWaitOptions.DefaultMessage
+            : ColleagueWaitMessage.Text.Trim(),
+        MessageSeconds = ParseInt(ColleagueWaitMessageSeconds.Text, 30),
+        MusicFile = ColleagueWaitMusicFile.Text.Trim(),
+        MaxWaitSeconds = ParseInt(ColleagueWaitMaxSeconds.Text, 300),
+        Expiry = ParseEnum(SelectedTag(ColleagueWaitExpiry), WaitExpiry.Ritorna),
+        VoicemailPrefix = ColleagueWaitVoicemailPrefix.Text.Trim(),
+        MaxWaiting = ParseInt(ColleagueWaitMaxWaiting.Text, 5),
+        BusyCodes = string.Join(", ", ColleagueWaitOptions.ParseCodes(ColleagueWaitBusyCodes.Text)),
+        FallbackNumber = ColleagueWaitFallbackNumber.Text.Trim(),
+        BusyCadence = ColleagueWaitBusyCadence.Text.Trim(),
+        RingbackCadence = ColleagueWaitRingbackCadence.Text.Trim(),
+    };
+
+    /// <summary>
+    /// Controlla la scheda «Attesa su occupato».
+    /// </summary>
+    /// <remarks>
+    /// <b>Con la modalità spenta non si controlla niente</b>: la scheda la apre solo il
+    /// tecnico, e un operatore che salva il tema non deve trovarsi fermato da un campo che
+    /// non ha mai visto.
+    /// </remarks>
+    private IEnumerable<string> ValidateColleagueWait()
+    {
+        var modo = ParseEnum(SelectedTag(ColleagueWaitMode), Core.Domain.WaitMode.No);
+        if (modo == Core.Domain.WaitMode.No) yield break;
+
+        static bool InRange(string text, int min, int max)
+            => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) && v >= min && v <= max;
+
+        var interno = ColleagueWaitRelayExtension.Text.Trim();
+
+        if (modo == Core.Domain.WaitMode.Appoggio && interno.Length == 0)
+            yield return "Attesa su occupato: manca l'interno d'appoggio";
+
+        if (interno.Length > 0)
+        {
+            if (string.Equals(interno, SipUsername.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+                yield return "Attesa su occupato: l'interno d'appoggio deve essere diverso da quello dell'operatore";
+
+            if (!InRange(ColleagueWaitRelayPort.Text, 0, 65535))
+            {
+                yield return "Attesa su occupato: la porta dell'interno d'appoggio deve essere fra 0 e 65535";
+            }
+            else if (ParseInt(ColleagueWaitRelayPort.Text, 0) is var porta and > 0
+                     && (porta == ParseInt(NetSipLocalPort.Text, 0) || _sipAccounts.Any(a => a.LocalPort == porta)))
+            {
+                yield return "Attesa su occupato: la porta dell'interno d'appoggio deve essere diversa da quella dell'account";
+            }
+        }
+
+        if (modo == Core.Domain.WaitMode.Centralino && ColleagueWaitPbxPrefix.Text.Trim().Length == 0)
+            yield return "Attesa su occupato: manca il codice del centralino per la coda su occupato";
+
+        if (!InRange(ColleagueWaitProbeSeconds.Text, 5, 600))
+            yield return "Attesa su occupato: la richiamata del collega deve essere fra 5 e 600 secondi";
+
+        if (!InRange(ColleagueWaitControlProbeSeconds.Text, 10, 3600))
+            yield return "Attesa su occupato: la richiamata di controllo deve essere fra 10 e 3600 secondi";
+
+        if (!InRange(ColleagueWaitMessageSeconds.Text, 10, 600))
+            yield return "Attesa su occupato: la ripetizione della frase deve essere fra 10 e 600 secondi";
+
+        if (!InRange(ColleagueWaitMaxSeconds.Text, 30, 3600))
+            yield return "Attesa su occupato: la durata massima deve essere fra 30 e 3600 secondi";
+
+        if (!InRange(ColleagueWaitMaxWaiting.Text, 1, ColleagueWaitOptions.AbsoluteMaxWaiting))
+            yield return $"Attesa su occupato: i clienti in attesa insieme devono essere fra 1 e {ColleagueWaitOptions.AbsoluteMaxWaiting}";
+
+        if (ParseEnum(SelectedTag(ColleagueWaitExpiry), WaitExpiry.Ritorna) == WaitExpiry.Segreteria
+            && ColleagueWaitVoicemailPrefix.Text.Trim().Length == 0)
+        {
+            yield return "Attesa su occupato: manca il codice della segreteria, che serve se alla scadenza il cliente va in segreteria";
+        }
+
+        if (ColleagueWaitOptions.ParseCodes(ColleagueWaitBusyCodes.Text).Count == 0)
+            yield return "Attesa su occupato: scrivi almeno un codice SIP di occupato, per esempio 486";
+
+        if (!ToneCadence.TryParse(ColleagueWaitBusyCadence.Text, out _))
+            yield return "Attesa su occupato: la cadenza del tono di occupato va scritta come 0.5/0.5";
+
+        if (!ToneCadence.TryParse(ColleagueWaitRingbackCadence.Text, out _))
+            yield return "Attesa su occupato: la cadenza del tono di libero va scritta come 1/4";
+
+        var musica = ColleagueWaitMusicFile.Text.Trim();
+        if (musica.Length > 0 && !File.Exists(musica))
+            yield return "Attesa su occupato: il file della musica non esiste";
+    }
+
+    private void OnColleagueWaitChanged(object sender, SelectionChangedEventArgs e) => UpdateColleagueWaitHint();
+
+    private void OnColleagueWaitTextChanged(object sender, TextChangedEventArgs e) => UpdateColleagueWaitHint();
+
+    /// <summary>Dice che cosa fa la modalità scelta e come sta l'interno d'appoggio.</summary>
+    private void UpdateColleagueWaitHint()
+    {
+        // I gestori partono anche mentre la finestra si costruisce.
+        if (ColleagueWaitHint is null || ColleagueWaitRelayStatus is null || ColleagueWaitRelayExtension is null) return;
+
+        var modo = ParseEnum(SelectedTag(ColleagueWaitMode), Core.Domain.WaitMode.No);
+        var interno = ColleagueWaitRelayExtension.Text.Trim();
+
+        LiveRegion.Update(ColleagueWaitHint, modo switch
+        {
+            Core.Domain.WaitMode.Linea => "Il cliente aspetta su questa postazione: la linea resta occupata finché passa al collega, "
+                                          + "e alla chiusura di BlindPhone i clienti vanno passati altrove.",
+            Core.Domain.WaitMode.Appoggio => interno.Length == 0
+                ? "Scrivi qui sotto l'interno d'appoggio, creato sul centralino solo per l'attesa."
+                : "Il cliente aspetta sull'interno d'appoggio, e la linea dell'operatore resta libera.",
+            Core.Domain.WaitMode.Centralino => "Il cliente passa al centralino con il codice di coda su occupato: da lì "
+                                               + "BlindPhone non lo vede più, e non lo può riprendere.",
+            Core.Domain.WaitMode.Auto => interno.Length == 0
+                ? "Senza interno d'appoggio il cliente aspetta sempre su questa postazione."
+                : "Il cliente aspetta sull'interno d'appoggio quando è registrato, altrimenti su questa postazione.",
+            _ => "Spenta: con il collega occupato il cliente torna in linea, come prima.",
+        });
+
+        var relay = _serviceProvider.GetService(typeof(RelayLineHost)) as RelayLineHost;
+
+        LiveRegion.Update(ColleagueWaitRelayStatus, modo is Core.Domain.WaitMode.Appoggio or Core.Domain.WaitMode.Auto
+                                                    && interno.Length > 0
+            ? $"Interno d'appoggio adesso: {relay?.Status ?? "non attivo"}. Le modifiche valgono al salvataggio."
+            : string.Empty);
+    }
+
+    private void OnBrowseHoldMusicClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Scegli il file della musica d'attesa",
+            Filter = "File WAV (*.wav)|*.wav|Tutti i file|*.*",
+            CheckFileExists = true,
+        };
+
+        if (dialog.ShowDialog(this) != true) return;
+
+        ColleagueWaitMusicFile.Text = dialog.FileName;
+        Report($"Musica d'attesa scelta: {Path.GetFileName(dialog.FileName)}");
+    }
 
 
     /// <summary>
@@ -3270,6 +3480,9 @@ public partial class SettingsWindow : Window
         SetSectionEnabled(HeadsetTab, SettingsSection.Audio);
         SetSectionEnabled(AccessibilityTab, SettingsSection.Accessibility);
         SetSectionEnabled(CallsTab, SettingsSection.Calls);
+
+        // L'attesa su occupato e' un modo di trasferire: chi blocca le chiamate blocca anche lei.
+        SetSectionEnabled(ColleagueWaitTab, SettingsSection.Calls);
         SetSectionEnabled(HotkeyTab, SettingsSection.Hotkeys);
         SetSectionEnabled(ContactsTab, SettingsSection.Contacts);
         SetSectionEnabled(DiagnosticsTab, SettingsSection.Diagnostics);
@@ -3627,6 +3840,7 @@ public partial class SettingsWindow : Window
                 MaxInternalNumberLength = ParseInt(MaxInternalLength.Text, 5),
                 AnnounceRecording = AnnounceRecording.IsChecked == true,
             },
+            ColleagueWait = BuildColleagueWait(current.ColleagueWait),
             Colleagues = current.Colleagues with
             {
                 Monitored = ColleagueRoster.Format(ColleagueRoster.Parse(ColleaguesMonitored.Text)),
@@ -3734,6 +3948,15 @@ public partial class SettingsWindow : Window
                 "La password della directory della rubrica",
                 spostamenti);
         }
+
+        // La password dell'interno d'appoggio parte verso il server dell'account in uso:
+        // e' a quello che si lega, come le password degli account.
+        SaveSecretForHost(
+            RelayExtensionSettings.PasswordKey,
+            ColleagueWaitRelayPassword.Password,
+            updated.ActiveSipAccount.EffectiveRegistrar,
+            "La password dell'interno d'appoggio",
+            spostamenti);
 
         var secretNote = spostamenti.Count == 0 ? string.Empty : " " + string.Join(" ", spostamenti);
 
@@ -3944,6 +4167,7 @@ public partial class SettingsWindow : Window
 
         errors.AddRange(ValidateAccountExtras());
         errors.AddRange(ValidateNetwork());
+        errors.AddRange(ValidateColleagueWait());
 
         if (!int.TryParse(DoubleTapWindow.Text, out var window) || window is < 100 or > 1500)
             errors.Add("La finestra della doppia pressione deve essere fra 100 e 1500 millisecondi");

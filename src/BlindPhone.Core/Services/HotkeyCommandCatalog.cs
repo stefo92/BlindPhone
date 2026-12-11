@@ -113,6 +113,11 @@ public static class HotkeyCommandCatalog
             "Porta il cursore sull'elenco dei colleghi e dice quanti sono alla postazione. "
             + "Gli interni da sorvegliare si scrivono in Impostazioni, scheda Colleghi."),
 
+        new(HotkeyCommand.FocusWaitingCustomers, HotkeyCategory.Navigation, "Clienti in attesa",
+            "Porta il cursore sull'elenco dei clienti in attesa di un collega occupato e dice quanti sono. "
+            + "Nell'elenco il tasto piu' riprende il cliente, il tasto diviso chiude la sua chiamata, il "
+            + "tasto meno lo passa a un altro interno. L'attesa si attiva in Impostazioni, scheda Attesa su occupato."),
+
         new(HotkeyCommand.OpenContacts, HotkeyCategory.Navigation, "Apri la rubrica",
             "Apre la rubrica con la ricerca gia' attiva. Il testo eventualmente digitato nel campo di "
             + "composizione viene portato dentro come ricerca iniziale."),

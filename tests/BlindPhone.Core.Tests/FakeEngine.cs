@@ -1,5 +1,6 @@
 using BlindPhone.Core.Abstractions;
 using BlindPhone.Core.Domain;
+using BlindPhone.Core.Services;
 
 namespace BlindPhone.Core.Tests;
 
@@ -267,6 +268,56 @@ internal sealed class FakeEngine : ITelephonyEngine
 
     public void PlayToRemote(string callId, short[] pcm, int sampleRate)
         => RemoteAnnouncements.Add($"{callId}:{pcm.Length}@{sampleRate}");
+
+    // -------- attesa su interno occupato --------
+
+    /// <summary>Se il motore sa mettere una chiamata in attesa locale.</summary>
+    public bool SupportsLocalHold { get; set; } = true;
+
+    /// <summary>Chiamate in attesa locale, con l'audio che sentono.</summary>
+    public Dictionary<string, HoldAudio> LocalHolds { get; } = [];
+
+    /// <summary>Ascoltatori dei toni per chiamata.</summary>
+    public Dictionary<string, Action<InBandTone>> ToneListeners { get; } = [];
+
+    public Task<string> DialSilentAsync(string destination, CancellationToken cancellationToken)
+    {
+        var id = $"probe-{Interlocked.Increment(ref _counter)}";
+        Operations.Add($"probe:{destination}:{id}");
+        return Task.FromResult(id);
+    }
+
+    public bool BeginLocalHold(string callId, HoldAudio audio)
+    {
+        if (!SupportsLocalHold) return false;
+        LocalHolds[callId] = audio;
+        Operations.Add($"localhold:{callId}");
+        return true;
+    }
+
+    public void EndLocalHold(string callId)
+    {
+        LocalHolds.Remove(callId);
+        Operations.Add($"localhold-end:{callId}");
+    }
+
+    public void SetToneListener(string callId, ToneCadence busy, ToneCadence ringback, Action<InBandTone>? listener)
+    {
+        if (listener is null) ToneListeners.Remove(callId);
+        else ToneListeners[callId] = listener;
+    }
+
+    /// <summary>Simula un tono riconosciuto nell'audio della chiamata.</summary>
+    public void SimulateTone(string callId, InBandTone tone)
+    {
+        if (ToneListeners.TryGetValue(callId, out var listener)) listener(tone);
+    }
+
+    /// <summary>Simula la chiusura di una chiamata con un codice SIP preciso, e la causa Q.850 se c'è.</summary>
+    public void SimulateFailureStatus(string callId, CallEndReason reason, int status, int? q850Cause = null)
+        => CallProgress?.Invoke(this, new CallProgressEventArgs(
+            callId, CallTrigger.RemoteRejected, reason, null, false, false, DateTimeOffset.Now,
+            SipStatus: status, Q850Cause: q850Cause));
 
     /// <summary>Pacchetti audio per chiamata, scritti dai collaudi.</summary>
     public Dictionary<string, MediaFlowSnapshot> MediaFlows { get; } = [];

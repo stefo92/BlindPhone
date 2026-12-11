@@ -587,10 +587,18 @@ public static class AnnouncementTexts
 
         if (outcome == TransferOutcome.OriginalCallerHungUp) return cause;
 
-        return recoveredCaller is null
+        return TransferFailed(cause, recoveredCaller);
+    }
+
+    /// <summary>
+    /// Trasferimento fallito per un motivo che dice chi chiama, con il chiamante ripreso.
+    /// </summary>
+    /// <param name="cause">Il motivo, per esempio «Mario Rossi non raggiungibile».</param>
+    /// <param name="recoveredCaller">Chiamante ripreso in linea.</param>
+    public static string TransferFailed(string cause, CallParty? recoveredCaller)
+        => recoveredCaller is null
             ? cause
             : $"{cause}. Ripresa chiamata con {recoveredCaller.SpeechName}";
-    }
 
     /// <summary>Avviso preventivo su una destinazione non disponibile.</summary>
     /// <param name="destination">Destinazione.</param>

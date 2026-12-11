@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using BlindPhone.Core.Accessibility;
 using BlindPhone.Core.Domain;
+using BlindPhone.Core.Services;
 using BlindPhone.Core.Speech;
 using Microsoft.Extensions.Logging;
 
@@ -1069,6 +1070,141 @@ public sealed record CallSettings
     public bool AnnounceRecording { get; init; } = true;
 }
 
+/// <summary>
+/// Attesa su interno occupato: il cliente destinato a un collega occupato resta in
+/// attesa con musica e messaggio, e passa al collega appena si libera.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>La compila il tecnico</b>, nella scheda «Attesa su occupato» delle impostazioni.
+/// Sta in <c>settings.json</c> come tutto il resto, nella sezione <c>colleagueWait</c>;
+/// un file di configurazione che non la contiene la riceve con i valori di partenza al
+/// primo salvataggio.
+/// </para>
+/// <para>
+/// <b>Di partenza è spenta</b> (<see cref="WaitMode.No"/>): una postazione già
+/// installata si comporta come prima finché qualcuno non sceglie una modalità.
+/// </para>
+/// <para>
+/// I numeri e i codici sono testo, scritti come li scrive il tecnico — «486, 600»,
+/// «0.5/0.5» — perché è così che li trova nell'analisi e nella documentazione del
+/// centralino.
+/// </para>
+/// </remarks>
+public sealed record ColleagueWaitSettings
+{
+    /// <summary>Come si tiene il cliente: No, Auto, Centralino, Appoggio, Linea.</summary>
+    public WaitMode Mode { get; init; } = WaitMode.No;
+
+    /// <summary>L'interno d'appoggio, per le modalità Appoggio e Auto.</summary>
+    public RelayExtensionSettings Relay { get; init; } = new();
+
+    /// <summary>Come capire che il collega si è liberato: Auto, Blf, Richiamata.</summary>
+    public FreeDetection FreeDetection { get; init; } = FreeDetection.Auto;
+
+    /// <summary>Ogni quanti secondi richiamare il collega.</summary>
+    public int ProbeSeconds { get; init; } = 20;
+
+    /// <summary>Con lo stato dal centralino, ogni quanti secondi la richiamata di controllo.</summary>
+    public int ControlProbeSeconds { get; init; } = 60;
+
+    /// <summary>Interni da sorvegliare solo richiamandoli, separati da virgole.</summary>
+    public string ToneOnlyExtensions { get; init; } = string.Empty;
+
+    /// <summary>Quando passare il cliente: Squillo, Risposta, Annuncio.</summary>
+    public HandOverMoment HandOver { get; init; } = HandOverMoment.Squillo;
+
+    /// <summary>La frase che il cliente sente durante l'attesa.</summary>
+    public string Message { get; init; } = ColleagueWaitOptions.DefaultMessage;
+
+    /// <summary>Ogni quanti secondi il cliente sente il messaggio.</summary>
+    public int MessageSeconds { get; init; } = 30;
+
+    /// <summary>File WAV con la musica; vuoto per la melodia di BlindPhone.</summary>
+    public string MusicFile { get; init; } = string.Empty;
+
+    /// <summary>Dopo quanti secondi l'attesa scade.</summary>
+    public int MaxWaitSeconds { get; init; } = 300;
+
+    /// <summary>Che cosa succede alla scadenza: Ritorna, Segreteria.</summary>
+    public WaitExpiry Expiry { get; init; } = WaitExpiry.Ritorna;
+
+    /// <summary>Codice da comporre davanti all'interno per la sua segreteria.</summary>
+    public string VoicemailPrefix { get; init; } = string.Empty;
+
+    /// <summary>Quanti clienti possono aspettare insieme, da 1 a 14.</summary>
+    public int MaxWaiting { get; init; } = 5;
+
+    /// <summary>Codici di risposta SIP che valgono come occupato, separati da virgole.</summary>
+    public string BusyCodes { get; init; } = "486, 600";
+
+    /// <summary>Codice davanti all'interno nella modalità Centralino.</summary>
+    public string PbxPrefix { get; init; } = string.Empty;
+
+    /// <summary>Numero a cui passare i clienti ancora in attesa quando BlindPhone si chiude.</summary>
+    public string FallbackNumber { get; init; } = string.Empty;
+
+    /// <summary>Cadenza del tono di occupato, secondi acceso e spento.</summary>
+    public string BusyCadence { get; init; } = "0.5/0.5";
+
+    /// <summary>Cadenza del tono di libero, secondi acceso e spento.</summary>
+    public string RingbackCadence { get; init; } = "1/4";
+
+    /// <summary>Riporta le impostazioni nelle opzioni che il servizio usa, correggendo i valori fuori misura.</summary>
+    /// <param name="options">Opzioni da aggiornare; la stessa istanza che il servizio legge.</param>
+    public void ApplyTo(ColleagueWaitOptions options)
+    {
+        options.Mode = Mode;
+        options.FreeDetection = FreeDetection;
+        options.HandOver = HandOver;
+        options.ProbeInterval = TimeSpan.FromSeconds(Math.Clamp(ProbeSeconds, 5, 600));
+        options.ControlProbeInterval = TimeSpan.FromSeconds(Math.Clamp(ControlProbeSeconds, 10, 3600));
+        options.MessageInterval = TimeSpan.FromSeconds(Math.Clamp(MessageSeconds, 10, 600));
+        options.MaxWait = TimeSpan.FromSeconds(Math.Clamp(MaxWaitSeconds, 30, 3600));
+        options.Expiry = Expiry;
+        options.MaxWaiting = Math.Clamp(MaxWaiting, 1, ColleagueWaitOptions.AbsoluteMaxWaiting);
+
+        var codes = ColleagueWaitOptions.ParseCodes(BusyCodes);
+        options.BusyCodes = codes.Count > 0 ? codes : [486, 600];
+
+        options.ToneOnlyExtensions = ColleagueWaitOptions.ParseExtensions(ToneOnlyExtensions);
+        options.VoicemailPrefix = VoicemailPrefix?.Trim() ?? string.Empty;
+        options.PbxPrefix = PbxPrefix?.Trim() ?? string.Empty;
+        options.FallbackNumber = FallbackNumber?.Trim() ?? string.Empty;
+        options.Message = string.IsNullOrWhiteSpace(Message) ? ColleagueWaitOptions.DefaultMessage : Message.Trim();
+        options.MusicFile = MusicFile?.Trim() ?? string.Empty;
+        options.BusyCadence = ToneCadence.Parse(BusyCadence, ToneCadence.DefaultBusy);
+        options.RingbackCadence = ToneCadence.Parse(RingbackCadence, ToneCadence.DefaultRingback);
+    }
+}
+
+/// <summary>
+/// L'interno d'appoggio: un secondo interno che BlindPhone registra sullo stesso
+/// centralino dell'account in uso, su cui i clienti aspettano.
+/// </summary>
+/// <remarks>
+/// La password non sta qui ma nell'archivio cifrato dei segreti, legata al centralino
+/// come quelle degli account: vedi <see cref="PasswordKey"/>.
+/// </remarks>
+public sealed record RelayExtensionSettings
+{
+    /// <summary>Chiave della password nell'archivio dei segreti.</summary>
+    public const string PasswordKey = "colleague-wait.relay.password";
+
+    /// <summary>Numero dell'interno d'appoggio, che è anche il nome utente SIP.</summary>
+    public string Extension { get; init; } = string.Empty;
+
+    /// <summary>Nome per l'autenticazione, se diverso dall'interno.</summary>
+    public string AuthId { get; init; } = string.Empty;
+
+    /// <summary>Porta locale della segnalazione; 0 la sceglie il sistema.</summary>
+    public int LocalPort { get; init; }
+
+    /// <summary><c>true</c> se l'interno è compilato.</summary>
+    [JsonIgnore]
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(Extension);
+}
+
 
 /// <summary>
 /// I colleghi di cui il centralinista vuole sapere se sono alla postazione.
@@ -1242,6 +1378,9 @@ public sealed record AppSettings
 
     /// <summary>Impostazioni delle chiamate.</summary>
     public CallSettings Calls { get; init; } = new();
+
+    /// <summary>Attesa su interno occupato.</summary>
+    public ColleagueWaitSettings ColleagueWait { get; init; } = new();
 
     /// <summary>Colleghi di cui sapere se sono in turno.</summary>
     public ColleaguesSettings Colleagues { get; init; } = new();

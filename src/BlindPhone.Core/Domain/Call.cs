@@ -91,6 +91,47 @@ public sealed class Call
     public CallEndReason? EndReason { get; private set; }
 
     /// <summary>
+    /// Codice della risposta SIP che ha chiuso la chiamata, quando era una risposta di
+    /// errore; <c>null</c> altrimenti.
+    /// </summary>
+    /// <remarks>
+    /// Il motivo in <see cref="EndReason"/> è già tradotto, e la traduzione perde il
+    /// dettaglio che serve all'attesa su occupato: un centralino che dice «occupato» con
+    /// un codice suo si riconosce solo dal numero.
+    /// </remarks>
+    public int? EndStatusCode { get; private set; }
+
+    /// <summary>Registra il codice della risposta SIP che chiude la chiamata.</summary>
+    /// <param name="status">Codice di stato.</param>
+    public void SetEndStatusCode(int status) => EndStatusCode = status;
+
+    /// <summary>
+    /// Causa Q.850 che il centralino ha scritto nella risposta di chiusura, se c'era.
+    /// </summary>
+    public int? EndQ850Cause { get; private set; }
+
+    /// <summary>Registra la causa Q.850 della risposta che chiude la chiamata.</summary>
+    /// <param name="cause">Causa.</param>
+    public void SetEndQ850Cause(int cause) => EndQ850Cause = cause;
+
+    /// <summary>
+    /// Quando la destinazione di una chiamata uscente ha cominciato a squillare (180 o
+    /// 183); <c>null</c> se non ha squillato.
+    /// </summary>
+    /// <remarks>
+    /// Lo squillo non cambia lo stato, che resta <see cref="CallState.Calling"/>, ma
+    /// cambia il significato di un rifiuto. Il centralino del committente rifiuta con
+    /// 480 o 603 sia l'interno occupato sia quello spento, senza far squillare; dopo lo
+    /// squillo, invece, 480 vuol dire che nessuno ha risposto. L'attesa su occupato
+    /// guarda questo istante per non confondere i due casi.
+    /// </remarks>
+    public DateTimeOffset? RemoteRingingAt { get; private set; }
+
+    /// <summary>Segna il primo squillo della destinazione; i successivi non lo spostano.</summary>
+    /// <param name="at">Istante dello squillo.</param>
+    public void MarkRemoteRinging(DateTimeOffset at) => RemoteRingingAt ??= at;
+
+    /// <summary>
     /// <c>true</c> se il codec negoziato è a banda larga (G.722, Opus).
     /// </summary>
     /// <remarks>

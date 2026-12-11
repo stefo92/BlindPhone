@@ -399,6 +399,50 @@ public sealed class CallAnnouncementMapper
                 coalesceKey: $"call:{call.Id}:end",
                 braille: "libero"),
 
+            // ATTESA SU INTERNO OCCUPATO. Nell'uso normale queste transizioni sono
+            // silenziose, e l'annuncio lo fa ColleagueWaitService, che sa anche quale
+            // collega il cliente aspetta. Qui c'e' la frase di riserva, che deve
+            // comunque dire che cosa e' successo.
+            (CallState.Active, CallTrigger.ColleagueWaitStarted) or
+            (CallState.Held, CallTrigger.ColleagueWaitStarted) or
+            (CallState.Transferring, CallTrigger.ColleagueWaitStarted) => Announcement.High(
+                $"{party.SpeechName} in attesa del collega",
+                now,
+                EarconKind.CallHeld,
+                coalesceKey: $"call:{call.Id}:hold",
+                braille: $"{party.SpeechName} in attesa del collega"),
+
+            (CallState.AwaitingColleague, CallTrigger.Resume) => Announcement.High(
+                AnnouncementTexts.CallResumed(party),
+                now,
+                EarconKind.CallResumed,
+                coalesceKey: $"call:{call.Id}:hold",
+                braille: BrailleActive(party)),
+
+            (CallState.AwaitingColleague, CallTrigger.Hold) => Announcement.High(
+                $"Attesa scaduta: {party.SpeechName} in attesa sulla tua linea",
+                now,
+                EarconKind.CallHeld,
+                coalesceKey: $"call:{call.Id}:hold"),
+
+            (CallState.AwaitingColleague, CallTrigger.TransferCompleted) => Announcement.High(
+                $"{party.SpeechName} passato al collega",
+                now,
+                EarconKind.TransferSucceeded,
+                coalesceKey: $"call:{call.Id}:transfer"),
+
+            (CallState.AwaitingColleague, CallTrigger.HangUp) => Announcement.High(
+                $"Chiusa la chiamata con {party.SpeechName}",
+                now,
+                EarconKind.CallEnded,
+                coalesceKey: $"call:{call.Id}:end"),
+
+            (CallState.AwaitingColleague, CallTrigger.RemoteHangUp) => Announcement.High(
+                $"{party.SpeechName} ha riagganciato mentre aspettava il collega",
+                now,
+                EarconKind.CallEnded,
+                coalesceKey: $"call:{call.Id}:end"),
+
             // I guasti sono critici: la chiamata e' caduta senza che nessuno abbia
             // riagganciato, e l'operatore deve saperlo subito per poter richiamare.
             (_, CallTrigger.Failed) => Announcement.Critical(
@@ -430,6 +474,7 @@ public sealed class CallAnnouncementMapper
         CallState.Held => "in attesa",
         CallState.Transferring => "in trasferimento",
         CallState.Conferenced => "in conferenza",
+        CallState.AwaitingColleague => "in attesa del collega",
         CallState.Terminated => "terminata",
         _ => "sconosciuto",
     };
