@@ -151,6 +151,39 @@ public sealed class MotoreSulCentralinoFintoTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ConOpusAttivoLInvitoLoOffrePerPrimo()
+    {
+        await AvviaAsync(Account() with { CodecPreference = ["OPUS", "G722", "PCMA"] });
+
+        await _motore!.DialAsync("201", CancellationToken.None);
+
+        Assert.True(await FinoAAsync(() => _ricevute.Any(r => r.Richiesta.Method == SIPMethodsEnum.INVITE)),
+            "L'invito non e' arrivato al centralino");
+
+        var sdp = _ricevute.First(r => r.Richiesta.Method == SIPMethodsEnum.INVITE).Richiesta.Body;
+
+        Assert.Contains("a=rtpmap:111 opus/48000/2", sdp, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("useinbandfec=1", sdp, StringComparison.Ordinal);
+        Assert.Matches(@"m=audio \d+ RTP/AVP 111 9 8", sdp);
+    }
+
+    [Fact]
+    public async Task SenzaOpusNellAccountLInvitoRestaQuelloDiSempre()
+    {
+        // Nessuna postazione comincia a offrire Opus da sola a un aggiornamento.
+        await AvviaAsync(Account());
+
+        await _motore!.DialAsync("201", CancellationToken.None);
+
+        Assert.True(await FinoAAsync(() => _ricevute.Any(r => r.Richiesta.Method == SIPMethodsEnum.INVITE)),
+            "L'invito non e' arrivato al centralino");
+
+        var sdp = _ricevute.First(r => r.Richiesta.Method == SIPMethodsEnum.INVITE).Richiesta.Body;
+
+        Assert.DoesNotContain("opus", sdp, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task UnNumeroVietatoNonArrivaAlCentralino()
     {
         await AvviaAsync(Account() with { Dialing = new DialingRules { BlockedPrefixes = ["899"] } });

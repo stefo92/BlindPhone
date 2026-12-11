@@ -12,6 +12,13 @@
 
     ShowInTaskbar="True" per ALT+TAB, come ogni finestra di lavoro: vedi
     FinestreInAltTabTests.
+
+    NESSUNA PROPRIETARIA, come ogni finestra di lavoro: con la principale come
+    proprietaria ALT+TAB arrivava qui ma non tornava piu' alla postazione (vedi
+    FinestreNonModali e docs/ANALISI-FINESTRE-E-FOCUS.md). Per questo CenterOwner non
+    avrebbe effetto: la posizione la calcola PosizioneDellaFinestra, centrata sulla
+    finestra da cui l'elenco si apre. CenterScreen vale solo se un giorno qualcuno la
+    mostrasse per altra via.
 -->
 <Window x:Class="BlindPhone.App.MessagesWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -19,7 +26,7 @@
         Title="Messaggi ai colleghi"
         Height="560" Width="620"
         MinHeight="380" MinWidth="440"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
         Background="{DynamicResource ChatFrameBrush}"
         PreviewKeyDown="OnWindowPreviewKeyDown">

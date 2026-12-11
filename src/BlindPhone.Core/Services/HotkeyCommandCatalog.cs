@@ -149,6 +149,21 @@ public static class HotkeyCommandCatalog
             "Apre la guida, con la logica del posto operatore e l'elenco delle combinazioni assegnate in questo "
             + "momento. Si apre sull'argomento che riguarda il punto in cui ti trovi."),
 
+        // Le etichette dicono "di BlindPhone" perche' nell'elenco letto a voce stanno
+        // accanto ad ALT+TAB nella testa di chi ascolta: il comando non passa agli altri
+        // programmi, e va detto prima che lo si scopra premendolo.
+        new(HotkeyCommand.NextWindow, HotkeyCategory.Navigation, "Passa alla finestra successiva di BlindPhone",
+            "Porta davanti un'altra finestra aperta di BlindPhone, come Alt Tab ma senza gli altri programmi: "
+            + "principale, rubrica, guida, ultime chiamate, messaggi. Premuta e lasciata torna alla finestra usata "
+            + "prima di questa. Tenendo giu' il modificatore, Alt nella combinazione predefinita, e ripremendo il "
+            + "tasto si scorrono tutte, dalla piu' recente. La voce dice a che punto sei, per esempio finestra 2 "
+            + "di 3. Se e' aperta una finestra che chiede una risposta, riporta su quella e dice di chiuderla."),
+
+        new(HotkeyCommand.PreviousWindow, HotkeyCategory.Navigation, "Passa alla finestra precedente di BlindPhone",
+            "Come la finestra successiva, ma all'indietro: premuta e lasciata porta alla finestra di BlindPhone "
+            + "usata meno di recente. Tenendo giu' il modificatore ripercorre al contrario lo stesso giro, e "
+            + "serve a tornare indietro di una finestra quando se ne e' superata una."),
+
         new(HotkeyCommand.ShowWindow, HotkeyCategory.Navigation, "Riapri la finestra di BlindPhone",
             "Riporta in primo piano la finestra riposta nell'area di notifica. Assegnala come combinazione "
             + "globale: quando la finestra e' nascosta, i comandi locali non arrivano."),

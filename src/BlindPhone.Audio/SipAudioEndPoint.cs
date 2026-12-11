@@ -300,6 +300,12 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     public string NegotiatedFormatName => _sinkFormat.FormatName;
 
     /// <summary>
+    /// Come sono andati i pacchetti persi, con un codec che li ricostruisce; <c>null</c>
+    /// altrimenti.
+    /// </summary>
+    public string? PacketRecoveryDescription => (_decoder as IPacketRecoveryDecoder)?.DescribeRecovery();
+
+    /// <summary>
     /// Quante volte il buffer di riproduzione si è svuotato durante la chiamata.
     /// </summary>
     /// <remarks>
@@ -660,6 +666,11 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
         lock (_devicesGate)
         {
             var previousRate = _sinkFormat.ClockRate;
+
+            // Un codec nuovo e' un flusso nuovo: lo stato della ricostruzione dei pacchetti
+            // persi riguarda quello di prima, e applicato a questo inventerebbe un buco.
+            if (audioFormat.Codec != _sinkFormat.Codec) (_decoder as IPacketRecoveryDecoder)?.ResetRecovery();
+
             _sinkFormat = audioFormat;
 
             _log.LogInformation(
@@ -1456,7 +1467,7 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
             // di quanto abbia detto la segnalazione, che puo' non aver detto nulla.
             if (FormatForPayloadId(payloadID) is { } observed) AdoptSinkFormat(observed);
 
-            DeliverAudioPayload(payload);
+            DeliverAudioPayload(payload, sequence: seqnum, elapsedMilliseconds: null);
         }
     }
 
@@ -1478,7 +1489,11 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
             // stati promessi in fase di negoziazione.
             AdoptSinkFormat(encodedMediaFrame.AudioFormat);
 
-            DeliverAudioPayload(payload);
+            // Questa porta non porta il numero di sequenza, ma la durata dal pacchetto
+            // precedente secondo gli istanti RTP: basta per accorgersi di un pacchetto perso,
+            // che fa arrivare il successivo con il doppio della durata. Vedi
+            // IPacketRecoveryDecoder.
+            DeliverAudioPayload(payload, sequence: null, elapsedMilliseconds: encodedMediaFrame.DurationMilliSeconds);
         }
     }
 
@@ -1486,7 +1501,25 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
     /// Decodifica un pacchetto e lo accoda alla riproduzione.
     /// </summary>
     /// <param name="payload">Contenuto codificato del pacchetto RTP.</param>
-    private void DeliverAudioPayload(byte[] payload)
+    /// <param name="sequence">Numero di sequenza RTP, quando la porta di ingresso lo dà.</param>
+    /// <param name="elapsedMilliseconds">
+    /// Durata dal pacchetto precedente, quando la porta di ingresso dà questa invece del
+    /// numero di sequenza.
+    /// </param>
+    /// <remarks>
+    /// <para>
+    /// <b>Con un codec che sa ricostruire i pacchetti persi</b> — oggi Opus — il
+    /// decodificatore restituisce prima i pacchetti mancanti ricostruiti e poi quello
+    /// arrivato, e tutto prosegue come per un pacchetto solo più lungo: registrazione,
+    /// conferenza e riproduzione ricevono la voce ricostruita al posto del buco. Un
+    /// pacchetto arrivato fuori ordine, dopo essere già stato ricostruito, non restituisce
+    /// niente, e si scarta.
+    /// </para>
+    /// <para>
+    /// Con tutti gli altri codec si decodifica come sempre, un pacchetto alla volta.
+    /// </para>
+    /// </remarks>
+    private void DeliverAudioPayload(byte[] payload, uint? sequence, uint? elapsedMilliseconds)
     {
         if (!IsDecodablePayload(payload, _sinkFormat))
         {
@@ -1501,7 +1534,25 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable
 
         try
         {
-            var pcm = _decoder.DecodeAudio(payload, _sinkFormat);
+            short[] pcm;
+
+            if (_decoder is IPacketRecoveryDecoder recovery && recovery.Recovers(_sinkFormat))
+            {
+                pcm = sequence is { } seq
+                    ? recovery.DecodeAfterSequence(payload, _sinkFormat, seq)
+                    : recovery.DecodeAfterElapsed(payload, _sinkFormat, elapsedMilliseconds ?? 0);
+
+                if (pcm.Length == 0)
+                {
+                    Interlocked.Increment(ref _rtpFramesDiscarded);
+                    return;
+                }
+            }
+            else
+            {
+                pcm = _decoder.DecodeAudio(payload, _sinkFormat);
+            }
+
             if (pcm.Length == 0) return;
 
             var bytes = new byte[pcm.Length * 2];

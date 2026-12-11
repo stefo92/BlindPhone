@@ -13,6 +13,14 @@
 
     Misurato: senza, TOOLWINDOW=False e APPWINDOW=False, quindi fuori da ALT+TAB.
     Vedi FinestreInAltTabTests.
+
+    NON MODALE E SENZA PROPRIETARIA: ALT+TAB DEVE ANCHE RIPORTARE INDIETRO.
+
+    Da modale teneva disabilitata la postazione, e con la principale come
+    proprietaria ALT+TAB non tornava mai a lei: per Windows le due finestre erano
+    un gruppo. Le misure e la decisione D4 sono in docs/ANALISI-FINESTRE-E-FOCUS.md.
+    La posizione la calcola PosizioneDellaFinestra; CenterScreen qui sotto e' solo
+    la riserva.
 -->
 <Window x:Class="BlindPhone.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -21,7 +29,7 @@
         Title="Impostazioni BlindPhone"
         Height="720" Width="960"
         MinHeight="520" MinWidth="640"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
         Background="{DynamicResource SurfaceBrush}"
         PreviewKeyDown="OnWindowPreviewKeyDown">
@@ -2291,7 +2299,7 @@
                                          PreviewKeyDown="OnCsvPathPreviewKeyDown"
                                          LostFocus="OnCsvPathLostFocus"
                                          AutomationProperties.Name="Percorso del file da importare"
-                                         AutomationProperties.HelpText="Scrivi il percorso e premi Invio, oppure usa il pulsante Sfoglia: il file viene analizzato da solo e le colonne abbinate." />
+                                         AutomationProperties.HelpText="Scrivi il percorso e premi Invio, oppure usa il pulsante Sfoglia: il file viene analizzato da solo e le colonne abbinate. Per una rubrica cifrata di BlindPhone viene chiesta la password." />
 
                                 <Button Grid.Column="1" x:Name="BrowseCsvButton" Content="S_foglia"
                                         Margin="8,0,0,0"
@@ -2486,6 +2494,25 @@
                                     AutomationProperties.Name="Elimina tutti i contatti dall'archivio locale"
                                     Click="OnClearContactsClick" />
                         </StackPanel>
+
+                        <!--
+                            ESPORTAZIONE
+
+                            Fuori dai passi numerati dell'importazione, perche' non ne e'
+                            uno: si esporta quello che c'e' in rubrica, da qualunque
+                            provenienza arrivi, senza preparare niente sopra. Sta in
+                            fondo alla scheda perche' e' la cosa che si fa piu' di rado.
+                        -->
+                        <TextBlock Text="Esportazione" FontWeight="Bold" FontSize="16" Margin="0,24,0,6" />
+
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Opacity="0.85"
+                                   Text="Salva tutta la rubrica in un file: cifrato, per portarla su un'altra postazione con BlindPhone, oppure in chiaro, per aprirla con Excel." />
+
+                        <Button x:Name="ExportContactsButton" Content="Es_porta la rubrica..."
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="Esporta la rubrica in un file"
+                                AutomationProperties.HelpText="Chiede se cifrare il file con una password, poi dove salvarlo. Preferiti, numeri rapidi, VIP e «non trasferire» restano sulla postazione e non vengono esportati."
+                                Click="OnExportContactsClick" />
 
                     </StackPanel>
                 </ScrollViewer>

@@ -82,6 +82,9 @@ public static class HelpBook
     /// <summary>Argomento dei link di chiamata tel:, sip: e callto:.</summary>
     public const string CallLinksTopicId = "link-di-chiamata";
 
+    /// <summary>Argomento del passaggio fra le finestre di BlindPhone.</summary>
+    public const string WindowSwitchingTopicId = "passare-fra-le-finestre";
+
     /// <summary>Argomento delle statistiche d'uso anonime.</summary>
     public const string UsageStatisticsTopicId = "statistiche";
 
@@ -123,6 +126,7 @@ public static class HelpBook
         Topic("stato", "Sapere come sta andando", Stato(profile)),
         Topic("voce", "La voce, i segnali acustici e il braille", Voce(profile)),
         Topic("finestra", "Chiudere, riaprire, secondo piano", Finestra(profile)),
+        Topic(WindowSwitchingTopicId, "Passare da una finestra di BlindPhone all'altra", PassareFraLeFinestre(profile)),
         Topic(HotkeysTopicId, "Cambiare i tasti rapidi", CambiareTasti(profile)),
         Topic(SettingsTopicId, "Impostazioni e prima configurazione", Impostazioni(profile)),
         Topic(UsageStatisticsTopicId, "Le statistiche d'uso anonime", Statistiche()),
@@ -217,6 +221,8 @@ public static class HelpBook
         Cuffie con il solo tasto Play e pausa. Alcune cuffie non hanno il pulsante telefonico e mandano soltanto il tasto della musica. Nella stessa scheda puoi far usare anche quello: mentre una chiamata squilla o è in corso il tasto risponde e chiude, e non arriva più ai lettori musicali e video, da qualunque tastiera tu lo prema. Fra una chiamata e l'altra torna a loro. È spento di partenza per questo motivo.
 
         Funziona con le cuffie che seguono lo standard USB per la telefonia, cioè quasi tutte quelle da ufficio, di qualunque marca, e con gli adattatori USB delle cuffie senza filo. Se la stessa cuffia serve anche a un altro programma di telefonia, i suoi pulsanti arrivano a tutti e due: in quel caso spegni la funzione in uno dei due.
+
+        Collega la cuffia al computer una volta sola. Se è senza fili e usa la sua chiavetta USB, non collegarla anche con il cavo al computer e non associarla al suo Bluetooth: Windows la vedrebbe come due cuffie, e alcune, appena si accende la spia della linea, mandano da sole il tasto dell'attesa. BlindPhone riconosce quel segnale e lo ignora, ma due collegamenti restano una causa di comportamenti strani. Per ricaricarla usa un alimentatore o la sua base.
         """;
 
     private static string Tastierino(HotkeyProfile profile) =>
@@ -555,6 +561,20 @@ public static class HelpBook
         Il file viene solo letto, mai eseguito, e non viene modificato: un backup resta identico a com'era.
 
         Un backup nativo di SQL Server, quello con estensione punto bak prodotto dal comando di backup, non si può leggere: è un formato binario che solo SQL Server sa aprire. In quel caso chiedi a chi te l'ha dato un'esportazione in formato testo oppure un CSV della sola tabella della rubrica.
+
+        Per portare la rubrica su un'altra postazione, o consegnarla all'ufficio informatico, c'è il pulsante «Esporta la rubrica», Alt P, in fondo alla scheda Rubrica delle impostazioni. Esporta tutte le voci, da qualunque provenienza arrivino, in una di due forme.
+
+        La forma proposta è il file cifrato di BlindPhone, con estensione punto bprubrica. Si apre soltanto importandolo in BlindPhone, con la password: chi lo trova su una chiavetta o in un allegato non legge niente. La password la propone BlindPhone, sedici lettere e cifre in quattro gruppi, senza i caratteri che si confondono a voce come zero e o, uno ed elle; puoi generarne un'altra o scriverne una tua di almeno dodici caratteri. BlindPhone non la conserva da nessuna parte: annotala prima di esportare, perché senza password il file non si apre più, nemmeno per l'assistenza.
+
+        La password va comunicata per un'altra via, per esempio a voce al telefono, e mai nello stesso messaggio del file. Il pulsante «Copia la password» la mette negli appunti chiedendo a Windows di non tenerla nella cronologia degli appunti.
+
+        Per importare il file cifrato si sceglie come un CSV, al passo «File da importare»: BlindPhone lo riconosce dal contenuto e chiede la password. Una password generata si può scrivere anche senza trattini e con le maiuscole. Se la password non apre il file, o è sbagliata o il file è stato modificato dopo l'esportazione: le due cose non si distinguono, ed è voluto. L'abbinamento delle colonne non serve, perché il file l'ha scritto BlindPhone: dopo la password si passa all'anteprima.
+
+        L'altra forma è il file CSV in chiaro, che si apre con Excel già diviso in colonne. Non è protetto: chi lo apre legge nomi, numeri e note, e per questo BlindPhone chiede una conferma, e un'altra se la cartella è in rete o sincronizzata con OneDrive. Si reimporta come qualunque CSV, con le colonne abbinate da sole.
+
+        Il file contiene nominativo, nome e cognome, i recapiti, descrizione, reparto, ente, qualifica, padiglione, piano, posta elettronica, pronuncia, note e provenienza. Un interno, un telefono e un cellulare per voce tornano indietro reimportando; gli altri numeri finiscono nella colonna «Altri numeri», che si legge ma non si reimporta, e lo stesso vale per note e provenienza. Preferiti, numeri rapidi, VIP e «non trasferire» restano sulla postazione e non si esportano: li decide l'operatore di ogni postazione.
+
+        Un valore che Excel eseguirebbe come formula, perché comincia con uguale o chiocciola, riceve un apostrofo davanti; reimportando, BlindPhone lo toglie. I numeri di telefono con il più davanti restano come sono. Excel però toglie gli zeri iniziali dei numeri se apri il file con un doppio clic e poi lo salvi: per modificarlo, usa Dati, Da testo o CSV, e indica le colonne dei numeri come testo.
         """;
 
     private static string UltimeChiamate(HotkeyProfile profile) =>
@@ -667,6 +687,33 @@ public static class HelpBook
         Le scorciatoie globali funzionano anche con BlindPhone in secondo piano. Se una non risponde, un altro programma l'ha già registrata nel sistema: BlindPhone lo segnala quando succede, e puoi assegnarne un'altra.
         """;
 
+    /// <summary>
+    /// Come si passa fra le finestre di BlindPhone senza ALT+TAB.
+    /// </summary>
+    /// <remarks>
+    /// Spiega anche il giro con il modificatore tenuto giù, perché è il punto in cui il
+    /// comando si comporta in modo diverso da una semplice «finestra successiva»: chi
+    /// non lo sa preme due volte e lasciando il tasto fra una pressione e l'altra torna
+    /// sempre alla stessa finestra.
+    /// </remarks>
+    private static string PassareFraLeFinestre(HotkeyProfile profile) =>
+        $"""
+        Oltre alla finestra principale BlindPhone ne apre altre: la rubrica, la guida, le ultime chiamate, i messaggi. Alt Tab le mescola con quelle di tutti gli altri programmi; per passare solo fra quelle di BlindPhone c'è un comando apposta, che funziona da qualunque sua finestra.
+
+        - Passa alla finestra successiva di BlindPhone: {K(profile, HotkeyCommand.NextWindow)}
+        - Passa alla finestra precedente di BlindPhone: {K(profile, HotkeyCommand.PreviousWindow)}
+
+        Funziona come Alt Tab. Premuto e lasciato, riporta alla finestra in cui eri prima: dalla rubrica alla principale, e di nuovo alla rubrica. Per andare oltre, tieni giù il modificatore e ripremi il tasto; con la combinazione predefinita, tieni giù Alt e premi più volte F6. Le finestre arrivano una dopo l'altra, dalla più recente, e l'ordine non cambia finché non lasci il modificatore. Aggiungendo Maiusc torni indietro di una, se l'hai superata. Lasciato il modificatore, resti nella finestra in cui sei arrivato.
+
+        Quando la finestra viene davanti lo screen reader ne legge il titolo, e la voce di BlindPhone aggiunge a che punto del giro sei, per esempio finestra 2 di 3. Senza screen reader il titolo lo dice lei.
+
+        Una finestra ridotta a icona torna alla sua grandezza. La finestra principale riposta nell'area di notifica non è nel giro: si riapre con {G(profile, HotkeyCommand.ShowWindow)}.
+
+        Se è aperta una finestra che chiede una risposta, come le impostazioni, le altre restano bloccate finché non la chiudi: il comando ti riporta su quella e te lo dice. Se è aperta una sola finestra, la voce dice che non ce ne sono altre.
+
+        Il comando non esce mai da BlindPhone, e funziona anche in desktop remoto, dove Alt Tab spesso passa al computer locale. Si riassegna come gli altri, dalla scheda Tasti rapidi.
+        """;
+
     private static string CambiareTasti(HotkeyProfile profile) =>
         $"""
         Ogni comando è riassegnabile, da Impostazioni, scheda Tasti rapidi.
@@ -707,6 +754,8 @@ public static class HelpBook
         Server di riserva. Se l'ente ha un secondo server, scrivilo in «Server di registrazione di riserva». Quando il principale non risponde per due volte di seguito, BlindPhone passa sulla riserva e lo dice; ogni cinque minuti controlla se il principale è tornato, e appena risponde ci ritorna. La password è la stessa dell'account: salvando, la autorizzi anche per quel server.
 
         Regole di composizione. Valgono per i numeri esterni, cioè quelli più lunghi di quanto dice la scheda Chiamate. Il prefisso per la linea esterna, di solito lo zero, viene aggiunto da solo a ogni numero esterno, anche a quelli della rubrica. Per i numeri scritti con il più scegli se lasciarli così, togliere il 39 a quelli italiani, o mettere 00 al posto del più. Nei numeri vietati scrivi un prefisso per riga, per esempio 899 per i numeri a sovrapprezzo: la chiamata e il trasferimento non partono, e la voce dice perché. Gli interni non vengono mai bloccati. Senti sempre il numero come l'hai scritto.
+
+        Codec. Nell'elenco dei codec, in fondo alle Avanzate, c'è anche Opus, spento: voce piena e la migliore tenuta sulle reti che perdono pacchetti, da casa e in VPN, perché un pacchetto perso si ricostruisce invece di diventare silenzio. Attivalo solo se il centralino lo accetta, e provalo con una chiamata interna e una esterna: se il centralino lo converte verso le linee esterne non migliora niente, e conviene lasciarlo dopo G.722. Con Opus attivo la durata dei pacchetti, nella scheda Audio, deve essere un multiplo di 5 millisecondi. Nella scheda Diagnostica, durante una chiamata in Opus, la riga «Pacchetti persi e ricostruiti» dice quanti ne ha perso la rete e quanti sono stati salvati.
 
         Deviazione. Con i codici del centralino e il numero di un collega, il tasto rapido «Deviazione dell'interno» chiede al centralino di deviare le tue chiamate, e la seconda pressione la toglie. Il tasto non ha una combinazione predefinita: assegnala nella scheda Tasti rapidi. La deviazione resta attiva anche a programma chiuso, e finché c'è la voce la ricorda all'avvio e alla fine di ogni pausa.
 

@@ -108,6 +108,7 @@ public sealed class HeadsetSignalInterpreter
     public static readonly TimeSpan EchoWindow = TimeSpan.FromMilliseconds(500);
 
     private readonly HeadsetCapabilities _capabilities;
+    private readonly HeadsetLineWrites? _lineWrites;
     private readonly Dictionary<HeadsetButton, bool> _last = [];
 
     private bool _hookIsMomentary;
@@ -120,9 +121,15 @@ public sealed class HeadsetSignalInterpreter
 
     /// <summary>Crea l'interprete per una cuffia.</summary>
     /// <param name="capabilities">Pulsanti e spie dichiarati dalla cuffia.</param>
-    public HeadsetSignalInterpreter(HeadsetCapabilities capabilities)
+    /// <param name="lineWrites">
+    /// Le scritture della spia della linea su tutte le cuffie aperte, per scartare il
+    /// Flash che una cuffia manda da sé quando la spia cambia. Senza, il Flash conta
+    /// sempre: vedi <see cref="HeadsetLineWrites"/>.
+    /// </param>
+    public HeadsetSignalInterpreter(HeadsetCapabilities capabilities, HeadsetLineWrites? lineWrites = null)
     {
         _capabilities = capabilities;
+        _lineWrites = lineWrites;
         _hookIsMomentary = !capabilities.HookSwitchIsAbsolute;
     }
 
@@ -146,14 +153,46 @@ public sealed class HeadsetSignalInterpreter
     /// rifiutano la richiesta, e aspettare il primo rapporto per stabilirlo
     /// significherebbe perdere la prima pressione, cioè proprio la risposta.
     /// </remarks>
-    public bool Feed(HeadsetButton button, bool value, DateTimeOffset at)
+    public bool Feed(HeadsetButton button, bool value, DateTimeOffset at) => Feed(button, value, at, out _);
+
+    /// <summary>
+    /// Registra un valore letto dalla cuffia, e dice anche se è stato scartato come eco
+    /// di un cambio della spia della linea.
+    /// </summary>
+    /// <param name="button">Pulsante a cui si riferisce.</param>
+    /// <param name="value">Valore letto: premuto, o cornetta alzata.</param>
+    /// <param name="at">Istante della lettura.</param>
+    /// <param name="discardedEcho">
+    /// Il cambio della spia a cui la cuffia stava rispondendo, se il valore è un Flash
+    /// scartato per questo; altrimenti <c>null</c>. Serve al registro.
+    /// </param>
+    /// <returns><c>true</c> se è una pressione dell'operatore, da tradurre in un comando.</returns>
+    public bool Feed(HeadsetButton button, bool value, DateTimeOffset at, out HeadsetLineEcho? discardedEcho)
     {
+        discardedEcho = null;
+
         var previous = _last.GetValueOrDefault(button);
         if (previous == value) return false;
 
         _last[button] = value;
 
-        if (button != HeadsetButton.HookSwitch) return value;
+        if (button != HeadsetButton.HookSwitch)
+        {
+            // IL FLASH CHE ACCOMPAGNA LA SPIA DELLA LINEA NON E' UN DITO.
+            //
+            // Una cuffia collegata due volte allo stesso PC risponde all'accensione della
+            // linea con un Flash di pochi millisecondi, e in conversazione il Flash mette
+            // in attesa: vedi HeadsetLineWrites. Solo il Flash: gli altri tasti non hanno
+            // mai mostrato niente di simile, e restano come erano. Il rilascio e' gia'
+            // stato annotato qui sopra, quindi la pressione vera successiva conta.
+            if (value && button == HeadsetButton.Flash && _lineWrites?.EchoAt(at) is { } eco)
+            {
+                discardedEcho = eco;
+                return false;
+            }
+
+            return value;
+        }
 
         if (_hookIsMomentary)
         {

@@ -38,6 +38,14 @@ namespace BlindPhone.App;
 /// Tutto quello che compare a schermo viene anche annunciato. Una finestra che si apre
 /// e non parla, per chi non vede, è un programma che si è bloccato.
 /// </para>
+/// <para>
+/// <b>Non è modale</b>, e si apre da <see cref="FinestreNonModali"/>: una sola, in
+/// ALT+TAB, senza bloccare la postazione (decisione D5 di
+/// docs/ANALISI-FINESTRE-E-FOCUS.md). Per questo i pulsanti la chiudono con
+/// <c>Close</c> e non con <c>DialogResult</c>, che su una finestra aperta con
+/// <c>Show</c> solleva un'eccezione; e per questo, prima di chiudere BlindPhone per
+/// installare, si guarda se nel frattempo è cominciata una chiamata.
+/// </para>
 /// </remarks>
 public partial class UpdateWindow : Window
 {
@@ -51,6 +59,15 @@ public partial class UpdateWindow : Window
     /// <summary>Il pacchetto già scaricato da installare, se la finestra fa la domanda del riavvio.</summary>
     private readonly DownloadedUpdate? _ready;
 
+    /// <summary>Se c'è una chiamata in corso, cioè se chiudere BlindPhone la farebbe cadere.</summary>
+    private readonly Func<bool> _lineaOccupata;
+
+    /// <summary>
+    /// Il pacchetto scaricato da questa finestra e non installato perché la linea era
+    /// occupata: alla pressione successiva si installa quello, senza riscaricarlo.
+    /// </summary>
+    private string? _pacchettoInAttesa;
+
     private bool _busy;
 
     /// <summary>Crea la finestra.</summary>
@@ -60,13 +77,19 @@ public partial class UpdateWindow : Window
     /// <param name="downloader">Scaricamento in sottofondo, condiviso da tutta l'applicazione.</param>
     /// <param name="announcer">Pipeline di annuncio.</param>
     /// <param name="logger">Log diagnostico.</param>
+    /// <param name="lineaOccupata">
+    /// Se c'è una chiamata in corso. L'installazione chiude BlindPhone, e la finestra non
+    /// è modale: mentre il pacchetto si scarica l'operatore può aver risposto dalla
+    /// postazione. Senza, si considera la linea libera.
+    /// </param>
     public UpdateWindow(
         UpdateService updates,
         UpdateCheckResult result,
         string installed,
         BackgroundUpdateDownloader downloader,
         IAnnouncer announcer,
-        ILogger<UpdateWindow> logger)
+        ILogger<UpdateWindow> logger,
+        Func<bool>? lineaOccupata = null)
     {
         InitializeComponent();
 
@@ -74,6 +97,7 @@ public partial class UpdateWindow : Window
         _downloader = downloader;
         _announcer = announcer;
         _log = logger;
+        _lineaOccupata = lineaOccupata ?? (() => false);
 
         var trovato = result.Update ?? throw new ArgumentException("Nessun aggiornamento da mostrare", nameof(result));
 
@@ -131,7 +155,15 @@ public partial class UpdateWindow : Window
                 DateTimeOffset.Now,
                 coalesceKey: "update:available") with { Sequential = true });
         };
+
+        Closed += (_, _) => _chiusa = true;
     }
+
+    /// <summary>
+    /// Se la finestra è stata chiusa. Da non modale può succedere mentre il pacchetto
+    /// per l'installazione si sta ancora scaricando: vedi <see cref="OnInstallNowClick"/>.
+    /// </summary>
+    private bool _chiusa;
 
     /// <summary>
     /// Trasforma la finestra nella domanda del riavvio: il pacchetto c'è già, resta da
@@ -288,9 +320,56 @@ public partial class UpdateWindow : Window
 
         try
         {
-            var pacchetto = _ready is { } pronto
-                ? pronto.PackagePath
-                : await DownloadForInstallAsync().ConfigureAwait(true);
+            var pacchetto = _ready?.PackagePath
+                            ?? _pacchettoInAttesa
+                            ?? await DownloadForInstallAsync().ConfigureAwait(true);
+
+            // CHIUSA DURANTE LO SCARICAMENTO VUOL DIRE «NON ADESSO».
+            //
+            // Da non modale la finestra si chiude anche mentre lo scaricamento va
+            // avanti, con la X o con ALT+F4. Chi l'ha chiusa non si aspetta che
+            // BlindPhone sparisca da solo un minuto dopo: il pacchetto resta scaricato
+            // e si propone al prossimo avvio, come con «successivamente». Da modale,
+            // qui si avviava comunque l'installazione, da una finestra gia' chiusa.
+            if (_chiusa)
+            {
+                _announcer.Announce(Announcement.Normal(
+                    $"Aggiornamento alla versione {_update.DisplayVersion} scaricato e verificato. Hai chiuso la "
+                    + "finestra, quindi non lo installo adesso: te lo propongo al prossimo avvio di BlindPhone. Per "
+                    + "installarlo prima, usa il pulsante Aggiornamento disponibile nella barra dei comandi.",
+                    DateTimeOffset.Now,
+                    coalesceKey: "update:downloaded") with { Sequential = true });
+
+                return;
+            }
+
+            // LA LINEA SI GUARDA ADESSO, NON ALLA PRESSIONE DEL PULSANTE.
+            //
+            // La finestra non e' modale: mentre il pacchetto si scarica la postazione
+            // resta usabile, e l'operatore puo' aver risposto a una chiamata.
+            // Installare chiude BlindPhone, e la chiamata cadrebbe senza che nessuno
+            // l'abbia chiusa. Il pacchetto resta pronto: a fine chiamata basta premere
+            // di nuovo, e non si riscarica.
+            if (_lineaOccupata())
+            {
+                _pacchettoInAttesa = pacchetto;
+                _busy = false;
+                InstallNowButton.IsEnabled = true;
+                InstallLaterButton.IsEnabled = true;
+
+                const string attesa =
+                    "Aggiornamento pronto, ma c'e' una chiamata in corso: installarlo adesso chiuderebbe BlindPhone "
+                    + "e la farebbe cadere. A fine chiamata premi di nuovo il pulsante per installarlo.";
+
+                ProgressText.Text = attesa;
+
+                // In coda, come le altre notizie sugli aggiornamenti: arriva in mezzo a
+                // una conversazione e non deve tagliare quello che si sta dicendo.
+                _announcer.Announce(Announcement.Normal(
+                    attesa, DateTimeOffset.Now, coalesceKey: "update:downloaded") with { Sequential = true });
+
+                return;
+            }
 
             ProgressText.Text = "Pacchetto verificato. Avvio dell'installazione";
 
@@ -302,7 +381,7 @@ public partial class UpdateWindow : Window
 
             UpdateInstaller.Launch(pacchetto, _log);
 
-            DialogResult = true;
+            // Close e non DialogResult: la finestra non e' modale.
             Close();
 
             // La chiusura dell'applicazione passa dal percorso normale: le chiamate in
@@ -312,6 +391,10 @@ public partial class UpdateWindow : Window
         catch (Exception ex)
         {
             _log.LogError(ex, "Aggiornamento alla versione {Versione} non riuscito", _update.DisplayVersion);
+
+            // Un pacchetto che non si e' installato non si ripropone da solo alla
+            // pressione successiva: si riparte dallo scaricamento.
+            _pacchettoInAttesa = null;
 
             var messaggio = ex.Message;
 
@@ -374,16 +457,18 @@ public partial class UpdateWindow : Window
         if (_busy) return;
 
         _downloader.Start(_updates, _update, _notes);
-
-        DialogResult = false;
         Close();
     }
 
+    /// <remarks>
+    /// Con lo scaricamento per l'installazione in corso, Esc non chiude: da non modale
+    /// il pulsante di annullamento esegue solo questo gestore, e la finestra resta a
+    /// mostrare l'avanzamento.
+    /// </remarks>
     private void OnCancelClick(object sender, RoutedEventArgs e)
     {
         if (_busy) return;
 
-        DialogResult = false;
         Close();
     }
 }

@@ -267,6 +267,10 @@ public partial class App : Application
         // sopra: chiudere la domanda non deve spegnere il programma.
         var rispostaStatistiche = AskTelemetryConsent();
 
+        // Prima della finestra principale: e' dal suo primo fuoco che il passaggio fra le
+        // finestre comincia a contare quale e' stata usata per ultima.
+        RegisterWindowSwitching();
+
         var window = _services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();
@@ -390,6 +394,43 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logger?.LogError(ex, "Lettura del criterio di configurazione non riuscita: le impostazioni restano aperte");
+        }
+    }
+
+    /// <summary>
+    /// Aggancia a tutte le finestre il comando che passa da una finestra di BlindPhone
+    /// all'altra.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Il profilo è l'istanza attiva condivisa: riassegnare la combinazione dalle
+    /// impostazioni vale da subito, come per gli altri tasti locali.
+    /// </para>
+    /// <para>
+    /// Le statistiche si leggono al momento della pressione e non adesso: partono dopo la
+    /// finestra principale, e catturarle qui vorrebbe dire non contare mai il comando.
+    /// </para>
+    /// <para>
+    /// Se qualcosa va storto il programma parte lo stesso: senza il passaggio fra le
+    /// finestre si lavora con ALT+TAB, senza il posto operatore non si lavora.
+    /// </para>
+    /// </remarks>
+    private void RegisterWindowSwitching()
+    {
+        try
+        {
+            var servizi = Services;
+            var voce = servizi.GetService<CompositeSpeechOutput>();
+
+            PassaggioFraLeFinestre.Registra(new PassaggioFraLeFinestre(
+                servizi.GetRequiredService<HotkeyProfileStore>().Active,
+                servizi.GetRequiredService<IAnnouncer>(),
+                () => voce?.IsScreenReaderRunning ?? false,
+                comando => _telemetry?.RecordCommand(comando, CommandOrigin.Keyboard)));
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Passaggio fra le finestre non attivato: resta ALT+TAB");
         }
     }
 
@@ -927,12 +968,16 @@ public partial class App : Application
         services.AddSingleton(sp => CreateTelephonyEngine(sp, settingsService, settings));
         services.AddSingleton<ITelephonyEngine>(sp => sp.GetRequiredService<SwitchableTelephonyEngine>());
 
+        // Il pannello delle impostazioni non e' modale e tiene una copia degli account:
+        // con il pannello aperto l'account predefinito non si cambia da qui. Vedi
+        // SipAccountSwitcher.SetDefault.
         services.AddSingleton(sp => new SipAccountSwitcher(
             settingsService,
             sp.GetRequiredService<SwitchableTelephonyEngine>(),
             sp.GetRequiredService<CallSessionManager>(),
             sp.GetRequiredService<IAnnouncer>(),
-            sp.GetRequiredService<ILogger<SipAccountSwitcher>>()));
+            sp.GetRequiredService<ILogger<SipAccountSwitcher>>(),
+            () => FinestreNonModali.Aperta<SettingsWindow>() is not null));
 
         // I tasti che il livello Principiante suggerisce si chiedono al profilo attivo
         // e alla modalita' di interazione nel momento dell'annuncio: cambiano entrambi a

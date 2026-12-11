@@ -1,18 +1,27 @@
 ﻿<!--
     ShowInTaskbar="True" NON E' UN DETTAGLIO ESTETICO: DECIDE ALT+TAB.
 
-    Una finestra di proprieta' di un'altra compare nell'elenco di ALT+TAB solo se
-    porta lo stile esteso WS_EX_APPWINDOW, e WPF glielo mette quando ShowInTaskbar
-    e' vero. Con il valore predefinito dei dialoghi - falso - questa finestra
-    spariva da ALT+TAB e dalla barra delle applicazioni: chi la lasciava, anche solo
-    perche' una chiamata entrante ha portato avanti la finestra principale, non
-    aveva piu' modo di tornarci se non chiudendo e riaprendo.
+    Con il valore predefinito dei dialoghi - falso - questa finestra spariva da
+    ALT+TAB e dalla barra delle applicazioni: chi la lasciava, anche solo perche' una
+    chiamata entrante ha portato avanti la finestra principale, non aveva piu' modo
+    di tornarci se non chiudendo e riaprendo.
 
     Per chi non vede lo schermo e' un vicolo cieco: la finestra c'e', ha il fuoco
     da qualche parte, ma nessun gesto di sistema la raggiunge.
 
     Misurato: senza, TOOLWINDOW=False e APPWINDOW=False, quindi fuori da ALT+TAB.
     Vedi FinestreInAltTabTests.
+
+    NESSUNA PROPRIETARIA: ALT+TAB DEVE ANCHE RIPORTARE INDIETRO.
+
+    Dalla postazione, dalla rubrica, dalle ultime chiamate e dai messaggi la guida si
+    apre con FinestreNonModali, che non le da' una proprietaria. Con la proprietaria
+    ALT+TAB arrivava qui ma non tornava piu' alla principale: per Windows le due
+    finestre erano un gruppo, e scegliere la principale riportava il fuoco qui. Le
+    misure sono in docs/ANALISI-FINESTRE-E-FOCUS.md, paragrafo 3. In quei casi la
+    posizione la calcola PosizioneDellaFinestra, centrata sulla finestra da cui la
+    guida si apre. Vale anche per quella aperta con F1 dalle impostazioni, che prima
+    era una seconda copia modale. CenterScreen qui sotto e' solo la riserva.
 -->
 <Window x:Class="BlindPhone.App.HelpWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -20,7 +29,7 @@
         Title="Guida di BlindPhone"
         Height="700" Width="980"
         MinHeight="480" MinWidth="700"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
         Background="{DynamicResource SurfaceBrush}">
 

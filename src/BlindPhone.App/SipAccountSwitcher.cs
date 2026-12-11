@@ -18,8 +18,8 @@ public sealed record AccountSwitchResult(bool Success, string Message);
 /// <para>
 /// Il cambio non è una semplice riscrittura di impostazioni: chiude la registrazione
 /// presso un centralino e ne apre un'altra altrove, e con essa cade qualunque
-/// conversazione in corso. Da qui le due regole che questa classe applica e che
-/// nessuna interfaccia deve poter aggirare.
+/// conversazione in corso. Da qui le regole che questa classe applica e che nessuna
+/// interfaccia deve poter aggirare.
 /// </para>
 /// <list type="number">
 ///   <item><description>
@@ -34,6 +34,10 @@ public sealed record AccountSwitchResult(bool Success, string Message);
 ///   stato in cui sembra funzionare e non riceve chiamate — il modo peggiore di
 ///   sbagliare su un telefono di servizio.
 ///   </description></item>
+///   <item><description>
+///   <b>L'account usato all'avvio non si cambia da qui con le impostazioni aperte.</b>
+///   Vedi <see cref="SetDefault"/>.
+///   </description></item>
 /// </list>
 /// </remarks>
 public sealed class SipAccountSwitcher
@@ -43,6 +47,7 @@ public sealed class SipAccountSwitcher
     private readonly CallSessionManager _calls;
     private readonly IAnnouncer _announcer;
     private readonly ILogger<SipAccountSwitcher> _log;
+    private readonly Func<bool> _impostazioniAperte;
 
     /// <summary>Crea il servizio.</summary>
     /// <param name="settingsService">Configurazione, per gli account e le password.</param>
@@ -50,18 +55,23 @@ public sealed class SipAccountSwitcher
     /// <param name="calls">Gestore delle chiamate, per sapere se la linea è occupata.</param>
     /// <param name="announcer">Pipeline di annuncio.</param>
     /// <param name="logger">Log diagnostico.</param>
+    /// <param name="impostazioniAperte">
+    /// Se il pannello delle impostazioni è aperto. Senza, si considera chiuso.
+    /// </param>
     public SipAccountSwitcher(
         SettingsService settingsService,
         SwitchableTelephonyEngine engine,
         CallSessionManager calls,
         IAnnouncer announcer,
-        ILogger<SipAccountSwitcher> logger)
+        ILogger<SipAccountSwitcher> logger,
+        Func<bool>? impostazioniAperte = null)
     {
         _settingsService = settingsService;
         _engine = engine;
         _calls = calls;
         _announcer = announcer;
         _log = logger;
+        _impostazioniAperte = impostazioniAperte ?? (() => false);
     }
 
     /// <summary>Account configurati, nell'ordine in cui compaiono nell'elenco.</summary>
@@ -86,6 +96,13 @@ public sealed class SipAccountSwitcher
     /// </summary>
     /// <param name="accountId">Identificativo dell'account.</param>
     /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <remarks>
+    /// Si può fare anche con le impostazioni aperte, a differenza di
+    /// <see cref="SetDefault"/>: cambia il motore e non scrive la configurazione, e il
+    /// salvataggio del pannello ricostruisce il motore sull'account in uso, non su
+    /// quello predefinito (vedi <c>LiveSettingsApplier.ApplySipAsync</c>). Salva non lo
+    /// riporta indietro.
+    /// </remarks>
     public async Task<AccountSwitchResult> SwitchToAsync(
         string? accountId,
         CancellationToken cancellationToken = default)
@@ -150,15 +167,39 @@ public sealed class SipAccountSwitcher
     /// </summary>
     /// <param name="accountId">Identificativo dell'account.</param>
     /// <remarks>
+    /// <para>
     /// Attivare e rendere predefinito sono due gesti distinti, e vanno tenuti tali:
     /// un centralinista che copre un secondo ente per un pomeriggio attiva quel
     /// conto senza volerlo trovare anche domani mattina.
+    /// </para>
+    /// <para>
+    /// <b>Con le impostazioni aperte si rifiuta</b>, e si dice dove farlo. Il pannello
+    /// non è modale (decisione D4 di docs/ANALISI-FINESTRE-E-FOCUS.md) e tiene una
+    /// copia degli account, con il predefinito, che al salvataggio torna nel file:
+    /// scritto da qui, il predefinito sarebbe tornato quello di prima al primo Salva,
+    /// magari premuto per cambiare tutt'altro, e senza che nessuno lo dicesse.
+    /// </para>
+    /// <para>
+    /// Rifiutare costa una frase; l'alternativa, far rileggere gli account al pannello,
+    /// avrebbe cambiato sotto le dita dell'operatore un elenco che sta modificando.
+    /// </para>
     /// </remarks>
     public AccountSwitchResult SetDefault(string? accountId)
     {
         var account = Accounts.FirstOrDefault(a => a.Id == accountId);
 
         if (account is null) return new AccountSwitchResult(false, "Account non trovato");
+
+        if (_impostazioniAperte())
+        {
+            _log.LogInformation(
+                "Account predefinito non cambiato: le impostazioni sono aperte e lo riscriverebbero al salvataggio");
+
+            return new AccountSwitchResult(
+                false,
+                "Le impostazioni sono aperte, e salvandole riporterebbero indietro l'account usato all'avvio. "
+                + "Sceglilo dalla scheda Account SIP delle impostazioni, oppure chiudile e riprova");
+        }
 
         var aggiornate = _settingsService.Current with { DefaultSipAccountId = account.Id };
 

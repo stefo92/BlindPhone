@@ -52,10 +52,13 @@ public sealed class AttivazioneFinestraTests
     public void SullaChiamataEntranteLEsitoVieneGuardato()
     {
         // E' il solo punto in cui il primo piano arriva senza che l'operatore abbia
-        // premuto niente, quindi il solo in cui Windows lo puo' negare.
+        // premuto niente, quindi il solo in cui Windows lo puo' negare. L'esito negativo
+        // ha due cause, e ciascuna il suo avviso: una finestra modale aperta, che ha
+        // il suo (vedi FinestraModaleApertaTests), oppure il primo piano negato.
         var codice = Sorgente("MainWindow.xaml.cs");
 
-        Assert.Contains("if (!RestoreWindow(null)) AnnounceForegroundDenied();", codice, StringComparison.Ordinal);
+        Assert.Contains("if (!RestoreWindow(null, out var modale))", codice, StringComparison.Ordinal);
+        Assert.Contains("else AnnounceForegroundDenied();", codice, StringComparison.Ordinal);
     }
 
     [Fact]

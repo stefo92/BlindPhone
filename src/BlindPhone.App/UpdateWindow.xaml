@@ -1,3 +1,23 @@
+<!--
+    ShowInTaskbar="True" NON E' UN DETTAGLIO ESTETICO: DECIDE ALT+TAB.
+
+    Questa finestra nasceva modale e fuori dalla barra delle applicazioni, e il
+    codice ce la rimetteva solo quando la finestra principale era riposta. ALT+TAB
+    la lasciava per un altro programma, e per ritrovarla bisognava passare dalla
+    finestra principale, senza sentir arrivare quella che si cercava.
+
+    Adesso non e' modale (decisione D5 di docs/ANALISI-FINESTRE-E-FOCUS.md):
+    l'operatore la lascia per guardare la postazione - una chiamata in coda, un
+    collega che scrive - prima di decidere se installare, e ci torna con ALT+TAB
+    come alla rubrica e alla guida. Per tornarci deve essere nell'elenco, sempre.
+
+    Misurato: senza, TOOLWINDOW=False e APPWINDOW=False, quindi fuori da ALT+TAB.
+    Vedi FinestreInAltTabTests.
+
+    Non ha proprietaria, come le altre finestre di lavoro: con la proprietaria
+    ALT+TAB arrivava qui ma non riportava piu' alla principale. La posizione la
+    calcola PosizioneDellaFinestra; CenterScreen qui sotto e' solo la riserva.
+-->
 <Window x:Class="BlindPhone.App.UpdateWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -5,8 +25,8 @@
         Width="760"
         SizeToContent="Height"
         ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True"
         Background="{DynamicResource SurfaceBrush}">
 
     <!--

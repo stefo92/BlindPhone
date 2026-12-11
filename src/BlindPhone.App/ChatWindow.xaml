@@ -4,8 +4,16 @@
     Una finestra per collega, e il nome del collega nel titolo: con piu' conversazioni
     aperte ALT+TAB le elenca per nome, ed e' l'unico modo, per chi non vede, di sapere
     in quale e' arrivato. ShowInTaskbar="True" per la stessa ragione delle altre
-    finestre di lavoro: senza, una finestra di proprieta' della principale sparisce da
-    ALT+TAB. Vedi FinestreInAltTabTests.
+    finestre di lavoro: senza, la finestra sparisce da ALT+TAB e dalla barra delle
+    applicazioni. Vedi FinestreInAltTabTests.
+
+    NESSUNA PROPRIETARIA, come ogni finestra di lavoro: con la principale come
+    proprietaria ALT+TAB arrivava nella conversazione ma non tornava piu' alla
+    postazione (vedi FinestreDeiMessaggi e docs/ANALISI-FINESTRE-E-FOCUS.md). Per
+    questo CenterOwner non avrebbe effetto: la posizione la calcola
+    PosizioneDellaFinestra, centrata sulla finestra di BlindPhone da cui la
+    conversazione si apre. CenterScreen vale solo se un giorno qualcuno la mostrasse
+    per altra via.
 
     L'ASPETTO E' QUELLO DEL SITO: una fascia con il nome, l'area dei messaggi a tutta
     larghezza con i fumetti, e in fondo la casella per scrivere con i pulsanti accanto.
@@ -24,7 +32,7 @@
         Title="Messaggi"
         Height="600" Width="560"
         MinHeight="380" MinWidth="400"
-        WindowStartupLocation="CenterOwner"
+        WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
         Background="{DynamicResource ChatFrameBrush}"
         PreviewKeyDown="OnWindowPreviewKeyDown">

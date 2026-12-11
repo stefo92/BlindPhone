@@ -53,8 +53,13 @@
       Dalla 10.0.16 il pacchetto pretende .NET 10: dichiara un solo gruppo di
       dipendenze invece dei tre per net8, net9 e net10 della 10.0.15. E' la ragione per
       cui questa soluzione non ha piu' una banda di ritorno — vedi Directory.Build.props.
+
+      La 10.0.21 non porta piu' con se' Makaretu.Dns.Multicast, la scoperta dei servizi
+      sulla rete locale, che BlindPhone non usa, e aggiunge
+      CommunityToolkit.HighPerformance. Il campo interno che AudioOnlyMediaSession
+      riazzera c'e' ancora: lo verifica TipoDiPayloadTests.
     -->
-    <PackageReference Include="SIPSorcery" Version="10.0.17" />
+    <PackageReference Include="SIPSorcery" Version="10.0.21" />
   </ItemGroup>
 
   <ItemGroup>

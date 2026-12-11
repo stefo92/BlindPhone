@@ -82,6 +82,8 @@ public sealed class AudioCodecTests
     [InlineData("g729a", AudioCodec.G729)]
     [InlineData("PCMU", AudioCodec.PCMU)]
     [InlineData("ulaw", AudioCodec.PCMU)]
+    [InlineData("OPUS", AudioCodec.Opus)]
+    [InlineData("opus", AudioCodec.Opus)]
     public void INomiSiRiconosconoNelleFormeInCuiVengonoScritti(string name, AudioCodec expected)
     {
         // Questi nomi vengono anche digitati a mano nel file di configurazione da un
@@ -90,7 +92,8 @@ public sealed class AudioCodecTests
     }
 
     [Theory]
-    [InlineData("OPUS")]
+    [InlineData("SILK")]
+    [InlineData("GSM")]
     [InlineData("")]
     [InlineData("qualcosa")]
     public void UnNomeNonRiconosciutoNonProduceUnCodecInventato(string name)
@@ -146,5 +149,42 @@ public sealed class AudioCodecTests
             Assert.True(info.SampleRateHz > 0);
             Assert.True(info.BitrateKbps > 0);
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Opus (decisioni D1 e D2 di docs/ANALISI-CODEC-AUDIO.md)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void OpusEFraICodecMaNonInQuelliDiPartenza()
+    {
+        // Nessuna postazione deve cominciare a offrirlo da sola a un aggiornamento: serve
+        // solo se il centralino lo accetta.
+        Assert.Contains(AudioCodecCatalog.All, c => c.Codec == AudioCodec.Opus);
+        Assert.DoesNotContain(AudioCodec.Opus, AudioCodecCatalog.DefaultPreference);
+        Assert.DoesNotContain(AudioCodecCatalog.European, c => c.Codec == AudioCodec.Opus);
+    }
+
+    [Fact]
+    public void OpusEBandaLargaEBastaPerLaNorma()
+    {
+        Assert.True(AudioCodecCatalog.Describe(AudioCodec.Opus).IsWideband);
+        Assert.True(AudioCodecCatalog.IncludesWideband([AudioCodec.Opus, AudioCodec.PCMA]));
+    }
+
+    [Fact]
+    public void UnElencoSalvatoPrimaDiOpusNonLoContiene()
+    {
+        var letto = AudioCodecCatalog.ParseList(["G729", "G722", "PCMA"]);
+
+        Assert.DoesNotContain(AudioCodec.Opus, letto);
+    }
+
+    [Fact]
+    public void IlNomeDiOpusCoincideConQuelloDellaLibreria()
+    {
+        // L'ordine dei codec si applica confrontando questo nome con quello della
+        // descrizione di sessione: «OPUS» in tutti e due, senza differenze di maiuscole.
+        Assert.Equal("OPUS", AudioCodecCatalog.Describe(AudioCodec.Opus).ShortName);
     }
 }

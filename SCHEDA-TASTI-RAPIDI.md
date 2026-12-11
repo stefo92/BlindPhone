@@ -133,6 +133,10 @@ sola delle due linee senza che si possa dire quale.
   il menu «Chiama, Invia messaggio»
 - Torna alla chiamata attiva — Locale: Control Home
 - Passa al pannello successivo o precedente — Locale: Control Tab, Control Maiusc Tab
+- Passa alla finestra successiva o precedente di BlindPhone — Locale: Alt F6,
+  Alt Maiusc F6. Come Alt Tab, ma solo fra principale, rubrica, guida, ultime
+  chiamate e messaggi: premuto e lasciato torna alla finestra di prima; tenendo giù
+  Alt e ripremendo F6 le scorre tutte, e la voce dice «finestra 2 di 3»
 - Impostazioni — Locale: Control virgola
 - Diagnostica — Locale: Control Alt D
 - Segnala un problema all'assistenza — Locale: Control Alt I
@@ -325,6 +329,7 @@ compie per spegnere, e fa quello che ci si aspetta.
 
 - **Alt F4** chiude BlindPhone
 - **Control Maiusc B** riapre la finestra da qualunque programma
+- **Alt F6** passa da una finestra di BlindPhone all'altra, senza uscire dal programma
 - **Windows B** raggiunge l'icona nell'area di notifica; da lì il tasto applicazione
   o Maiusc F10 aprono il menu, con *Apri BlindPhone*, *Ricerca aggiornamenti*, *Impostazioni* ed *Esci*
 - **Control Maiusc Q**, con la finestra aperta, esce davvero

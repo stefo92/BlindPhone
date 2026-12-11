@@ -55,6 +55,7 @@ public sealed class FinestreInAltTabTests
         "ContactsWindow",
         "MessagesWindow",
         "ChatWindow",
+        "UpdateWindow",
     ];
 
     private static string Xaml(string finestra)
@@ -133,36 +134,56 @@ public sealed class FinestreInAltTabTests
     }
 
     [Fact]
-    public void LaFinestraPrincipaleApreLeTreFinestreDiLavoroSenzaBloccarsi()
+    public void LaFinestraPrincipaleApreLeCinqueFinestreDiLavoroSenzaBloccarsi()
     {
-        // Tre, e sono guida, rubrica ed elenco delle ultime chiamate. Il conteggio e'
-        // li' apposta: se qualcuno ne riporta una a ShowDialog il numero cala, e la
-        // prova lo dice invece di lasciar passare la modifica.
+        // Cinque: guida, rubrica, elenco delle ultime chiamate, impostazioni e
+        // aggiornamento. Le ultime due sono diventate non modali con le decisioni D4 e
+        // D5 di docs/ANALISI-FINESTRE-E-FOCUS.md. Il conteggio e' li' apposta: se
+        // qualcuno ne riporta una a ShowDialog il numero cala, e la prova lo dice invece
+        // di lasciar passare la modifica.
         var codice = Sorgente("MainWindow.xaml.cs");
         var aperture = Regex.Matches(codice, @"FinestreNonModali\.MostraOAttiva").Count;
 
-        Assert.Equal(3, aperture);
+        Assert.Equal(5, aperture);
     }
 
     [Fact]
-    public void LeImpostazioniRestanoModali()
+    public void LeImpostazioniNonSonoPiuModali()
     {
-        // E' l'unica in cui il rischio e' concreto: modificare la configurazione mentre
-        // l'applicazione la sta usando apre casi che oggi non esistono. Se un giorno si
-        // decidera' diversamente, questa prova va cambiata di proposito e non per
-        // sbaglio.
+        // CAMBIATA DI PROPOSITO, COME CHIEDEVA LA PROVA CHE C'ERA QUI.
+        //
+        // Si chiamava LeImpostazioniRestanoModali, e diceva: modificare la
+        // configurazione mentre l'applicazione la sta usando apre casi che oggi non
+        // esistono, e se un giorno si decidera' diversamente la prova va cambiata di
+        // proposito. Si e' deciso con la D4 di docs/ANALISI-FINESTRE-E-FOCUS.md: da
+        // modali le impostazioni tenevano disabilitata la postazione, e ALT+TAB portava
+        // a una finestra che non accettava tasti. I casi nuovi sono trattati e provati
+        // in ImpostazioniNonModaliTests: il salvataggio parte dalla configurazione del
+        // momento, e l'account usato all'avvio non si cambia con il pannello aperto.
+        var apertura = AperturaDelleImpostazioni();
+
+        Assert.Contains("GetRequiredService<SettingsWindow>", apertura);
+        Assert.Contains("FinestreNonModali.MostraOAttiva", apertura);
+
+        // Nel metodo resta un solo ShowDialog, quello dello sblocco: e' una domanda a
+        // cui si risponde prima che il pannello si apra, e resta modale (D6). Qualunque
+        // altro ShowDialog qui e' il pannello tornato modale.
+        Assert.Equal(
+            Regex.Matches(apertura, @"sblocco\.ShowDialog\(").Count,
+            Regex.Matches(apertura, @"ShowDialog\(").Count);
+    }
+
+    /// <summary>Il corpo di <c>OpenSettings</c> in MainWindow.</summary>
+    private static string AperturaDelleImpostazioni()
+    {
         var codice = Sorgente("MainWindow.xaml.cs");
-        var apertura = codice.IndexOf("GetRequiredService<SettingsWindow>", StringComparison.Ordinal);
 
-        Assert.True(apertura > 0, "Le impostazioni non vengono piu' aperte da MainWindow");
+        var inizio = codice.IndexOf("private void OpenSettings(", StringComparison.Ordinal);
+        Assert.True(inizio > 0, "Le impostazioni non vengono piu' aperte da MainWindow");
 
-        // Si guarda solo il tratto di codice che segue l'ottenimento della finestra:
-        // cercare "ShowDialog" nell'intero file non direbbe niente, perche' altri
-        // dialoghi - aggiornamento, sblocco, segnalazione - restano modali per conto
-        // loro.
-        var seguito = codice[apertura..Math.Min(codice.Length, apertura + 600)];
+        var fine = codice.IndexOf("private void OpenSupportReport(", inizio, StringComparison.Ordinal);
+        Assert.True(fine > inizio, "La fine di OpenSettings non e' piu' riconoscibile");
 
-        Assert.Contains("ShowDialog", seguito);
-        Assert.DoesNotContain("MostraOAttiva", seguito);
+        return codice[inizio..fine];
     }
 }

@@ -468,7 +468,7 @@ public partial class MainWindow : Window
         _chats = _serviceProvider.GetService<FinestreDeiMessaggi>();
         if (_chats is not null)
         {
-            _chats.Owner = this;
+            _chats.Principale = this;
             _chats.Dial = CallExtensionAsync;
         }
 
@@ -847,11 +847,23 @@ public partial class MainWindow : Window
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Libera vuol dire nessuna chiamata e nessuna finestra modale aperta.</b> Una
-    /// chiamata che squilla, una in corso, una in attesa o una che si sta componendo
-    /// tengono la finestra in sospeso; così un'altra finestra modale — il pannello delle
-    /// impostazioni, la domanda su un certificato — perché due finestre modali una
-    /// sopra l'altra si chiudono entrambe fuori dalla portata di chi le sta usando.
+    /// <b>Libera vuol dire nessuna chiamata, nessuna finestra modale aperta e le
+    /// impostazioni chiuse.</b> Una chiamata che squilla, una in corso, una in attesa o
+    /// una che si sta componendo tengono la finestra in sospeso; così una finestra
+    /// modale — la domanda su un certificato, l'elenco degli account — perché due
+    /// finestre modali una sopra l'altra si chiudono entrambe fuori dalla portata di chi
+    /// le sta usando. Le impostazioni non sono più modali, ma chi le sta compilando è
+    /// nel mezzo di un lavoro come chi risponde a una domanda: la finestra che passa in
+    /// primo piano gli toglierebbe il campo da sotto le dita. Vedi
+    /// <see cref="IsStationFreeForUpdate"/>.
+    /// </para>
+    /// <para>
+    /// <b>Se la finestra dell'aggiornamento è già aperta, la proposta non la riporta
+    /// avanti.</b> Non è modale: chi l'ha lasciata per tornare alla postazione l'ha già
+    /// vista e sentita, e ha scelto di lavorare. Riportargliela davanti mentre lavora
+    /// interromperebbe lo screen reader per una notizia che ha già. La riportano avanti
+    /// solo i gesti con cui la si chiede: il pulsante della barra, la ricerca dall'area
+    /// di notifica e quella dalle impostazioni.
     /// </para>
     /// <para>
     /// <b>Dopo una chiamata si aspetta qualche secondo.</b> La postazione deve risultare
@@ -877,7 +889,7 @@ public partial class MainWindow : Window
         {
             if (_announcements.IsSequenceIdle)
             {
-                ShowUpdateWindow();
+                ProposeUpdateWindow();
                 return;
             }
 
@@ -927,7 +939,7 @@ public partial class MainWindow : Window
             // conto non si azzera, la postazione e' rimasta libera.
             if (!_announcements.IsSequenceIdle) return;
 
-            ShowUpdateWindow();
+            ProposeUpdateWindow();
         };
 
         return timer;
@@ -939,10 +951,34 @@ public partial class MainWindow : Window
         _updatePromptFreeTicks = 0;
     }
 
+    /// <summary>
+    /// Apre la finestra dell'aggiornamento per la proposta automatica, se non è già
+    /// aperta.
+    /// </summary>
+    /// <remarks>
+    /// Già aperta, la proposta è soddisfatta e si ferma senza riportarla avanti: vedi
+    /// <see cref="ProposeUpdateWhenStationIsFree"/>.
+    /// </remarks>
+    private void ProposeUpdateWindow()
+    {
+        if (FinestreNonModali.Aperta<UpdateWindow>() is not null)
+        {
+            StopUpdatePrompt();
+            return;
+        }
+
+        ShowUpdateWindow();
+    }
+
     /// <summary>Se si può aprire la finestra dell'aggiornamento senza disturbare.</summary>
+    /// <remarks>
+    /// Le impostazioni si guardano a parte perché non sono più modali, e
+    /// <c>IsThreadModal</c> non le vede: vedi <see cref="ProposeUpdateWhenStationIsFree"/>.
+    /// </remarks>
     private bool IsStationFreeForUpdate()
         => _calls.LiveCalls.Count == 0
-           && !System.Windows.Interop.ComponentDispatcher.IsThreadModal;
+           && !System.Windows.Interop.ComponentDispatcher.IsThreadModal
+           && FinestreNonModali.Aperta<SettingsWindow>() is null;
 
     /// <summary>Costruisce il servizio degli aggiornamenti con la configurazione corrente.</summary>
     /// <remarks>
@@ -973,11 +1009,31 @@ public partial class MainWindow : Window
     private static Version InstalledVersion()
         => System.Reflection.Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);
 
-    /// <summary>Apre la finestra dell'aggiornamento trovato.</summary>
+    /// <summary>Apre la finestra dell'aggiornamento trovato, o riporta avanti quella aperta.</summary>
     /// <remarks>
+    /// <para>
     /// Da qualunque parte la si apra, la proposta dell'avvio è soddisfatta: chi ha già
     /// visto la finestra dal pulsante della barra e ha scelto «Annulla» non deve
     /// vedersela ricomparire a fine chiamata.
+    /// </para>
+    /// <para>
+    /// <b>Non modale e in ALT+TAB</b> (decisione D5 di docs/ANALISI-FINESTRE-E-FOCUS.md).
+    /// Da modale e fuori dalla barra delle applicazioni, ALT+TAB la lasciava per un
+    /// altro programma; adesso l'operatore può tornare alla postazione — una chiamata in
+    /// coda, un collega che scrive — e ritrovarla prima di decidere se installare.
+    /// </para>
+    /// <para>
+    /// <b>Una sola.</b> Se è già aperta si riporta avanti com'è, senza ricostruirla:
+    /// può star scaricando il pacchetto per l'installazione, e una finestra nuova
+    /// perderebbe la barra di avanzamento e il seguito dello scaricamento. Il pulsante
+    /// «Cerca aggiornamenti» delle impostazioni passa dallo stesso registro, quindi
+    /// anche da lì si ritrova questa.
+    /// </para>
+    /// <para>
+    /// <b>Sa se la linea è occupata.</b> Da non modale la postazione resta usabile
+    /// mentre il pacchetto si scarica, e l'operatore può rispondere a una chiamata:
+    /// l'installazione chiude BlindPhone, e non deve farlo in mezzo alla conversazione.
+    /// </para>
     /// </remarks>
     private void ShowUpdateWindow()
     {
@@ -987,23 +1043,16 @@ public partial class MainWindow : Window
 
         try
         {
-            var finestra = new UpdateWindow(
-                CreateUpdateService(),
-                esito,
-                UpdateCatalog.Describe(InstalledVersion()),
-                _serviceProvider.GetRequiredService<BackgroundUpdateDownloader>(),
-                _announcer,
-                _serviceProvider.GetRequiredService<ILogger<UpdateWindow>>())
-            {
-                Owner = this,
-
-                // Aperta dall'area di notifica la finestra principale e' riposta: senza
-                // il posto nella barra delle applicazioni, e quindi in Alt Tab, una
-                // finestra delle novita' che perde il fuoco non si ritroverebbe piu'.
-                ShowInTaskbar = !IsVisible,
-            };
-
-            finestra.ShowDialog();
+            FinestreNonModali.MostraOAttiva(
+                () => new UpdateWindow(
+                    CreateUpdateService(),
+                    esito,
+                    UpdateCatalog.Describe(InstalledVersion()),
+                    _serviceProvider.GetRequiredService<BackgroundUpdateDownloader>(),
+                    _announcer,
+                    _serviceProvider.GetRequiredService<ILogger<UpdateWindow>>(),
+                    () => _calls.LiveCalls.Count > 0),
+                this);
         }
         catch (Exception ex)
         {
@@ -1072,6 +1121,12 @@ public partial class MainWindow : Window
             // aprirne una seconda sopra la prima le chiuderebbe entrambe fuori dalla sua
             // portata. Si dice dove trovare l'aggiornamento, come fa il controllo
             // all'avvio.
+            //
+            // Le impostazioni non contano piu': non sono modali, e la finestra
+            // dell'aggiornamento nemmeno, quindi si aprono una accanto all'altra e
+            // ALT+TAB passa dall'una all'altra. E questa ricerca l'ha chiesta
+            // l'operatore, a differenza della proposta dell'avvio, che invece aspetta
+            // che le impostazioni siano chiuse.
             if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
             {
                 _announcer.Announce(Announcement.CommandResponse(
@@ -1123,22 +1178,42 @@ public partial class MainWindow : Window
     /// </remarks>
     private bool BringOpenDialogForward()
     {
-        if (!System.Windows.Interop.ComponentDispatcher.IsThreadModal) return false;
+        // La ricerca e' quella di FinestraModaleAperta, la stessa con cui RestoreWindow
+        // sceglie che cosa portare avanti. Prima qui si prendeva l'ultima finestra
+        // visibile, e con la rubrica o la guida aperte poteva essere una di loro.
+        if (FinestraModaleAperta.Trova(this) is not { } aperta) return false;
 
-        var aperta = Application.Current.Windows
-            .OfType<Window>()
-            .LastOrDefault(w => !ReferenceEquals(w, this) && w.IsVisible);
-
-        if (aperta is null) return false;
-
-        if (aperta.WindowState == WindowState.Minimized) aperta.WindowState = WindowState.Normal;
-        aperta.Activate();
-        ForegroundActivator.TryTake(aperta);
+        PortaAvantiIlDialogo(aperta);
 
         _announcer.Announce(Announcement.CommandResponse(
             $"E' gia' aperta la finestra {aperta.Title}: chiudila prima di aprirne un'altra", DateTimeOffset.Now));
 
         return true;
+    }
+
+    /// <summary>
+    /// Porta in primo piano una finestra modale, con la tastiera.
+    /// </summary>
+    /// <param name="dialogo">La finestra modale.</param>
+    /// <returns><c>true</c> se i tasti arrivano alla finestra.</returns>
+    /// <remarks>
+    /// Come per la principale, <c>Activate</c> da solo non basta quando il processo non ha
+    /// ricevuto l'ultimo evento di input, per esempio alla chiamata entrante: il primo
+    /// piano lo prende <see cref="ForegroundActivator"/>.
+    /// </remarks>
+    private bool PortaAvantiIlDialogo(Window dialogo)
+    {
+        if (dialogo.WindowState == WindowState.Minimized) dialogo.WindowState = WindowState.Normal;
+
+        dialogo.Activate();
+        var primoPiano = ForegroundActivator.TryTake(dialogo);
+
+        if (!primoPiano)
+        {
+            _log.LogWarning("Finestra modale {Titolo} portata davanti senza il primo piano di sistema", dialogo.Title);
+        }
+
+        return primoPiano;
     }
 
     // -----------------------------------------------------------------------
@@ -1781,11 +1856,75 @@ public partial class MainWindow : Window
     /// porta i tasti alla finestra, ma se dentro la finestra non ha il fuoco nessun
     /// elemento i comandi non vengono instradati.
     /// </para>
+    /// <para>
+    /// <b>Con una finestra modale aperta si porta avanti la modale</b>: vedi l'altra
+    /// forma di questo metodo.
+    /// </para>
     /// </remarks>
-    private bool RestoreWindow(string? reason)
+    private bool RestoreWindow(string? reason) => RestoreWindow(reason, out _);
+
+    /// <summary>
+    /// Riporta la finestra davanti come la forma senza <paramref name="modale"/>, e dice
+    /// se al suo posto ha dovuto portare avanti una finestra modale.
+    /// </summary>
+    /// <param name="reason">Motivo da annunciare, oppure <c>null</c> per non annunciare.</param>
+    /// <param name="modale">
+    /// La finestra modale portata avanti al posto della principale, oppure <c>null</c>.
+    /// </param>
+    /// <returns>
+    /// <c>true</c> se al termine i tasti arrivano alla postazione. Con una modale aperta è
+    /// sempre <c>false</c>: i tasti arrivano, se va bene, alla modale.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Una finestra modale disabilita la principale</b>, e <c>Activate</c> le dà il
+    /// primo piano lo stesso: misurato, il primo piano va a una finestra che non accetta
+    /// tasti. Lo screen reader leggeva il nome della postazione, l'operatore premeva F2 e
+    /// non succedeva niente (docs/ANALISI-FINESTRE-E-FOCUS.md, §6 C). Quando la principale
+    /// è bloccata da una modale si porta avanti la modale, che è dove i tasti arrivano, e
+    /// lo si dice.
+    /// </para>
+    /// <para>
+    /// <b>Vale per ogni chiamante</b>, perché nessuno di loro ha motivo di dare il primo
+    /// piano a una finestra disabilitata: CONTROL+MAIUSC+B, la voce «Apri BlindPhone»
+    /// dell'area di notifica e il secondo avvio, che passano un motivo e sentono
+    /// <see cref="AvvisoFinestraModale.PerLaPostazione"/> al suo posto; la chiamata entrante
+    /// e il link di chiamata, che non passano un motivo e dicono da sé che cosa succede;
+    /// la richiesta di uscita e lo spegnimento dell'icona, che vogliono soltanto la
+    /// postazione visibile.
+    /// </para>
+    /// <para>
+    /// <b>La principale riposta nell'area di notifica si mostra comunque</b>, anche con la
+    /// modale davanti. Chi la chiede vuole la postazione: chiusa la modale deve trovarla
+    /// sullo schermo e in ALT+TAB, e non dover ripetere il comando. Nella maggior parte dei
+    /// casi, però, una principale riposta non è bloccata affatto: <c>ShowDialog</c>
+    /// disabilita solo le finestre visibili, e le impostazioni aperte dall'area di notifica
+    /// lasciano la principale abilitata. Allora si porta avanti lei, come sempre, perché lì
+    /// i tasti arrivano.
+    /// </para>
+    /// </remarks>
+    private bool RestoreWindow(string? reason, out Window? modale)
     {
         if (!IsVisible) Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+
+        modale = FinestraModaleAperta.CheBloccaLaPostazione(this);
+
+        if (modale is not null)
+        {
+            _log.LogInformation(
+                "Postazione bloccata dalla finestra modale {Titolo}: portata avanti la modale", modale.Title);
+
+            PortaAvantiIlDialogo(modale);
+
+            if (reason is not null)
+            {
+                _announcer.Announce(Announcement.CommandResponse(
+                    AvvisoFinestraModale.PerLaPostazione(modale.Title), DateTimeOffset.Now));
+            }
+
+            return false;
+        }
 
         Activate();
 
@@ -2423,6 +2562,20 @@ public partial class MainWindow : Window
                 case HotkeyCommand.FocusActiveCall:
                     AnnounceActiveCall();
                     break;
+
+                // Il tasto lo prende PassaggioFraLeFinestre in ogni finestra, prima che
+                // arrivi qui. Questo ramo serve a una combinazione globale, se
+                // l'operatore gliene assegna una, e ai tasti senza modificatori, che il
+                // gestore comune lascia alle finestre per non toglierli ai campi di testo.
+                case HotkeyCommand.NextWindow:
+                case HotkeyCommand.PreviousWindow:
+                    if (PassaggioFraLeFinestre.Corrente is { } passaggio)
+                    {
+                        passaggio.PassaDallaFinestraAttiva(command);
+                        break;
+                    }
+
+                    goto default;
 
                 case HotkeyCommand.AnnounceQueueCount:
                     HandleQueueCountKey();
@@ -4036,8 +4189,9 @@ public partial class MainWindow : Window
     /// </summary>
     /// <remarks>
     /// La finestra si apre sulle chiamate perse: è la domanda per cui viene aperta
-    /// quasi sempre. Come la rubrica, è modale rispetto alla principale ma non ferma
-    /// la telefonia: una chiamata in arrivo viene comunque annunciata.
+    /// quasi sempre. Come la rubrica non è modale e non ha proprietaria: si passa
+    /// dall'una all'altra con ALT+TAB, e una chiamata in arrivo viene comunque
+    /// annunciata.
     /// </remarks>
     private void OpenCallHistory()
     {
@@ -4058,19 +4212,32 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Apre il pannello delle impostazioni.
+    /// Apre il pannello delle impostazioni, oppure riporta avanti quello già aperto.
     /// </summary>
     /// <remarks>
-    /// La finestra è modale rispetto alla principale ma <b>non blocca le
-    /// chiamate</b>: il motore telefonico e il connettore del centralino continuano
-    /// a girare, e un annuncio di chiamata entrante arriva comunque. Un pannello di
-    /// configurazione che rendesse sordo il posto operatore sarebbe inutilizzabile
-    /// durante un turno, cioè nell'unico momento in cui l'operatore si accorge che
-    /// una impostazione va corretta.
+    /// <para>
+    /// <b>Non modale, come rubrica e guida</b> (decisione D4 di
+    /// docs/ANALISI-FINESTRE-E-FOCUS.md). È la finestra in cui l'operatore resta di
+    /// più, e da modale teneva disabilitata la postazione: ALT+TAB la portava alla
+    /// principale, che però non accettava tasti, e l'unica via di ritorno era chiudere
+    /// il pannello. Adesso si passa dall'una all'altra, e una chiamata che arriva mentre
+    /// si compila un campo si prende dalla postazione senza perdere il lavoro fatto.
+    /// </para>
+    /// <para>
+    /// <b>Non blocca le chiamate</b>, e non le bloccava nemmeno da modale: il motore
+    /// telefonico e il connettore del centralino continuano a girare.
+    /// </para>
+    /// <para>
+    /// <b>Un pannello solo.</b> Si apre da qui, dal menu dell'area di notifica, dal
+    /// comando della diagnostica e dalla finestra degli account: da ovunque lo si
+    /// chieda, se è già aperto si riporta avanti quello, con le modifiche ancora da
+    /// salvare. Due pannelli aperti si salverebbero a vicenda la configurazione addosso.
+    /// </para>
     /// </remarks>
     /// <param name="diagnostics">
     /// Se aprire direttamente sulla scheda della diagnostica. Chi preme il comando
-    /// dedicato sta cercando quella, non le impostazioni in generale.
+    /// dedicato sta cercando quella, non le impostazioni in generale: vale anche quando
+    /// il pannello è già aperto su un'altra scheda.
     /// </param>
     private void OpenSettings(bool diagnostics = false)
     {
@@ -4080,9 +4247,14 @@ public partial class MainWindow : Window
             // rinuncia o sbaglia, non si apre: aprirlo in sola lettura sarebbe una
             // terza modalita' che nessuno ha configurato, e chi ha scelto "chiuso"
             // intendeva chiuso.
+            //
+            // Solo alla prima apertura. Il pannello gia' aperto la password l'ha gia'
+            // avuta: richiederla per riportarlo avanti sarebbe una domanda senza
+            // nessuna protezione dietro, perche' la finestra e' raggiungibile anche con
+            // ALT+TAB.
             var criterio = _serviceProvider.GetRequiredService<ConfigurationPolicyService>();
 
-            if (!criterio.CanOpenPanel)
+            if (FinestreNonModali.Aperta<SettingsWindow>() is null && !criterio.CanOpenPanel)
             {
                 var sblocco = new UnlockSettingsWindow(criterio, _announcer) { Owner = this };
                 sblocco.ShowDialog();
@@ -4094,17 +4266,28 @@ public partial class MainWindow : Window
                 }
             }
 
-            var window = _serviceProvider.GetRequiredService<SettingsWindow>();
-            window.Owner = this;
+            FinestreNonModali.MostraOAttiva(
+                () =>
+                {
+                    var pannello = _serviceProvider.GetRequiredService<SettingsWindow>();
 
-            if (diagnostics) window.ShowDiagnostics();
+                    // Alla chiusura del pannello, e non piu' al ritorno da ShowDialog:
+                    // da non modale Show torna subito, quando l'operatore non ha ancora
+                    // cominciato. L'importazione scrive in rubrica anche se poi si
+                    // chiude con Annulla: le colonne si rileggono comunque, o un reparto
+                    // appena importato comparirebbe solo al riavvio.
+                    pannello.Closed += (_, _) =>
+                    {
+                        if (!_chiusa) _ = RefreshSuggestionColumnsAsync();
+                    };
 
-            window.ShowDialog();
-
-            // L'importazione scrive in rubrica anche se poi si chiude con Annulla: le
-            // colonne si rileggono comunque, o un reparto appena importato
-            // comparirebbe solo al riavvio.
-            _ = RefreshSuggestionColumnsAsync();
+                    return pannello;
+                },
+                this,
+                pannello =>
+                {
+                    if (diagnostics) pannello.ShowDiagnostics();
+                });
         }
         catch (Exception ex)
         {
@@ -4213,9 +4396,9 @@ public partial class MainWindow : Window
     /// ribatterlo.
     /// </para>
     /// <para>
-    /// La finestra è modale rispetto alla principale ma non ferma la telefonia:
-    /// una chiamata in arrivo viene comunque annunciata, e i comandi globali
-    /// continuano a funzionare.
+    /// La finestra non è modale e non ha proprietaria, quindi ALT+TAB va e torna fra
+    /// lei e la postazione (vedi docs/ANALISI-FINESTRE-E-FOCUS.md). Una chiamata in
+    /// arrivo viene comunque annunciata, e i comandi globali continuano a funzionare.
     /// </para>
     /// </remarks>
     private void OpenContacts()
@@ -5022,7 +5205,7 @@ public partial class MainWindow : Window
         // La finestra viene davanti in ogni caso, anche se il link va scartato:
         // l'operatore ha appena cliccato, e deve sentire la risposta dal programma che
         // l'ha data, con il cursore li' dove puo' fare qualcosa.
-        var primoPiano = RestoreWindow(null);
+        var primoPiano = RestoreWindow(null, out var modale);
 
         if (!CallLinkParser.TryParse(raw, out var link, out var errore))
         {
@@ -5087,7 +5270,14 @@ public partial class MainWindow : Window
             LocalKeyName(_hotkeys, HotkeyCommand.ToggleHold, "F4"),
             _transferOptions.TransferKeyName);
 
-        if (!primoPiano)
+        // Con una finestra modale aperta il numero e' nel campo, ma la postazione non
+        // accetta tasti finche' la modale non si chiude: va detto quella, non il primo
+        // piano negato, che rimanderebbe a un tasto che riporta di nuovo alla modale.
+        if (modale is not null)
+        {
+            testo = $"{testo}. {AvvisoFinestraModale.PerLaPostazione(modale.Title)}";
+        }
+        else if (!primoPiano)
         {
             testo = CallLinkTexts.WithForegroundDenied(
                 testo, _hotkeys.Get(HotkeyCommand.ShowWindow, HotkeyScope.Global)?.SpeechText);
@@ -5786,6 +5976,11 @@ public partial class MainWindow : Window
     /// impostazioni: gli restano le scorciatoie globali, che rispondono senza
     /// cambiare finestra.
     /// </para>
+    /// <para>
+    /// Con una finestra modale aperta — account SIP, segnalazione, sblocco e le altre —
+    /// viene avanti la modale e non la postazione, che è disabilitata e non riceverebbe
+    /// F2: l'annuncio dice quale finestra è aperta e la scorciatoia globale di risposta.
+    /// </para>
     /// </remarks>
     private void OnCallStateChanged(object? sender, CallStateChangedEventArgs e)
         => Dispatcher.Invoke(() =>
@@ -5826,11 +6021,17 @@ public partial class MainWindow : Window
             // priorita' critica, e dire anche "finestra riaperta" ritarderebbe il nome
             // del chiamante, che e' l'informazione per cui l'operatore sta aspettando.
             //
-            // L'eccezione e' il primo piano negato, ed e' l'unico caso in cui vale la
-            // pena rubare qualche decimo di secondo al nome del chiamante: senza,
-            // l'operatore preme F2 dentro un altro programma e non capisce perche' il
-            // telefono continui a squillare.
-            if (!RestoreWindow(null)) AnnounceForegroundDenied();
+            // Le eccezioni sono i due casi in cui i tasti locali non arrivano alla
+            // postazione, ed e' solo li' che vale la pena rubare qualche decimo di secondo
+            // al nome del chiamante: senza, l'operatore preme F2 e non capisce perche' il
+            // telefono continui a squillare. Il primo piano negato manda F2 a un altro
+            // programma. Una finestra modale aperta tiene disabilitata la postazione:
+            // allora viene avanti la modale, e si dice quale e come rispondere lo stesso.
+            if (!RestoreWindow(null, out var modale))
+            {
+                if (modale is not null) AnnunciaFinestraModaleAllaChiamata(modale);
+                else AnnounceForegroundDenied();
+            }
         });
 
     /// <summary>
@@ -5843,6 +6044,19 @@ public partial class MainWindow : Window
     private void AnnounceForegroundDenied()
         => _announcer.Announce(Announcement.High(
             ForegroundDeniedNotice.Build(_hotkeys), DateTimeOffset.Now));
+
+    /// <summary>
+    /// Avverte che squilla con una finestra modale aperta: quale finestra, e il tasto
+    /// globale con cui si risponde lo stesso.
+    /// </summary>
+    /// <param name="modale">La finestra modale portata avanti al posto della postazione.</param>
+    /// <remarks>
+    /// Priorità alta e non critica, come <see cref="AnnounceForegroundDenied"/>: prima chi
+    /// chiama, poi perché F2 non basta. Vedi <see cref="AvvisoFinestraModale"/>.
+    /// </remarks>
+    private void AnnunciaFinestraModaleAllaChiamata(Window modale)
+        => _announcer.Announce(Announcement.High(
+            AvvisoFinestraModale.AllaChiamataEntrante(modale.Title, _hotkeys), DateTimeOffset.Now));
 
     private void OnRegistrationChanged(object? sender, SipRegistrationState state)
         => Dispatcher.Invoke(() =>
@@ -6553,8 +6767,31 @@ public partial class MainWindow : Window
         _ => "sconosciuto",
     };
 
+    /// <summary>
+    /// Se la postazione si è chiusa davvero: da qui in avanti le finestre di lavoro che
+    /// si chiudono con lei non devono più chiederle niente.
+    /// </summary>
+    private bool _chiusa;
+
     private async void OnClosed(object? sender, EventArgs e)
     {
+        // LE FINESTRE DI LAVORO SI CHIUDONO CON LA POSTAZIONE.
+        //
+        // Rubrica, guida, ultime chiamate e messaggi non hanno proprietaria, perche' con
+        // la proprietaria ALT+TAB non riportava piu' qui: vedi FinestreNonModali. Quindi
+        // nessuno le chiude al posto nostro, e il programma si spegne solo quando si
+        // chiude l'ultima finestra. Una rubrica rimasta aperta terrebbe vivo il processo
+        // con il telefono fermato qui sotto, e l'operatore crederebbe di essere ancora in
+        // servizio. Si arriva qui solo per una chiusura vera: riporre la finestra
+        // nell'area di notifica annulla la chiusura in OnClosing, e le lascia aperte.
+        //
+        // Il segno viene prima della chiusura: il pannello delle impostazioni, chiudendosi,
+        // chiede di rileggere le colonne dei suggerimenti, e una postazione che si sta
+        // spegnendo non ha piu' niente da rileggere.
+        _chiusa = true;
+        FinestreNonModali.ChiudiTutte();
+        _chats?.ChiudiTutte();
+
         _suggestionTimer.Stop();
         _clockTimer.Stop();
         StopUpdatePrompt();

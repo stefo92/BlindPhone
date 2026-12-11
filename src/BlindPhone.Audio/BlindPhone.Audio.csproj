@@ -54,15 +54,19 @@
       con quello principale e vanno chiesti a parte. Senza NAudio.Wasapi mancano
       MMDevice, DataFlow, WasapiOut, WasapiCapture e la codifica delle
       registrazioni - trentaquattro errori di compilazione su trentotto.
+
+      La 3.3 toglie dal pacchetto principale ASIO, DMO e i controlli WinForms, che qui
+      non si usano: MediaFoundation, con cui le registrazioni diventano MP3, resta in
+      NAudio.Wasapi.
     -->
-    <PackageReference Include="NAudio" Version="3.1.0" />
-    <PackageReference Include="NAudio.Wasapi" Version="3.1.0" />
+    <PackageReference Include="NAudio" Version="3.3.0" />
+    <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
 
     <!--
       Va mossa insieme a SIPSorcery in BlindPhone.Telephony, dove sta la nota per
       intero: i due pacchetti escono appaiati e si scambiano i tipi del percorso media.
     -->
-    <PackageReference Include="SIPSorceryMedia.Abstractions" Version="10.0.17" />
+    <PackageReference Include="SIPSorceryMedia.Abstractions" Version="10.0.21" />
   </ItemGroup>
 
 </Project>

@@ -272,10 +272,12 @@ public partial class MessagesWindow : Window
 
         try
         {
+            // Centrata su questa finestra, ma senza proprietaria: chiudendo l'elenco
+            // la guida resta aperta.
             FinestreNonModali.MostraOAttiva(
                 () => new HelpWindow(
                     HelpBook.Build(_hotkeys, DateTimeOffset.Now), _announcer, HelpBook.MessagesTopicId),
-                Owner ?? this,
+                this,
                 finestra => finestra.ShowTopic(HelpBook.MessagesTopicId));
         }
         catch

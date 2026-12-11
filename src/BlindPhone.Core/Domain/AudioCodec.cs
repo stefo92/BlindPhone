@@ -4,9 +4,17 @@ namespace BlindPhone.Core.Domain;
 /// Codec audio negoziabili per la conversazione.
 /// </summary>
 /// <remarks>
+/// <para>
 /// L'elenco corrisponde a quelli che lo stack SIP implementa davvero, verificati
 /// sulla libreria e non desunti dalla documentazione: <c>AudioEncoder</c> dichiara
-/// molti valori nell'enumerazione ma ne codifica solo quattro.
+/// molti valori nell'enumerazione, ma ne codifica solo questi più il PCM lineare, che
+/// nessun centralino usa con i telefoni. Vedi docs/ANALISI-CODEC-AUDIO.md.
+/// </para>
+/// <para>
+/// I valori si salvano per nome, e uno nuovo va <b>in fondo</b>: l'ordine dell'elenco
+/// non conta per la configurazione, ma tenerlo stabile evita sorprese a chi lo legge
+/// come numero.
+/// </para>
 /// </remarks>
 public enum AudioCodec
 {
@@ -54,6 +62,27 @@ public enum AudioCodec
     /// predefinita.
     /// </remarks>
     PCMU,
+
+    /// <summary>
+    /// Opus, banda intera a 48 kHz, con la ricostruzione dei pacchetti persi.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Porta la voce oltre i 7000 Hz di EN 301 549 §6.1, e regge le reti che perdono
+    /// pacchetti, da casa e in VPN: ogni pacchetto porta una copia ridotta del
+    /// precedente, e un pacchetto perso si ricostruisce invece di diventare silenzio.
+    /// La codifica e la ricostruzione sono di BlindPhone, su Concentus, e non della
+    /// libreria SIP, che la ricostruzione non la fa (decisioni D1 e D2 di
+    /// docs/ANALISI-CODEC-AUDIO.md).
+    /// </para>
+    /// <para>
+    /// <b>Spento di partenza, e non nell'ordine predefinito.</b> Serve solo se il
+    /// centralino lo accetta, e rende solo se non lo deve convertire: una chiamata che
+    /// arriva dalla linea esterna in G.711 e viene convertita in Opus verso la
+    /// postazione non migliora, e costa calcolo al centralino.
+    /// </para>
+    /// </remarks>
+    Opus,
 }
 
 /// <summary>Descrizione di un codec, per l'interfaccia e per gli annunci.</summary>
@@ -115,6 +144,11 @@ public static class AudioCodecCatalog
             "Variante nordamericana del G.711. In Europa non serve: da attivare solo per interconnessioni "
             + "internazionali che lo richiedano espressamente.",
             SampleRateHz: 8000, BitrateKbps: 64),
+        new(AudioCodec.Opus, "OPUS", "Opus banda intera",
+            "Voce piena e la migliore tenuta sulle reti che perdono pacchetti, da casa e in VPN: un pacchetto "
+            + "perso si ricostruisce invece di diventare silenzio. Attivalo solo se il centralino lo accetta, "
+            + "e mettilo primo solo se lo usa senza convertirlo: verso le linee esterne non migliora niente.",
+            SampleRateHz: 48000, BitrateKbps: 32),
     ];
 
     /// <summary>Tutti i codec supportati dallo stack.</summary>
@@ -180,6 +214,7 @@ public static class AudioCodecCatalog
             "PCMA" or "G711A" or "G711ALAW" or "ALAW" => AudioCodec.PCMA,
             "G729" or "G729A" or "G729AB" => AudioCodec.G729,
             "PCMU" or "G711U" or "G711ULAW" or "ULAW" or "MULAW" => AudioCodec.PCMU,
+            "OPUS" => AudioCodec.Opus,
             _ => null,
         };
     }

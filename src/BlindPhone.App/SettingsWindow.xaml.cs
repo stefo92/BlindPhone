@@ -182,6 +182,13 @@ public partial class SettingsWindow : Window
         // senza salvare va tolto. Vedi OnMicGainChanged.
         Closed += (_, _) => RestoreMicGainPreview();
 
+        // Lo stesso per il livello del registro. Vedi RestoreLogLevelIfNotSaved.
+        Closed += (_, _) => RestoreLogLevelIfNotSaved();
+
+        // Una rubrica cifrata aperta e non importata non resta in chiaro in memoria
+        // dopo la chiusura. Vedi ForgetEncryptedContacts.
+        Closed += (_, _) => ForgetEncryptedContacts();
+
         LoadDevices();
         LoadSettings(_settingsService.Current);
         LoadProductInfo();
@@ -1586,20 +1593,34 @@ public partial class SettingsWindow : Window
                 return;
             }
 
-            ReportUpdateCheck($"Trovata la versione {trovato.DisplayVersion}. Si apre la finestra con le novita'.");
+            // UNA FINESTRA DELL'AGGIORNAMENTO SOLA, ANCHE DA QUI.
+            //
+            // Non e' modale: puo' essere gia' aperta, dalla proposta dell'avvio o dal
+            // pulsante della barra, e magari star scaricando il pacchetto. Si riporta
+            // avanti quella, com'e', e lo si dice: costruirne una nuova con questo
+            // servizio perderebbe lo scaricamento in corso.
+            var giaAperta = FinestreNonModali.Aperta<UpdateWindow>() is not null;
 
-            var finestra = new UpdateWindow(
-                servizio,
-                esito,
-                UpdateCatalog.Describe(installata),
-                _serviceProvider.GetRequiredService<BackgroundUpdateDownloader>(),
-                _announcer,
-                _serviceProvider.GetRequiredService<ILogger<UpdateWindow>>())
-            {
-                Owner = this,
-            };
+            ReportUpdateCheck(giaAperta
+                ? $"Trovata la versione {trovato.DisplayVersion}. La finestra dell'aggiornamento e' gia' aperta: "
+                  + "la porto davanti."
+                : $"Trovata la versione {trovato.DisplayVersion}. Si apre la finestra con le novita'.");
 
-            finestra.ShowDialog();
+            var chiamate = _serviceProvider.GetService<CallSessionManager>();
+
+            // Il pannello serve solo a decidere dove centrarla: come ogni finestra di
+            // lavoro non ha proprietaria, quindi salvando il pannello si chiude e una
+            // finestra che sta scaricando l'aggiornamento resta aperta.
+            FinestreNonModali.MostraOAttiva(
+                () => new UpdateWindow(
+                    servizio,
+                    esito,
+                    UpdateCatalog.Describe(installata),
+                    _serviceProvider.GetRequiredService<BackgroundUpdateDownloader>(),
+                    _announcer,
+                    _serviceProvider.GetRequiredService<ILogger<UpdateWindow>>(),
+                    () => chiamate?.LiveCalls.Count > 0),
+                this);
         }
         catch (Exception ex)
         {
@@ -2095,10 +2116,18 @@ public partial class SettingsWindow : Window
 
         try
         {
-            new HelpWindow(HelpBook.Build(_hotkeyStore.Active, DateTimeOffset.Now), _announcer, topic)
-            {
-                Owner = this,
-            }.ShowDialog();
+            // La guida e' una sola in tutto il programma e non e' modale, come quella
+            // aperta dalla rubrica: se e' gia' aperta si porta avanti sull'argomento di
+            // questo pannello. Prima qui se ne apriva una seconda copia, modale, che
+            // bloccava il pannello di cui spiegava i campi.
+            //
+            // Il pannello serve solo a decidere dove centrarla: la guida non ha
+            // proprietaria, quindi resta aperta anche quando il pannello si chiude
+            // salvando.
+            FinestreNonModali.MostraOAttiva(
+                () => new HelpWindow(HelpBook.Build(_hotkeyStore.Active, DateTimeOffset.Now), _announcer, topic),
+                this,
+                finestra => finestra.ShowTopic(topic));
         }
         catch (Exception ex)
         {
@@ -2782,6 +2811,19 @@ public partial class SettingsWindow : Window
             SetCodecWarning(
                 "Attenzione: nessun codec G.711 attivo. E' la riserva universale: senza, alcune chiamate "
                 + "potrebbero non essere instaurate.");
+            return;
+        }
+
+        // Opus non e' un errore, ma va provato: serve solo se il centralino lo accetta, e
+        // rende solo se non lo converte. Lo si dice quando lo si accende, una volta.
+        if (active.Contains(AudioCodec.Opus))
+        {
+            SetCodecWarning(active[0] == AudioCodec.Opus
+                ? "Opus e' primo: le chiamate lo useranno quando il centralino lo accetta. Provalo con una "
+                  + "chiamata interna e una esterna: verso le linee esterne, se il centralino lo converte, non "
+                  + "migliora niente e conviene metterlo dopo G.722."
+                : "Opus attivo: si usa quando il centralino lo preferisce agli altri. Provalo con una chiamata "
+                  + "prima di lasciarlo attivo sul turno.");
             return;
         }
 
@@ -3709,7 +3751,11 @@ public partial class SettingsWindow : Window
         // riavviare a ogni salvataggio, anche dopo aver cambiato soltanto il tema: una
         // domanda che compare sempre si impara a rifiutarla senza leggerla.
         Report($"Impostazioni salvate e applicate.{speechNote}{trayNote}{hotkeyNote}{secretNote}{updateNote}");
-        DialogResult = true;
+
+        // Close e non DialogResult: il pannello non e' modale, e su una finestra
+        // aperta con Show impostare DialogResult solleva un'eccezione. Vedi
+        // docs/ANALISI-FINESTRE-E-FOCUS.md, decisione D4.
+        _salvato = true;
         Close();
     }
 
@@ -3911,6 +3957,16 @@ public partial class SettingsWindow : Window
         if (!_codecs.Any(c => c.IsEnabled))
             errors.Add("Attiva almeno un codec audio, altrimenti non e' possibile telefonare");
 
+        // Opus codifica pacchetti di 5, 10, 20, 40 o 60 millisecondi, o loro somme: una
+        // durata che non e' multipla di 5 non si codifica, e la voce non partirebbe.
+        // L'account mostrato si legge dai campi, gli altri dal loro elenco salvato.
+        var opusAttivo = _codecs.Any(c => c.IsEnabled && c.Info.Codec == AudioCodec.Opus)
+                         || _sipAccounts.Where((_, i) => i != _selectedSipIndex)
+                             .Any(a => a.CodecPreference.Any(n => AudioCodecCatalog.Parse(n) == AudioCodec.Opus));
+
+        if (opusAttivo && int.TryParse(PacketSize.Text, out var pacchetto) && pacchetto % 5 != 0)
+            errors.Add("Con Opus attivo la durata dei pacchetti, nella scheda Audio, deve essere un multiplo di 5 millisecondi, per esempio 20");
+
         // I limiti del buffer non sono arbitrari: sotto i 20 millisecondi il
         // cuscinetto e' piu' corto di un pacchetto e non assorbe nulla, sopra i 500
         // il ritardo rende la conversazione impraticabile.
@@ -3963,18 +4019,42 @@ public partial class SettingsWindow : Window
             }
         }
 
-        // Il livello del registro si applica mentre lo si cambia, per poter riprodurre
-        // subito il guasto: chiudendo senza salvare va riportato com'era, altrimenti
-        // la postazione resterebbe a scrivere in dettaglio senza che nessuno lo sappia.
-        if (_logSwitch.Minimum != _logLevelOnOpen)
-        {
-            _logSwitch.Minimum = _logLevelOnOpen;
-            _log.LogInformation("Dettaglio del registro riportato a {Level}", _logLevelOnOpen);
-        }
-
+        // Il livello del registro torna com'era alla chiusura, comunque avvenga: vedi
+        // RestoreLogLevelIfNotSaved.
         _announcer.Announce(Announcement.CommandResponse("Impostazioni chiuse senza salvare", DateTimeOffset.Now));
-        DialogResult = false;
+
+        // Close e non DialogResult: il pannello non e' modale. Per la stessa ragione,
+        // con la risposta «no» qui sopra il pannello resta aperto davvero: da modale,
+        // dopo questo gestore il pulsante Annulla chiudeva la finestra per conto suo.
         Close();
+    }
+
+    /// <summary>Se la finestra si sta chiudendo dopo un salvataggio riuscito.</summary>
+    private bool _salvato;
+
+    /// <summary>
+    /// Riporta il livello del registro a quello dell'apertura, se si chiude senza
+    /// salvare.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Il livello si applica mentre lo si cambia, per poter riprodurre subito il guasto:
+    /// chiudendo senza salvare va riportato com'era, altrimenti la postazione resterebbe
+    /// a scrivere in dettaglio senza che nessuno lo sappia.
+    /// </para>
+    /// <para>
+    /// <b>Alla chiusura e non nel pulsante Annulla</b>, come il guadagno del microfono:
+    /// la X, ALT+F4 e la chiusura della postazione non passano da Annulla, e prima
+    /// lasciavano il livello provato. Da non modale c'è un modo in più di chiudere il
+    /// pannello senza toccarlo, e la regola deve valere per tutti.
+    /// </para>
+    /// </remarks>
+    private void RestoreLogLevelIfNotSaved()
+    {
+        if (_salvato || _logSwitch.Minimum == _logLevelOnOpen) return;
+
+        _logSwitch.Minimum = _logLevelOnOpen;
+        _log.LogInformation("Dettaglio del registro riportato a {Level}", _logLevelOnOpen);
     }
 
     // -----------------------------------------------------------------------
@@ -5072,8 +5152,9 @@ public partial class SettingsWindow : Window
         {
             Title = "Scegli il file della rubrica",
             Filter =
-                "Tutti i formati supportati|*.csv;*.txt;*.sql;*.db;*.sqlite;*.sqlite3;*.bak;*.bkp;*.dump;*.dmp;*.backup"
+                $"Tutti i formati supportati|*.csv;*.txt;*{EncryptedContactFile.Extension};*.sql;*.db;*.sqlite;*.sqlite3;*.bak;*.bkp;*.dump;*.dmp;*.backup"
                 + "|File CSV (*.csv;*.txt)|*.csv;*.txt"
+                + $"|Rubrica cifrata di BlindPhone (*{EncryptedContactFile.Extension})|*{EncryptedContactFile.Extension}"
                 + "|Backup di banca dati (*.sql;*.db;*.sqlite;*.bak;*.bkp)|*.sql;*.db;*.sqlite;*.sqlite3;*.bak;*.bkp;*.dump;*.dmp;*.backup"
                 + "|Tutti i file (*.*)|*.*",
             CheckFileExists = true,
@@ -5198,6 +5279,7 @@ public partial class SettingsWindow : Window
 
         PreviewText.Text = string.Empty;
         _analyzedPath = null;
+        ForgetEncryptedContacts();
 
         AggiornaPassi();
     }
@@ -5226,6 +5308,16 @@ public partial class SettingsWindow : Window
         // decide invece l'estensione: un CSV e un dump SQL sono entrambi testo, e
         // stabilire quale sia scandendo il contenuto costringerebbe ad attraversare
         // per intero ogni CSV solo per non trovarci istruzioni SQL.
+        // LA RUBRICA CIFRATA SI RICONOSCE PER PRIMA, DALLA FIRMA E NON DAL NOME.
+        //
+        // Un file rinominato si apre lo stesso, e un CSV qualunque chiamato
+        // .bprubrica non chiede una password che non ha.
+        if (EncryptedContactFile.HasSignature(path))
+        {
+            await OpenEncryptedContactsAsync(path).ConfigureAwait(true);
+            return;
+        }
+
         if (LooksLikeBackup(path))
         {
             CurrentImport = ImportKind.Backup;
@@ -5319,6 +5411,12 @@ public partial class SettingsWindow : Window
         SqlServer,
         Ldap,
         Outlook,
+
+        /// <summary>
+        /// Rubrica cifrata di BlindPhone: un CSV di formato noto, quindi senza
+        /// abbinamento delle colonne, che si apre con la password.
+        /// </summary>
+        Encrypted,
     }
 
     private ImportKind _importKind = ImportKind.Csv;
@@ -5337,6 +5435,10 @@ public partial class SettingsWindow : Window
         set
         {
             _importKind = value;
+
+            // Lasciando la rubrica cifrata il suo contenuto in chiaro non serve piu'.
+            if (value != ImportKind.Encrypted) ForgetEncryptedContacts();
+
             AggiornaPassi();
         }
     }
@@ -5470,8 +5572,8 @@ public partial class SettingsWindow : Window
         // collegata: il suo passo non c'e' piu', e il pulsante di importazione non
         // deve leggere da un percorso che a schermo non si vede.
         if (modalita != ContactsMode.LocalFile
-            && (CurrentImport is ImportKind.Csv or ImportKind.Backup)
-            && (MapNumber.Items.Count > 0 || IsBackupSelected))
+            && ((CurrentImport is ImportKind.Csv or ImportKind.Backup && (MapNumber.Items.Count > 0 || IsBackupSelected))
+                || CurrentImport == ImportKind.Encrypted))
         {
             ShowBackupTables([]);
             CurrentImport = ImportKind.Csv;
@@ -6756,13 +6858,22 @@ public partial class SettingsWindow : Window
         var conColonne = CurrentImport is ImportKind.Csv or ImportKind.Backup or ImportKind.SqlServer;
 
         if (SelectedContactsMode() == ContactsMode.LocalFile
-            && (CurrentImport is ImportKind.Csv or ImportKind.Backup)
+            && (CurrentImport is ImportKind.Csv or ImportKind.Backup or ImportKind.Encrypted)
             && IsCsvPathPending)
         {
             // Un percorso scritto e non ancora analizzato: con il tasto di accesso il
             // fuoco non lascia la casella, e l'analisi non partirebbe. Si analizza e ci
             // si ferma, perche' l'anteprima va ascoltata prima di importare.
             await AnalyzeTypedPathAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (CurrentImport == ImportKind.Encrypted && _encryptedCsv is null)
+        {
+            // La password e' stata chiusa senza aprire il file, oppure la rubrica e'
+            // gia' stata importata e il suo contenuto in chiaro dimenticato: si chiede
+            // di nuovo, e ci si ferma all'anteprima come la prima volta.
+            await AnalyzeCsvAsync().ConfigureAwait(true);
             return;
         }
 
@@ -6806,6 +6917,7 @@ public partial class SettingsWindow : Window
                 Report(CurrentImport switch
                 {
                     ImportKind.Csv => "Nessun contatto con numero telefonico trovato nel file",
+                    ImportKind.Encrypted => "Nessun contatto con numero telefonico trovato nella rubrica cifrata",
                     ImportKind.Ldap => "Nessun contatto con numero telefonico trovato nella directory",
                     ImportKind.Outlook => "Nessun contatto con numero telefonico trovato in Outlook",
                     _ => "Nessun contatto con numero telefonico trovato nella tabella scelta",
@@ -6820,6 +6932,11 @@ public partial class SettingsWindow : Window
             var total = await _contacts.CountAsync(timeout.Token).ConfigureAwait(true);
 
             Report($"Importati {ContactsSyncService.Describe(contacts)}. In rubrica ci sono {total} voci");
+
+            // Importata, la rubrica cifrata non deve restare in chiaro nella memoria
+            // delle impostazioni: per importarla di nuovo si richiede la password.
+            if (CurrentImport == ImportKind.Encrypted) ForgetEncryptedContacts();
+
             await RefreshContactCountAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -6922,6 +7039,18 @@ public partial class SettingsWindow : Window
         if (CurrentImport == ImportKind.Ldap) return _contactsSync.BuildLdapSource(CurrentLdapSettings());
         if (CurrentImport == ImportKind.Outlook) return _contactsSync.BuildOutlookSource(CurrentOutlookSettings());
 
+        if (CurrentImport == ImportKind.Encrypted)
+        {
+            if (_encryptedCsv is null || _encryptedPath is null)
+            {
+                Report("Apri prima la rubrica cifrata, con la sua password");
+                CsvPath.Focus();
+                return null;
+            }
+
+            return ContactExport.EncryptedSource(_encryptedCsv, _encryptedPath, _csvLogger);
+        }
+
         var path = CsvPath.Text.Trim();
 
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -6941,6 +7070,286 @@ public partial class SettingsWindow : Window
         }
 
         return BuildBackupSource(path, _backupTables[BackupTable.SelectedIndex].Name);
+    }
+
+    // -----------------------------------------------------------------------
+    // Rubrica cifrata di BlindPhone: apertura per l'importazione
+    // -----------------------------------------------------------------------
+
+    /// <summary>Il CSV della rubrica cifrata aperta, finché non la si importa o si cambia file.</summary>
+    /// <remarks>
+    /// Tenuto in un vettore di byte e non in una stringa perché si possa azzerare: vedi
+    /// <see cref="ForgetEncryptedContacts"/>.
+    /// </remarks>
+    private byte[]? _encryptedCsv;
+
+    /// <summary>Il file da cui viene <see cref="_encryptedCsv"/>.</summary>
+    private string? _encryptedPath;
+
+    /// <summary>
+    /// Controlla la rubrica cifrata, chiede la password e mostra l'anteprima.
+    /// </summary>
+    /// <param name="path">Percorso del file.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Il file si controlla prima di chiedere la password.</b> Una versione più
+    /// recente o un file troncato lo si dice subito: chiedere la password per poi
+    /// rispondere che il file è guasto farebbe pensare a una password sbagliata.
+    /// </para>
+    /// <para>
+    /// <b>Niente abbinamento delle colonne.</b> Il file l'ha scritto BlindPhone, e i
+    /// titoli sono quelli dell'esportazione: il passo si salta, e dopo la password si
+    /// arriva direttamente all'anteprima.
+    /// </para>
+    /// </remarks>
+    private async Task OpenEncryptedContactsAsync(string path)
+    {
+        ShowBackupTables([]);
+        SvuotaAbbinamento();
+        CurrentImport = ImportKind.Encrypted;
+
+        // SvuotaAbbinamento dimentica il percorso analizzato: questo lo e'.
+        _analyzedPath = path;
+
+        byte[] contenuto;
+
+        try
+        {
+            contenuto = EncryptedContactFile.Read(path);
+            EncryptedContactFile.Inspect(contenuto);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Rubrica cifrata non leggibile: {File}", Path.GetFileName(path));
+            LiveRegion.Update(CsvFormatText, "Formato: rubrica cifrata di BlindPhone");
+            Report(ContactFileErrors.Describe(ex));
+            return;
+        }
+
+        LiveRegion.Update(CsvFormatText, "Formato: rubrica cifrata di BlindPhone, protetta da password");
+
+        // L'analisi puo' partire uscendo dalla casella del percorso: la finestra della
+        // password si apre dopo che lo spostamento del fuoco e' finito, non nel mezzo.
+        await Dispatcher.Yield(DispatcherPriority.Input);
+
+        var finestra = new ContactsPasswordWindow(path, contenuto, _announcer) { Owner = this };
+
+        if (finestra.ShowDialog() != true || finestra.Csv is not { } csv)
+        {
+            Report("Rubrica cifrata non aperta: senza la password non si importa. "
+                   + "Per riprovare premi Importa la rubrica");
+            return;
+        }
+
+        _encryptedCsv = csv;
+        _encryptedPath = path;
+
+        var sorgente = ContactExport.EncryptedSource(csv, path, _csvLogger);
+        await RefreshPreviewAsync((righe, token) => sorgente.PreviewAsync(righe, token)).ConfigureAwait(true);
+
+        Report("Rubrica cifrata aperta. Controlla l'anteprima prima di importare");
+    }
+
+    /// <summary>Azzera e dimentica il contenuto in chiaro della rubrica cifrata aperta.</summary>
+    /// <remarks>
+    /// Le voci lette restano in memoria come stringhe, che non si possono azzerare:
+    /// quello che si può fare è non tenere anche l'intero file decifrato più del
+    /// necessario.
+    /// </remarks>
+    private void ForgetEncryptedContacts()
+    {
+        if (_encryptedCsv is { } csv) System.Security.Cryptography.CryptographicOperations.ZeroMemory(csv);
+
+        _encryptedCsv = null;
+        _encryptedPath = null;
+    }
+
+    // -----------------------------------------------------------------------
+    // Esportazione della rubrica
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Esporta tutta la rubrica, cifrata o in chiaro, dopo aver chiesto come e dove.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Il pulsante segue il blocco della scheda Rubrica</b>: chi non può modificare
+    /// la rubrica non può nemmeno portarsela via. Le decisioni sono in
+    /// docs/ANALISI-ESPORTAZIONE-RUBRICA.md.
+    /// </para>
+    /// <para>
+    /// <b>Il file in chiaro chiede una conferma in più</b>, che dice quante voci escono
+    /// senza protezione, e un'altra ancora se la cartella è in rete o sincronizzata con
+    /// OneDrive: il file cifrato in quelle cartelle resta illeggibile, quello in chiaro
+    /// no.
+    /// </para>
+    /// <para>
+    /// Nel registro diagnostico finiscono il numero delle voci, la forma e il nome del
+    /// file, mai il percorso, il contenuto o la password.
+    /// </para>
+    /// </remarks>
+    private async void OnExportContactsClick(object sender, RoutedEventArgs e)
+    {
+        int totale;
+
+        try
+        {
+            totale = await _contacts.CountAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Conteggio della rubrica per l'esportazione non riuscito");
+            Report("La rubrica non si lascia leggere: esportazione non possibile");
+            return;
+        }
+
+        if (totale == 0)
+        {
+            Report("La rubrica e' vuota: non c'e' niente da esportare");
+            return;
+        }
+
+        var scelta = new ExportContactsWindow(totale, _announcer) { Owner = this };
+
+        if (scelta.ShowDialog() != true)
+        {
+            Report("Esportazione annullata");
+            return;
+        }
+
+        var cifrata = scelta.Encrypted;
+
+        if (!cifrata)
+        {
+            var conferma = MessageBox.Show(
+                this,
+                $"Stai per esportare {totale} voci con nomi e numeri.\n\n"
+                + "Il file non e' protetto: chi lo apre legge tutto.\n\nProcedere?",
+                "Esporta la rubrica in chiaro",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (conferma != MessageBoxResult.Yes)
+            {
+                Report("Esportazione annullata");
+                return;
+            }
+        }
+
+        var estensione = cifrata ? EncryptedContactFile.Extension : ".csv";
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = cifrata ? "Salva la rubrica cifrata" : "Salva la rubrica in chiaro",
+            FileName = $"Rubrica BlindPhone {DateTime.Now:yyyy-MM-dd}{estensione}",
+            DefaultExt = estensione,
+            AddExtension = true,
+            OverwritePrompt = true,
+            Filter = cifrata
+                ? $"Rubrica cifrata di BlindPhone (*{estensione})|*{estensione}"
+                : "File CSV (*.csv)|*.csv",
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            Report("Esportazione annullata");
+            return;
+        }
+
+        var percorso = dialog.FileName;
+
+        if (!cifrata && SharedFolderWarning(percorso) is { } avviso)
+        {
+            var risposta = MessageBox.Show(
+                this,
+                $"{avviso}\n\nSalvare comunque il file in chiaro in questa cartella?",
+                "Esporta la rubrica in chiaro",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,
+                MessageBoxResult.No);
+
+            if (risposta != MessageBoxResult.Yes)
+            {
+                Report("Esportazione annullata");
+                return;
+            }
+        }
+
+        ExportContactsButton.IsEnabled = false;
+        Report("Esportazione in corso");
+
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+
+            var esito = await Task.Run(
+                () => ContactExport.ExportAsync(_contacts, percorso, scelta.Password, timeout.Token),
+                timeout.Token).ConfigureAwait(true);
+
+            _log.LogInformation(
+                "Rubrica esportata: {Voci} voci, {Forma}, file {File}",
+                esito.Count,
+                esito.Encrypted ? "cifrata" : "in chiaro",
+                Path.GetFileName(percorso));
+
+            Report(esito.Encrypted
+                ? $"Rubrica esportata: {esito.Count} voci nel file cifrato {Path.GetFileName(percorso)}. "
+                  + "Comunica la password per un'altra via, mai insieme al file"
+                : $"Rubrica esportata: {esito.Count} voci nel file {Path.GetFileName(percorso)}, in chiaro");
+        }
+        catch (OperationCanceledException)
+        {
+            Report("Esportazione interrotta: la rubrica non risponde");
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Esportazione della rubrica non riuscita: {File}", Path.GetFileName(percorso));
+            Report(ContactFileErrors.DescribeWrite(ex));
+        }
+        finally
+        {
+            ExportContactsButton.IsEnabled = true;
+        }
+    }
+
+    /// <summary>
+    /// L'avviso per un file in chiaro salvato dove lo leggono anche altri, oppure
+    /// <c>null</c>.
+    /// </summary>
+    /// <param name="path">Percorso scelto.</param>
+    /// <remarks>
+    /// Le cartelle di rete le riconosce <see cref="ProtectedLocation.IsLocalPath"/>;
+    /// quelle sincronizzate con OneDrive si riconoscono dalle variabili d'ambiente che
+    /// OneDrive scrive per ogni account collegato. Su molte installazioni di Microsoft
+    /// 365 la cartella Documenti è fra queste, senza che l'operatore lo sappia.
+    /// </remarks>
+    internal static string? SharedFolderWarning(string path)
+    {
+        if (!ProtectedLocation.IsLocalPath(path))
+        {
+            return "La cartella scelta e' in rete: il file sara' leggibile da chi accede alla cartella.";
+        }
+
+        string completo;
+        try { completo = Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+
+        foreach (var variabile in new[] { "OneDrive", "OneDriveCommercial", "OneDriveConsumer" })
+        {
+            var cartella = Environment.GetEnvironmentVariable(variabile);
+            if (string.IsNullOrWhiteSpace(cartella)) continue;
+
+            var radice = Path.TrimEndingDirectorySeparator(cartella.Trim()) + Path.DirectorySeparatorChar;
+
+            if (completo.StartsWith(radice, StringComparison.OrdinalIgnoreCase))
+            {
+                return "La cartella scelta e' sincronizzata con OneDrive: il file finira' anche nel cloud, "
+                       + "e sara' leggibile da chi ha accesso a quello spazio.";
+            }
+        }
+
+        return null;
     }
 
     private async void OnClearContactsClick(object sender, RoutedEventArgs e)
