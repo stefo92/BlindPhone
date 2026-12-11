@@ -1455,7 +1455,8 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             // A ogni registrazione riuscita, non solo alla prima: dopo un'interruzione
             // della rete la sottoscrizione puo' essere andata persa, e la chiamata non
             // fa niente se c'e' ancora.
-            _messageWaiting?.Start();
+            // L'interno d'appoggio non ha una segreteria da sorvegliare.
+            if (!ServiceLine) _messageWaiting?.Start();
         };
 
         // Un rifiuto netto — credenziali sbagliate, interno sconosciuto — non fa passare
@@ -1767,17 +1768,34 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     public Task<string> DialAsync(string destination, CancellationToken cancellationToken)
         => DialAsync(destination, SrtpNegotiation.ShouldOffer(_account.Srtp));
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// È una composizione come le altre, con una sola differenza: il punto audio non apre
+    /// microfono e cuffia. L'audio che arriva si decodifica comunque, perché chi ha
+    /// composto possa ascoltarne i toni con <see cref="SetToneListener"/>.
+    /// </remarks>
+    public Task<string> DialSilentAsync(string destination, CancellationToken cancellationToken)
+        => DialAsync(destination, SrtpNegotiation.ShouldOffer(_account.Srtp), headless: true);
+
+    /// <summary>
+    /// <c>true</c> per una linea di servizio, come l'interno d'appoggio dell'attesa su
+    /// occupato: nessuna chiamata apre microfono o cuffia, e la segreteria non si
+    /// sorveglia.
+    /// </summary>
+    public bool ServiceLine { get; init; }
+
     /// <summary>
     /// Compone un numero, proponendo o no la cifratura del flusso audio.
     /// </summary>
     /// <param name="destination">Destinazione.</param>
     /// <param name="secure">Se proporre SRTP.</param>
+    /// <param name="headless">Se comporre senza microfono né cuffia: vedi <see cref="DialSilentAsync"/>.</param>
     /// <remarks>
     /// Il secondo parametro esiste per il ripiego: con politica
     /// <see cref="SrtpPolicy.Preferred"/>, una destinazione che rifiuta l'offerta
     /// cifrata viene richiamata subito in chiaro. Vedi <see cref="RetryInClearAsync"/>.
     /// </remarks>
-    private async Task<string> DialAsync(string destination, bool secure)
+    private async Task<string> DialAsync(string destination, bool secure, bool headless = false)
     {
         if (_transport is null) throw new InvalidOperationException("Motore telefonico non avviato");
 
@@ -1791,7 +1809,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         }
 
         var callId = NextCallId();
-        var builder = new CallContextBuilder();
+        var builder = new CallContextBuilder { Headless = headless };
         var media = CreateMediaSession(builder, secure, destination);
 
         // La sessione audio prima dell'agente: con il trasporto UDP+TCP e' la sua offerta a
@@ -1803,6 +1821,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         {
             AudioEndPoint = builder.AudioEndPoint,
             OfferedSrtp = secure,
+            Headless = headless,
         };
 
         _calls[callId] = context;
@@ -2000,13 +2019,14 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         // difetto di concorrenza durante un turno.
         await Task.Yield();
 
+        var headless = _calls.TryGetValue(callId, out var previous) && previous.Headless;
         RemoveCall(callId);
 
         try
         {
             if (_transport is null) return;
 
-            var builder = new CallContextBuilder();
+            var builder = new CallContextBuilder { Headless = headless };
             var media = CreateMediaSession(builder, secure: false, destination);
             var tcp = NeedsTcpForInvite(media, destination);
             var agent = CreateUserAgent(tcp);
@@ -2015,6 +2035,7 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             {
                 AudioEndPoint = builder.AudioEndPoint,
                 OfferedSrtp = false,
+                Headless = headless,
             };
 
             _calls[callId] = context;
@@ -2706,6 +2727,14 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     {
         if (!_calls.TryGetValue(callId, out var context)) return Task.CompletedTask;
 
+        // In attesa locale il cliente sente gia' musica e messaggio, e l'operatore non lo
+        // sente: un'attesa SIP sopra farebbe solo tacere la musica.
+        if (context.AudioEndPoint is { IsLocallyHeld: true })
+        {
+            _log.LogDebug("Chiamata {CallId} gia' in attesa locale: resta cosi'", callId);
+            return Task.CompletedTask;
+        }
+
         context.Agent.PutOnHold();
 
         _log.LogDebug("Chiamata {CallId} in attesa: riproduzione chiusa verso l'operatore", callId);
@@ -2717,10 +2746,86 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     {
         if (!_calls.TryGetValue(callId, out var context)) return Task.CompletedTask;
 
+        // Dall'attesa locale si torna senza re-INVITE: per il centralino la chiamata non
+        // e' mai stata in attesa.
+        if (context.AudioEndPoint is { IsLocallyHeld: true } locale)
+        {
+            locale.EndLocalHold();
+            _log.LogDebug("Chiamata {CallId} ripresa dall'attesa locale", callId);
+            return locale.ResumeAudioSink();
+        }
+
         context.Agent.TakeOffHold();
 
         _log.LogDebug("Chiamata {CallId} ripresa: riproduzione riaperta", callId);
         return context.AudioEndPoint?.ResumeAudioSink() ?? Task.CompletedTask;
+    }
+
+    // -----------------------------------------------------------------------
+    // Attesa locale e ascolto dei toni (attesa su interno occupato)
+    // -----------------------------------------------------------------------
+
+    /// <inheritdoc />
+    public bool BeginLocalHold(string callId, HoldAudio audio)
+    {
+        if (!_calls.TryGetValue(callId, out var context) || context.AudioEndPoint is not { } endPoint) return false;
+
+        endPoint.BeginLocalHold(audio);
+
+        // Se l'operatore l'aveva messa in attesa SIP, si riprende: il cliente deve
+        // sentire la musica di qui, e un centralino che tiene la chiamata in attesa non
+        // gli farebbe arrivare niente.
+        if (context.Agent.IsOnLocalHold) context.Agent.TakeOffHold();
+
+        _log.LogInformation("Chiamata {CallId} in attesa locale", callId);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public void EndLocalHold(string callId)
+    {
+        if (!_calls.TryGetValue(callId, out var context) || context.AudioEndPoint is not { } endPoint) return;
+
+        endPoint.EndLocalHold();
+        _ = endPoint.ResumeAudioSink();
+    }
+
+    /// <inheritdoc />
+    public void SetToneListener(string callId, ToneCadence busy, ToneCadence ringback, Action<InBandTone>? listener)
+    {
+        if (!_calls.TryGetValue(callId, out var context) || context.AudioEndPoint is not { } endPoint) return;
+
+        if (context.ToneHandler is { } previous)
+        {
+            endPoint.DecodedAudioReady -= previous;
+            context.ToneHandler = null;
+        }
+
+        if (listener is null) return;
+
+        var detector = new ToneCadenceDetector(busy, ringback);
+        var gate = new Lock();
+
+        void Handler(SipAudioEndPoint _, short[] pcm, int rate)
+        {
+            InBandTone tone;
+            lock (gate) tone = detector.Feed(pcm, rate);
+            if (tone == InBandTone.None) return;
+
+            _log.LogDebug("Chiamata {CallId}: riconosciuto il tono {Tone}", callId, tone);
+
+            try
+            {
+                listener(tone);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "Gestione del tono riconosciuto non riuscita");
+            }
+        }
+
+        context.ToneHandler = Handler;
+        endPoint.DecodedAudioReady += Handler;
     }
 
     // -----------------------------------------------------------------------
@@ -3352,7 +3457,10 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
             }
 
             var reason = TranslateFailure(response?.Status, message);
-            RaiseProgress(callId, CallTrigger.RemoteRejected, reason, null, false);
+            RaiseProgress(
+                callId, CallTrigger.RemoteRejected, reason, null, false,
+                sipStatus: response is null ? null : (int)response.Status,
+                q850Cause: Q850Cause(response));
             RemoveCall(callId);
         };
 
@@ -3593,11 +3701,57 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         CallEndReason? reason,
         string? codec,
         bool wideband,
-        bool hasEarlyMedia = false)
+        bool hasEarlyMedia = false,
+        int? sipStatus = null,
+        int? q850Cause = null)
     {
         CallProgress?.Invoke(this, new CallProgressEventArgs(
-            callId, trigger, reason, codec, wideband, IsMediaEncrypted(callId), _clock.Now, hasEarlyMedia));
+            callId, trigger, reason, codec, wideband, IsMediaEncrypted(callId), _clock.Now, hasEarlyMedia, sipStatus, q850Cause));
     }
+
+    /// <summary>
+    /// La causa Q.850 dell'intestazione <c>Reason</c> di una risposta, per esempio 21 da
+    /// <c>Reason: Q.850;cause=21</c>.
+    /// </summary>
+    /// <param name="response">Risposta del centralino.</param>
+    /// <returns>La causa, oppure <c>null</c> se la risposta non la porta.</returns>
+    /// <remarks>
+    /// Si legge dal testo della risposta e non da una proprietà della libreria: la
+    /// libreria non tiene l'intestazione <c>Reason</c> fra quelle che conosce. Nella
+    /// prova del 10 dicembre 2026 il centralino rifiutava un interno occupato con 480 e
+    /// causa 19, e un altro con 603 e causa 21: senza la causa nel registro non si
+    /// capiva perché.
+    /// </remarks>
+    internal static int? Q850Cause(SIPResponse? response)
+    {
+        if (response is null) return null;
+
+        try
+        {
+            return Q850Cause(response.ToString());
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>La causa Q.850 scritta nel testo di una risposta SIP.</summary>
+    /// <param name="message">Testo della risposta, intestazioni comprese.</param>
+    internal static int? Q850Cause(string? message)
+    {
+        if (string.IsNullOrEmpty(message)) return null;
+
+        var match = Q850Pattern.Match(message);
+        return match.Success && int.TryParse(match.Groups[1].Value, out var cause) ? cause : null;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Q850Pattern = new(
+        @"^Reason\s*:[^\r\n]*\bQ\.850\b[^\r\n]*?\bcause\s*=\s*(\d+)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        | System.Text.RegularExpressions.RegexOptions.Multiline
+        | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
 
     /// <summary>
     /// Dice se il flusso audio di una chiamata sta viaggiando cifrato.
@@ -3917,7 +4071,12 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
                 new VoiceCodecs(),
                 _audioEngine,
                 _audioTuning,
-                _audioEndPointLogger);
+                _audioEndPointLogger)
+            {
+                // Le richiamate dell'attesa su occupato e l'interno d'appoggio non toccano
+                // i dispositivi dell'operatore: vedi SipAudioEndPoint.Headless.
+                Headless = context.Headless || ServiceLine,
+            };
             endPoint.RestrictFormats(format => allowed.Contains(format.Codec));
 
             context.AudioEndPoint = endPoint;
@@ -4192,6 +4351,8 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
     private sealed class CallContextBuilder
     {
         public SipAudioEndPoint? AudioEndPoint { get; set; }
+
+        public bool Headless { get; init; }
     }
 
     /// <summary>Stato di una singola chiamata gestita dal motore.</summary>
@@ -4251,6 +4412,12 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
         /// "non ti sento".
         /// </remarks>
         public SipAudioEndPoint? AudioEndPoint { get; init; }
+
+        /// <summary>Se la chiamata è stata composta senza microfono né cuffia.</summary>
+        public bool Headless { get; init; }
+
+        /// <summary>Chi ascolta i toni di questa chiamata, collegato all'audio decodificato.</summary>
+        public Action<SipAudioEndPoint, short[], int>? ToneHandler { get; set; }
 
         /// <summary>
         /// Indica che la chiusura è stata avviata da questa postazione.

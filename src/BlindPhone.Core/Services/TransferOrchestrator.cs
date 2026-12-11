@@ -89,6 +89,12 @@ public sealed class TransferOrchestrator : IAsyncDisposable
     /// </remarks>
     private readonly IntrusionMonitor? _intrusion;
 
+    /// <summary>
+    /// Attesa su interno occupato: quando c'è ed è accesa, il cliente destinato a un
+    /// interno occupato resta in attesa invece di tornare all'operatore.
+    /// </summary>
+    private readonly ColleagueWaitService? _colleagueWait;
+
     private readonly IClock _clock;
     private readonly ILogger<TransferOrchestrator> _log;
 
@@ -119,6 +125,10 @@ public sealed class TransferOrchestrator : IAsyncDisposable
     /// occupato non è disponibile: la funzione esiste solo se si può garantire che i
     /// presenti sappiano di essere ascoltati.
     /// </param>
+    /// <param name="colleagueWait">
+    /// Attesa su interno occupato. Senza, o con la funzione spenta, l'interno occupato
+    /// annulla il trasferimento e riprende il chiamante, come sempre.
+    /// </param>
     public TransferOrchestrator(
         ITelephonyEngine telephony,
         CallSessionManager calls,
@@ -128,9 +138,11 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         IClock? clock = null,
         ILogger<TransferOrchestrator>? logger = null,
         PresenceMonitorService? presence = null,
-        IntrusionMonitor? intrusion = null)
+        IntrusionMonitor? intrusion = null,
+        ColleagueWaitService? colleagueWait = null)
     {
         _intrusion = intrusion;
+        _colleagueWait = colleagueWait;
         _telephony = telephony;
         _calls = calls;
         _announcer = announcer;
@@ -142,6 +154,7 @@ public sealed class TransferOrchestrator : IAsyncDisposable
 
         _calls.CallStateChanged += OnCallStateChanged;
         _telephony.TransferProgress += OnTransferProgress;
+        _telephony.CallProgress += OnTelephonyProgress;
     }
 
     /// <summary>Parametri correnti della procedura.</summary>
@@ -842,6 +855,7 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         var timestamp = now ?? _clock.Now;
 
         ResolvePendingKeyPress(timestamp);
+        CheckRingingGate(timestamp);
         CheckConsultationTimeout(timestamp);
     }
 
@@ -1065,11 +1079,13 @@ public sealed class TransferOrchestrator : IAsyncDisposable
 
         try
         {
+            WatchDestinationForWait(session);
             var callId = await _telephony.DialAsync(session.Destination, cancellationToken).ConfigureAwait(false);
             var party = session.ResolvedDestination ?? new CallParty(session.Destination);
             var consultation = _calls.RegisterOutboundCall(callId, party);
 
             session.BeginConsultation(consultation, _clock.Now);
+            ListenForBusyTone(session, consultation);
 
             _announcer.Announce(Announcement.High(
                 AnnouncementTexts.ConsultationStarted(SpokenDestination(session)),
@@ -1097,6 +1113,9 @@ public sealed class TransferOrchestrator : IAsyncDisposable
 
         if (await RequiresConfirmationAsync(session, isBlind: true, cancellationToken).ConfigureAwait(false))
             return true;
+
+        if (ShouldRingBeforeBlind(session))
+            return await StartBlindViaRingingAsync(session, cancellationToken).ConfigureAwait(false);
 
         try
         {
@@ -1127,12 +1146,46 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         }
     }
 
-    private async Task<bool> CompleteAttendedTransferAsync(CancellationToken cancellationToken)
+    private Task<bool> CompleteAttendedTransferAsync(CancellationToken cancellationToken)
+        => CompleteAttendedTransferAsync(fromRingingGate: false, cancellationToken);
+
+    /// <param name="fromRingingGate">
+    /// <c>true</c> se a chiedere il completamento non è l'operatore ma lo squillo del
+    /// collega, o il tempo scaduto, che il trasferimento stava aspettando.
+    /// </param>
+    /// <param name="cancellationToken">Token di annullamento.</param>
+    private async Task<bool> CompleteAttendedTransferAsync(bool fromRingingGate, CancellationToken cancellationToken)
     {
         TransferSession? session;
         lock (_gate) session = _session;
 
         if (session?.ConsultationCall is not { } consultation) return RejectCommand();
+
+        if (fromRingingGate)
+        {
+            // Lo squillo o la scadenza arrivano da soli: nel frattempo la procedura può
+            // essere finita, per un rifiuto o per ESC.
+            if (session.IsFinished || session.Phase != TransferPhase.Consulting) return true;
+        }
+        else if (_colleagueWait is { Options.IsEnabled: true } wait)
+        {
+            // Il trasferimento aspetta già lo squillo: la pressione in più non cambia
+            // niente, e mandarlo adesso sarebbe proprio quello che si sta evitando.
+            if (session.RingingGateUntil is not null) return true;
+
+            // Una consultazione già chiusa non si può più completare: il rifiuto che
+            // l'ha chiusa sta decidendo, in questo momento, se il cliente va in attesa.
+            if (CallStateMachine.IsTerminal(consultation.State)) return RejectCommand();
+
+            if (ShouldAwaitRinging(session, consultation))
+            {
+                session.OpenRingingGate(_clock.Now + wait.Options.RingingGate, blind: false);
+                _log.LogInformation(
+                    "Trasferimento della chiamata {CallId}: l'interno non squilla ancora, si aspetta il primo squillo prima di passarlo",
+                    session.OriginalCall.Id);
+                return true;
+            }
+        }
 
         try
         {
@@ -1333,6 +1386,9 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         // divieto va chiesto anche qui.
         if (RejectIfBlocked(session.Destination)) return false;
 
+        if (ShouldRingBeforeBlind(session))
+            return await StartBlindViaRingingAsync(session, cancellationToken).ConfigureAwait(false);
+
         try
         {
             session.BeginCompletion(TransferMode.Blind);
@@ -1381,11 +1437,13 @@ public sealed class TransferOrchestrator : IAsyncDisposable
 
         try
         {
+            WatchDestinationForWait(session);
             var callId = await _telephony.DialAsync(session.Destination, cancellationToken).ConfigureAwait(false);
             var party = session.ResolvedDestination ?? new CallParty(session.Destination);
             var consultation = _calls.RegisterOutboundCall(callId, party);
 
             session.BeginConsultation(consultation, _clock.Now);
+            ListenForBusyTone(session, consultation);
 
             _announcer.Announce(Announcement.High(
                 AnnouncementTexts.ConsultationStarted(SpokenDestination(session)),
@@ -1420,7 +1478,9 @@ public sealed class TransferOrchestrator : IAsyncDisposable
     private async Task AbortAsync(
         TransferSession session,
         TransferOutcome outcome,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? note = null,
+        string? cause = null)
     {
         if (session.IsFinished) return;
 
@@ -1442,7 +1502,28 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         }
 
         // 2. Riporta la chiamata originale sotto il controllo dell'operatore.
-        var original = session.OriginalCall;
+        var recovered = await RecoverOriginalAsync(session.OriginalCall, cancellationToken).ConfigureAwait(false);
+
+        AnnounceAbort(session, outcome, recovered, note, cause);
+
+        lock (_gate)
+        {
+            _session = null;
+            _pendingKeyPressAt = null;
+            _pendingConfirmation = null;
+        }
+
+        RaisePhaseChanged(TransferPhase.Idle);
+    }
+
+    /// <summary>
+    /// Riporta il chiamante sotto il controllo dell'operatore, in conversazione.
+    /// </summary>
+    /// <param name="original">Chiamata del chiamante.</param>
+    /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <returns>Il chiamante ripreso, oppure <c>null</c> se non c'era più o la ripresa non è riuscita.</returns>
+    private async Task<CallParty?> RecoverOriginalAsync(Call original, CancellationToken cancellationToken)
+    {
         CallParty? recovered = null;
 
         if (!CallStateMachine.IsTerminal(original.State))
@@ -1480,6 +1561,25 @@ public sealed class TransferOrchestrator : IAsyncDisposable
             }
         }
 
+        return recovered;
+    }
+
+    /// <summary>L'annuncio del trasferimento non riuscito, con il chiamante ripreso.</summary>
+    /// <param name="session">Procedura conclusa.</param>
+    /// <param name="outcome">Motivo.</param>
+    /// <param name="recovered">Chiamante ripreso, se c'è.</param>
+    /// <param name="note">Frase da dire prima, per esempio perché l'attesa non è stata possibile.</param>
+    /// <param name="cause">
+    /// Il motivo da dire al posto di quello che si ricava dall'esito, per esempio
+    /// «Mario Rossi non raggiungibile».
+    /// </param>
+    private void AnnounceAbort(
+        TransferSession session,
+        TransferOutcome outcome,
+        CallParty? recovered,
+        string? note,
+        string? cause = null)
+    {
         // 3. Un unico annuncio che dice cosa e' andato storto e cosa succede adesso.
         //    Due annunci separati ("interno occupato" e poi "ripresa chiamata")
         //    costringerebbero ad ascoltare due frasi per capire una cosa sola.
@@ -1497,9 +1597,14 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         //
         // Il risultato era un trasferimento annullato in silenzio, indistinguibile
         // da un comando che non ha funzionato.
+        var text = string.IsNullOrWhiteSpace(cause)
+            ? AnnouncementTexts.TransferFailed(outcome, SpokenDestination(session), recovered)
+            : AnnouncementTexts.TransferFailed(cause, recovered);
+        if (!string.IsNullOrWhiteSpace(note)) text = $"{note}. {text}";
+
         _announcer.Announce(new Announcement
         {
-            Text = AnnouncementTexts.TransferFailed(outcome, SpokenDestination(session), recovered),
+            Text = text,
             Priority = AnnouncementPriority.High,
             Earcon = EarconKind.TransferFailed,
             CoalesceKey = "transfer:result",
@@ -1507,15 +1612,304 @@ public sealed class TransferOrchestrator : IAsyncDisposable
             CreatedAt = _clock.Now,
             BypassConversationSilence = true,
         });
+    }
+
+    // -----------------------------------------------------------------------
+    // Attesa su interno occupato
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// La consultazione verso un interno si è chiusa senza risposta, con l'attesa accesa:
+    /// decide se il cliente aspetta il collega o torna all'operatore.
+    /// </summary>
+    /// <param name="session">Procedura in corso.</param>
+    /// <param name="consultation">La consultazione chiusa.</param>
+    /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <remarks>
+    /// <para>
+    /// Il centralino del committente rifiuta con 480 o 603, senza far squillare, sia
+    /// l'interno occupato sia quello spento (prova del 10 dicembre 2026). Il servizio
+    /// dell'attesa separa i due casi con il BLF; se non può, il cliente torna
+    /// all'operatore come prima, e la frase dice che cosa si sa del collega.
+    /// </para>
+    /// <para>
+    /// <b>Ogni esito va nel registro</b> (D15): nella prova sul campo l'attesa non era mai
+    /// scattata e il registro non ne diceva niente, e per capirlo si sono dovuti
+    /// ricostruire i messaggi SIP uno per uno.
+    /// </para>
+    /// </remarks>
+    private async Task DecideOnRefusalAsync(TransferSession session, Call consultation, CancellationToken cancellationToken)
+    {
+        var wait = _colleagueWait!;
+        var rang = consultation.RemoteRingingAt is not null;
+        RefusalVerdict verdict;
+
+        try
+        {
+            verdict = await wait
+                .ClassifyRefusalAsync(session.Destination, consultation.EndReason, consultation.EndStatusCode, rang, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Consultazione {CallId}: esito non classificato, il cliente torna all'operatore", consultation.Id);
+            verdict = RefusalVerdict.NotBusy;
+        }
 
         lock (_gate)
         {
+            if (session.IsFinished || !ReferenceEquals(_session, session)) return;
+        }
+
+        var presence = wait.LivePresenceOf(session.Destination)?.ToString() ?? "sconosciuto";
+
+        if (verdict == RefusalVerdict.Busy)
+        {
+            _log.LogInformation(
+                "Consultazione {CallId}: occupato ({Status}, causa Q.850 {Cause}, squillo {Rang}, BLF {Presence}): il cliente va in attesa",
+                consultation.Id, consultation.EndStatusCode, consultation.EndQ850Cause, rang ? "sì" : "no", presence);
+
+            await HandOverToWaitAsync(session, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        _log.LogInformation(
+            "Consultazione {CallId}: chiusa con {Status} (causa Q.850 {Cause}, motivo {Reason}, squillo {Rang}, BLF {Presence}): il cliente non va in attesa ({Verdict})",
+            consultation.Id, consultation.EndStatusCode?.ToString() ?? "nessun codice", consultation.EndQ850Cause,
+            consultation.EndReason, rang ? "sì" : "no", presence, verdict);
+
+        await AbortAsync(
+                session,
+                OutcomeOfConsultationEnd(consultation),
+                cancellationToken,
+                cause: ColleagueWaitTexts.RefusalCause(verdict, SpokenDestination(session)))
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>L'esito del trasferimento quando la consultazione si chiude senza risposta.</summary>
+    private static TransferOutcome OutcomeOfConsultationEnd(Call consultation) => consultation.EndReason switch
+    {
+        CallEndReason.Busy => TransferOutcome.DestinationBusy,
+        CallEndReason.NoAnswer => TransferOutcome.DestinationNoAnswer,
+        CallEndReason.Rejected => TransferOutcome.DestinationRejected,
+        CallEndReason.DoNotDisturb => TransferOutcome.DestinationRejected,
+        _ => TransferOutcome.DestinationNoAnswer,
+    };
+
+    /// <summary>
+    /// Fa guardare al servizio dell'attesa lo stato BLF del collega a cui si trasferisce,
+    /// perché sia noto quando arriva la sua risposta.
+    /// </summary>
+    private void WatchDestinationForWait(TransferSession session)
+    {
+        if (_colleagueWait is { Options.IsEnabled: true } wait && IsInternalNumber(session.Destination))
+            wait.WatchCandidate(session.Destination);
+    }
+
+    /// <summary>
+    /// <c>true</c> se il completamento chiesto dall'operatore deve aspettare il primo
+    /// squillo del collega (D14).
+    /// </summary>
+    /// <remarks>
+    /// Una consultazione che ha avuto solo «100 Trying» non sta squillando: il centralino
+    /// potrebbe ancora rifiutarla. Il trasferimento mandato in quel momento il centralino
+    /// lo conferma comunque, e se il collega era occupato il cliente torna all'operatore
+    /// o si perde: è successo alle 23:51:22 del 10 dicembre 2026.
+    /// </remarks>
+    private bool ShouldAwaitRinging(TransferSession session, Call consultation)
+        => _colleagueWait is { Options.IsEnabled: true } wait
+           && wait.Options.RingingGate > TimeSpan.Zero
+           && IsInternalNumber(session.Destination)
+           && consultation.State == CallState.Calling
+           && consultation.RemoteRingingAt is null;
+
+    /// <summary>
+    /// <c>true</c> se il trasferimento cieco deve chiamare prima il collega e partire al
+    /// primo squillo (D13).
+    /// </summary>
+    /// <remarks>
+    /// Il centralino conferma il trasferimento cieco prima di sapere come è andato: verso
+    /// un interno occupato il cliente tornava all'operatore come chiamata nuova, o si
+    /// perdeva. Chiamando prima il collega, l'occupato arriva quando il cliente è ancora
+    /// qui e può aspettare.
+    /// </remarks>
+    private bool ShouldRingBeforeBlind(TransferSession session)
+        => _colleagueWait is { Options.IsEnabled: true } wait
+           && wait.Options.RingingGate > TimeSpan.Zero
+           && session.Phase == TransferPhase.EnteringDestination
+           && IsInternalNumber(session.Destination);
+
+    /// <summary>
+    /// Il trasferimento cieco con l'attesa accesa: chiama il collega, senza annunciarlo,
+    /// e lo passa al primo squillo.
+    /// </summary>
+    private async Task<bool> StartBlindViaRingingAsync(TransferSession session, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            // Una pressione rimasta in sospeso la risolverebbe Pump come una seconda
+            // consultazione verso lo stesso interno.
+            _pendingKeyPressAt = null;
+            _pendingConfirmation = null;
+        }
+
+        try
+        {
+            WatchDestinationForWait(session);
+            var callId = await _telephony.DialAsync(session.Destination, cancellationToken).ConfigureAwait(false);
+            var party = session.ResolvedDestination ?? new CallParty(session.Destination);
+            var consultation = _calls.RegisterOutboundCall(callId, party);
+
+            session.BeginConsultation(consultation, _clock.Now);
+            session.OpenRingingGate(_clock.Now + _colleagueWait!.Options.RingingGate, blind: true);
+            ListenForBusyTone(session, consultation);
+
+            _log.LogInformation(
+                "Trasferimento cieco della chiamata {CallId}: con l'attesa su occupato accesa si chiama prima l'interno, il trasferimento parte al primo squillo",
+                session.OriginalCall.Id);
+
+            RaisePhaseChanged(TransferPhase.Consulting);
+
+            // Lo squillo può essere arrivato mentre la chiamata si registrava.
+            if (consultation.RemoteRingingAt is not null && session.CloseRingingGate())
+                _ = CompleteAttendedTransferAsync(fromRingingGate: true, CancellationToken.None);
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Trasferimento cieco verso {Destination} non riuscito", session.Destination);
+            await AbortAsync(session, TransferOutcome.Failed, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+    }
+
+    /// <summary>Il collega squilla: il trasferimento che lo aspettava parte.</summary>
+    private void OnTelephonyProgress(object? sender, CallProgressEventArgs e)
+    {
+        if (e.Trigger != CallTrigger.RemoteRinging) return;
+
+        TransferSession? session;
+        lock (_gate) session = _session;
+
+        if (session is null || session.IsFinished || session.Phase != TransferPhase.Consulting) return;
+        if (session.ConsultationCall?.Id != e.CallId) return;
+        if (!session.CloseRingingGate()) return;
+
+        _log.LogInformation("Consultazione {CallId}: l'interno squilla, parte il trasferimento", e.CallId);
+        _ = CompleteAttendedTransferAsync(fromRingingGate: true, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Nessuno squillo e nessun rifiuto nel tempo concesso: il trasferimento parte
+    /// comunque, come prima.
+    /// </summary>
+    private void CheckRingingGate(DateTimeOffset now)
+    {
+        TransferSession? session;
+        lock (_gate) session = _session;
+
+        if (session is not { Phase: TransferPhase.Consulting, RingingGateUntil: { } until } || now < until) return;
+        if (!session.CloseRingingGate()) return;
+
+        _log.LogInformation(
+            "Trasferimento della chiamata {CallId}: nessuno squillo e nessun rifiuto entro il tempo concesso, il trasferimento parte comunque",
+            session.OriginalCall.Id);
+        _ = CompleteAttendedTransferAsync(fromRingingGate: true, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Ascolta la consultazione per riconoscere il tono di occupato, che alcuni
+    /// centralini mandano nell'audio invece di rispondere «occupato».
+    /// </summary>
+    private void ListenForBusyTone(TransferSession session, Call consultation)
+    {
+        if (_colleagueWait is not { Options.IsEnabled: true } wait) return;
+        if (!IsInternalNumber(session.Destination)) return;
+
+        _telephony.SetToneListener(
+            consultation.Id,
+            wait.Options.BusyCadence,
+            wait.Options.RingbackCadence,
+            tone =>
+            {
+                if (tone != InBandTone.Busy) return;
+
+                TransferSession? current;
+                lock (_gate) current = _session;
+
+                if (!ReferenceEquals(current, session) || session.IsFinished) return;
+                if (session.Phase != TransferPhase.Consulting || session.ConsultationCall?.Id != consultation.Id) return;
+
+                _log.LogInformation("Consultazione {CallId}: tono di occupato nell'audio", consultation.Id);
+                _ = HandOverToWaitAsync(session, CancellationToken.None);
+            });
+    }
+
+    /// <summary>
+    /// L'interno è occupato: il cliente resta in attesa del collega invece di tornare
+    /// all'operatore, che è subito libero per altro.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Se l'attesa non è possibile — piena, interno d'appoggio non registrato, passaggio
+    /// rifiutato — il chiamante torna all'operatore come sempre, e la frase dice prima
+    /// perché non è rimasto in attesa.
+    /// </para>
+    /// <para>
+    /// La procedura si chiude <b>prima</b> di affidare il cliente: da quel momento gli
+    /// esiti dei trasferimenti verso l'appoggio o il centralino appartengono all'attesa,
+    /// e un esito letto anche qui chiuderebbe il cliente due volte.
+    /// </para>
+    /// </remarks>
+    private async Task HandOverToWaitAsync(TransferSession session, CancellationToken cancellationToken)
+    {
+        var wait = _colleagueWait;
+        if (wait is null) return;
+
+        lock (_gate)
+        {
+            if (session.IsFinished || !ReferenceEquals(_session, session)) return;
+            session.MarkAborted(TransferOutcome.DestinationBusy);
             _session = null;
             _pendingKeyPressAt = null;
             _pendingConfirmation = null;
         }
 
+        if (session.ConsultationCall is { } consultation)
+        {
+            _telephony.SetToneListener(consultation.Id, default, default, null);
+
+            if (!CallStateMachine.IsTerminal(consultation.State))
+            {
+                try
+                {
+                    await _telephony.HangUpAsync(consultation.Id, cancellationToken).ConfigureAwait(false);
+                    _calls.ApplyTrigger(consultation.Id, CallTrigger.HangUp, suppressAnnouncement: true);
+                }
+                catch (Exception ex)
+                {
+                    _log.LogWarning(ex, "Chiusura della consultazione {CallId} non riuscita", consultation.Id);
+                }
+            }
+        }
+
         RaisePhaseChanged(TransferPhase.Idle);
+
+        var refusal = await wait
+            .TakeOverAsync(session.OriginalCall, session.Destination, SpokenDestination(session), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (refusal == WaitRefusal.None) return;
+
+        _log.LogInformation("Attesa su occupato non possibile ({Refusal}): si riprende il chiamante", refusal);
+
+        var recovered = await RecoverOriginalAsync(session.OriginalCall, cancellationToken).ConfigureAwait(false);
+        AnnounceAbort(
+            session,
+            TransferOutcome.DestinationBusy,
+            recovered,
+            refusal == WaitRefusal.Disabled ? null : ColleagueWaitTexts.NotPossible(refusal));
     }
 
     private void CheckConsultationTimeout(DateTimeOffset now)
@@ -1557,6 +1951,17 @@ public sealed class TransferOrchestrator : IAsyncDisposable
             && e.Transition.To == CallState.Active
             && session.Phase == TransferPhase.Consulting)
         {
+            // Il trasferimento aspettava lo squillo e il collega ha risposto subito, senza
+            // squillare: si completa come l'operatore aveva chiesto, cioè senza annuncio.
+            if (session.CloseRingingGate())
+            {
+                _log.LogInformation(
+                    "Consultazione {CallId}: l'interno ha risposto senza squillare, il trasferimento parte adesso",
+                    e.Call.Id);
+                _ = CompleteAttendedTransferAsync(fromRingingGate: true, CancellationToken.None);
+                return;
+            }
+
             _announcer.Announce(Announcement.High(
                 AnnouncementTexts.ConsultationAnswered(SpokenDestination(session), Options.TransferKeyName),
                 e.At,
@@ -1570,16 +1975,19 @@ public sealed class TransferOrchestrator : IAsyncDisposable
             && CallStateMachine.IsTerminal(e.Transition.To)
             && session.Phase == TransferPhase.Consulting)
         {
-            var outcome = e.Call.EndReason switch
-            {
-                CallEndReason.Busy => TransferOutcome.DestinationBusy,
-                CallEndReason.NoAnswer => TransferOutcome.DestinationNoAnswer,
-                CallEndReason.Rejected => TransferOutcome.DestinationRejected,
-                CallEndReason.DoNotDisturb => TransferOutcome.DestinationRejected,
-                _ => TransferOutcome.DestinationNoAnswer,
-            };
+            _telephony.SetToneListener(e.Call.Id, default, default, null);
+            session.CloseRingingGate();
 
-            _ = AbortAsync(session, outcome, CancellationToken.None);
+            // Con l'attesa su occupato accesa, l'interno occupato non riporta il cliente
+            // all'operatore: lo tiene in attesa e glielo passa quando si libera. Se il
+            // rifiuto sia un occupato lo decide il servizio dell'attesa, con il BLF.
+            if (_colleagueWait is { Options.IsEnabled: true } && IsInternalNumber(session.Destination))
+            {
+                _ = DecideOnRefusalAsync(session, e.Call, CancellationToken.None);
+                return;
+            }
+
+            _ = AbortAsync(session, OutcomeOfConsultationEnd(e.Call), CancellationToken.None);
             return;
         }
 
@@ -1725,6 +2133,16 @@ public sealed class TransferOrchestrator : IAsyncDisposable
             return;
         }
 
+        // Il trasferimento cieco verso un interno occupato: il chiamante e' ancora qui,
+        // e con l'attesa su occupato accesa aspetta il collega invece di tornare.
+        if (outcome == TransferOutcome.DestinationBusy
+            && _colleagueWait is { Options.IsEnabled: true }
+            && IsInternalNumber(session.Destination))
+        {
+            _ = HandOverToWaitAsync(session, CancellationToken.None);
+            return;
+        }
+
         _ = AbortAsync(session, outcome, CancellationToken.None);
     }
 
@@ -1818,13 +2236,21 @@ public sealed class TransferOrchestrator : IAsyncDisposable
         }
     }
 
-    private void RaisePhaseChanged(TransferPhase phase) => PhaseChanged?.Invoke(this, phase);
+    private void RaisePhaseChanged(TransferPhase phase)
+    {
+        // Finita la procedura, il collega non serve più guardarlo per l'attesa: se il
+        // cliente è andato in attesa, lo guarda il servizio per conto suo.
+        if (phase == TransferPhase.Idle) _colleagueWait?.WatchCandidate(null);
+
+        PhaseChanged?.Invoke(this, phase);
+    }
 
     /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
         _calls.CallStateChanged -= OnCallStateChanged;
         _telephony.TransferProgress -= OnTransferProgress;
+        _telephony.CallProgress -= OnTelephonyProgress;
         return ValueTask.CompletedTask;
     }
 

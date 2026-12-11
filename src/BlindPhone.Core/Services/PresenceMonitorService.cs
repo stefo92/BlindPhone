@@ -27,6 +27,9 @@ public enum PresenceWatcher
 
     /// <summary>I risultati di una ricerca nella rubrica.</summary>
     Contacts,
+
+    /// <summary>I colleghi occupati per cui c'è un cliente in attesa.</summary>
+    ColleagueWait,
 }
 
 /// <summary>

@@ -114,6 +114,7 @@ public static class HelpBook
         Topic(HeadsetTopicId, "Rispondere dal pulsante della cuffia", Cuffia(profile)),
         Topic("trasferimento", "Trasferire una chiamata", Trasferimento(profile)),
         Topic(ConferenceTopicId, "Parlare in tre: la conferenza", Conferenza(profile)),
+        Topic("attesa-su-occupato", "Il collega e' occupato: l'attesa", AttesaSuOccupato(profile)),
         Topic(DialerTopicId, "Comporre un numero o cercare un nome", Composizione(profile)),
         Topic(QueueTopicId, "La coda e lo stato agente", Coda(profile)),
         Topic(ColleaguesTopicId, "Sapere chi e' in turno", Colleghi(profile)),
@@ -454,6 +455,33 @@ public static class HelpBook
         Mentre sei fuori servizio il campo di composizione è bloccato e la fascia della scheda della chiamata diventa rossa, lampeggia e dice FUORI SERVIZIO, con il tempo della pausa. Se provi a digitare, la voce ti ricorda da quanto sei in pausa e con quale tasto rientrare. Le chiamate che avevi già in corso non vengono toccate: mettersi in pausa significa non prenderne di nuove, non far cadere quella che hai in mano.
 
         Oltre una certa attesa scatta un avviso, per non lasciare che qualcuno resti in linea dimenticato. La soglia si regola da Impostazioni, scheda Accessibilità.
+        """;
+
+    private static string AttesaSuOccupato(HotkeyProfile profile) =>
+        $"""
+        Quando trasferisci un cliente a un collega occupato, BlindPhone puo' tenerlo in attesa e passarglielo appena si libera, anche se il centralino non mette in coda le chiamate verso un interno occupato. La funzione la attiva il tecnico, in Impostazioni, scheda Attesa su occupato: finche' resta spenta, con il collega occupato il cliente torna in linea con te, come sempre.
+
+        Con la funzione attiva non devi fare niente di diverso. Trasferisci come al solito con {K(profile, HotkeyCommand.Transfer)}: se il collega e' occupato, il cliente va in attesa da solo e la voce ti dice per chi aspetta. Lui sente una musica e, ogni tanto, una frase che lo invita a restare in linea. Tu sei libero di rispondere ad altre chiamate.
+
+        Se lo volevi riprendere subito, premi {K(profile, HotkeyCommand.Cancel)} nei primi dieci secondi: torni in linea con lui.
+
+        Alcuni centralini rifiutano allo stesso modo il collega occupato e quello con il telefono spento. Per non far aspettare un cliente per niente, BlindPhone guarda lo stato del collega sul centralino: se non risulta occupato, il cliente torna da te e la voce ti dice perche', per esempio non raggiungibile, fuori servizio, in non disturbare, oppure occupato o non raggiungibile quando lo stato non si conosce.
+
+        Con la funzione attiva, anche il trasferimento cieco verso un interno chiama prima il collega e gli passa il cliente appena squilla, cosi' un collega occupato non fa perdere il cliente. Se premi {K(profile, HotkeyCommand.Transfer)} la seconda volta prima che il collega squilli, il trasferimento aspetta lo squillo per qualche secondo.
+
+        BlindPhone richiama il collega a intervalli, o ne guarda lo stato sul centralino dove c'e', e gli passa il cliente appena il telefono squilla o appena risponde, secondo come l'ha impostato il tecnico. Te lo dice la voce. Se il cliente riaggancia prima, la voce ti dice anche questo.
+
+        L'attesa non dura per sempre: dopo cinque minuti, se il tecnico non ha scelto un tempo diverso, il cliente torna da te, oppure va alla segreteria del collega.
+
+        I clienti in attesa sono in un elenco che compare nella finestra solo quando qualcuno aspetta. Ci arrivi con {K(profile, HotkeyCommand.FocusWaitingCustomers)}: la voce dice quanti sono, poi con le frecce li scorri, e ogni riga dice chi e', per chi aspetta e da quanto. Sul cliente selezionato:
+
+        - Piu' o Invio: lo riprendi. Se eri in linea con qualcun altro, quella chiamata va in attesa.
+        - Diviso o Canc: chiudi la sua chiamata.
+        - Meno: lo passi a un altro interno. Scrivi l'interno nel campo di composizione e premi Invio; {K(profile, HotkeyCommand.Cancel)} annulla.
+
+        Il riepilogo della postazione, {K(profile, HotkeyCommand.AnnounceStatusSummary)}, dice quanti clienti aspettano.
+
+        Se chiudi BlindPhone con clienti in attesa, ti viene chiesta conferma: confermando passano al numero di riserva scelto dal tecnico, oppure, se non c'e', le loro chiamate si chiudono. Gli aggiornamenti non si installano finche' qualcuno aspetta.
         """;
 
     private static string Colleghi(HotkeyProfile profile) =>

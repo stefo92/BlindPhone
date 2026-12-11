@@ -86,7 +86,7 @@ public sealed class ImpostazioniRaggruppateTests
         [
             "SipTab", "NetworkTab", "PbxTab", "ProvisioningTab",
             "AudioTab", "HeadsetTab",
-            "CallsTab", "ColleaguesTab", "ContactsTab",
+            "CallsTab", "ColleagueWaitTab", "ColleaguesTab", "ContactsTab",
             "AccessibilityTab", "HotkeyTab",
             "DiagnosticsTab",
         ];

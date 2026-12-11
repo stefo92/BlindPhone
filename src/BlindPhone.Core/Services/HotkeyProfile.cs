@@ -357,6 +357,15 @@ public sealed class HotkeyProfile
             HotkeyCommand.FocusColleagues, "C", HotkeyModifiers.Control | HotkeyModifiers.Alt,
             HotkeyScope.Local));
 
+        // CLIENTI IN ATTESA SU MAIUSC F7, e solo locale.
+        //
+        // Accanto a F7 della conferenza: sono i due modi di tenere piu' persone insieme
+        // sulla postazione. L'elenco si consulta nella finestra di BlindPhone, quindi una
+        // globale non servirebbe a niente: dal gestionale non ci sarebbe un elenco da
+        // percorrere. Vedi docs/ANALISI-ATTESA-SU-OCCUPATO.md.
+        profile.Set(new HotkeyBinding(
+            HotkeyCommand.FocusWaitingCustomers, "F7", HotkeyModifiers.Shift, HotkeyScope.Local));
+
         // Doppia pressione dello stesso tasto: gestita dal servizio, non da un
         // binding separato, perche' l'operatore la percepisce come un unico comando.
         profile.Set(new HotkeyBinding(

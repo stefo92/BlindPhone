@@ -127,6 +127,10 @@ public sealed class LiveSettingsApplier : IDisposable
         Calls.CallStateChanged += OnCallStateChanged;
 
         if (!ReferenceEquals(costruiti, _settingsService.Current)) OnSettingsChanged(this, _settingsService.Current);
+
+        // L'interno d'appoggio parte qui, dopo il motore principale: e' una linea in piu'
+        // sullo stesso centralino, e senza la modalita' che lo chiede non parte affatto.
+        _ = _services.GetRequiredService<RelayLineHost>().ApplyAsync(_settingsService.Current);
     }
 
     private void OnSettingsChanged(object? sender, AppSettings settings)
@@ -228,6 +232,11 @@ public sealed class LiveSettingsApplier : IDisposable
         trasferimento.MaxInternalNumberLength = nuovoTrasferimento.MaxInternalNumberLength;
         trasferimento.DigitGrouping = nuovoTrasferimento.DigitGrouping;
 
+        // Attesa su occupato: vale dal cliente successivo. Quelli gia' in attesa restano
+        // dove sono, con le regole con cui ci sono entrati, tranne la scadenza e gli
+        // intervalli, che si leggono a ogni giro.
+        next.ColleagueWait.ApplyTo(_services.GetRequiredService<ColleagueWaitOptions>());
+
         // Prima del collegamento al centralino, che sotto la usa.
         _services.GetRequiredService<CertificateTrustService>().AcceptAnyCertificate = next.Pbx.AcceptAnyCertificate;
 
@@ -263,6 +272,10 @@ public sealed class LiveSettingsApplier : IDisposable
         {
             await ApplyPbxAsync(previous, next).ConfigureAwait(false);
             await ApplySipAsync(fromCallEnd: false).ConfigureAwait(false);
+
+            // L'interno d'appoggio segue modalita', credenziali e account in uso; con
+            // clienti a bordo la modifica aspetta che si svuoti.
+            await _services.GetRequiredService<RelayLineHost>().ApplyAsync(next).ConfigureAwait(false);
         }
         catch (Exception ex)
         {

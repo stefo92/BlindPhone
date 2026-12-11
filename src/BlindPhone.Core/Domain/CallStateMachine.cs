@@ -86,6 +86,23 @@ public static class CallStateMachine
         new(CallState.Held,     CallTrigger.HangUp,            CallState.Terminated),
         new(CallState.Held,     CallTrigger.RemoteHangUp,      CallState.Terminated),
 
+        // ATTESA SU INTERNO OCCUPATO, modalita' linea.
+        //
+        // Il cliente ci arriva dal trasferimento (l'interno era occupato), ma anche dalla
+        // conversazione o dall'attesa, se l'operatore era tornato da lui con l'alternanza
+        // mentre l'interno squillava. Da li' o passa al collega, o lo riprende
+        // l'operatore, o allo scadere torna in attesa sulla linea dell'operatore — con la
+        // musica che continua, perche' la cuffia non gli si ricollega finche' l'operatore
+        // non lo riprende.
+        new(CallState.Active,       CallTrigger.ColleagueWaitStarted, CallState.AwaitingColleague),
+        new(CallState.Held,         CallTrigger.ColleagueWaitStarted, CallState.AwaitingColleague),
+        new(CallState.Transferring, CallTrigger.ColleagueWaitStarted, CallState.AwaitingColleague),
+        new(CallState.AwaitingColleague, CallTrigger.Resume,            CallState.Active),
+        new(CallState.AwaitingColleague, CallTrigger.Hold,              CallState.Held),
+        new(CallState.AwaitingColleague, CallTrigger.TransferCompleted, CallState.Terminated),
+        new(CallState.AwaitingColleague, CallTrigger.HangUp,            CallState.Terminated),
+        new(CallState.AwaitingColleague, CallTrigger.RemoteHangUp,      CallState.Terminated),
+
         // Guasti: da qualunque stato operativo si finisce terminati.
         new(CallState.Alerting, CallTrigger.Failed,            CallState.Terminated),
         new(CallState.Calling,  CallTrigger.Failed,            CallState.Terminated),
@@ -93,6 +110,7 @@ public static class CallStateMachine
         new(CallState.Held,     CallTrigger.Failed,            CallState.Terminated),
         new(CallState.Transferring, CallTrigger.Failed,        CallState.Terminated),
         new(CallState.Conferenced,  CallTrigger.Failed,        CallState.Terminated),
+        new(CallState.AwaitingColleague, CallTrigger.Failed,   CallState.Terminated),
     ];
 
     /// <summary>

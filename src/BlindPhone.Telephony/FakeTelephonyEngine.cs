@@ -231,6 +231,13 @@ public sealed class FakeTelephonyEngine : ITelephonyEngine
     /// <inheritdoc />
     public void PlayToRemote(string callId, short[] pcm, int sampleRate) { }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// In simulazione non c'è nessuno da far aspettare con la musica, ma la procedura deve
+    /// poter essere provata in formazione: l'attesa locale si dichiara riuscita.
+    /// </remarks>
+    public bool BeginLocalHold(string callId, HoldAudio audio) => _calls.ContainsKey(callId);
+
     // -----------------------------------------------------------------------
     // Messaggi istantanei
     // -----------------------------------------------------------------------

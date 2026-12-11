@@ -1098,6 +1098,9 @@
 
                 <!-- Riga dei colleghi: a zero quando non c'e' nessuno da sorvegliare. -->
                 <RowDefinition x:Name="ColleaguesRow" Height="*" />
+
+                <!-- Riga dei clienti in attesa del collega: a zero quando non aspetta nessuno. -->
+                <RowDefinition x:Name="WaitingRow" Height="0" />
             </Grid.RowDefinitions>
 
             <!--
@@ -1197,6 +1200,47 @@
                               ItemTemplate="{StaticResource ColleagueItemTemplate}"
                               KeyDown="OnColleaguesListKeyDown"
                               MouseDoubleClick="OnColleaguesDoubleClick" />
+                </DockPanel>
+            </Border>
+
+            <!--
+                I CLIENTI IN ATTESA DEL COLLEGA OCCUPATO.
+
+                COMPARE SOLO QUANDO QUALCUNO ASPETTA, e sparisce con l'ultimo: un elenco
+                vuoto sul percorso di navigazione costerebbe una tabulazione a ogni giro
+                per non dire nulla. Il tasto rapido parla anche a sezione assente.
+
+                I TASTI DELL'ELENCO SONO QUELLI DEL TASTIERINO, come nell'analisi: piu'
+                riprende il cliente, diviso chiude la sua chiamata, meno lo passa a un
+                altro interno. Invio e Canc fanno lo stesso di piu' e diviso, per chi
+                non ha il tastierino numerico. Vedi docs/ANALISI-ATTESA-SU-OCCUPATO.md.
+            -->
+            <Border Grid.Row="2" x:Name="WaitingSection" Style="{StaticResource Card}" Visibility="Collapsed">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top"
+                               x:Name="WaitingHeaderText"
+                               FontSize="{StaticResource FontBody}"
+                               FontWeight="Bold"
+                               Margin="{StaticResource SpaceStackTight}"
+                               Text="Clienti in attesa del collega"
+                               AutomationProperties.Name="Intestazione dell'elenco dei clienti in attesa del collega" />
+
+                    <ListView x:Name="WaitingList"
+                              BorderThickness="0"
+                              Background="Transparent"
+                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                              AutomationProperties.Name="Elenco dei clienti in attesa del collega occupato"
+                              AutomationProperties.HelpText="Usa le frecce per scorrere. Più o Invio riprende il cliente, diviso o Canc chiude la sua chiamata, meno lo passa a un altro interno."
+                              FontSize="{StaticResource FontBody}"
+                              SelectionMode="Single"
+                              ItemContainerStyle="{StaticResource WatchedItem}"
+                              KeyDown="OnWaitingListKeyDown">
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Style="{StaticResource ItemText}" Text="{Binding AccessibleText}" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
                 </DockPanel>
             </Border>
         </Grid>

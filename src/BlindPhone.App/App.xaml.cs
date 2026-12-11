@@ -1061,7 +1061,50 @@ public partial class App : Application
             sp.GetRequiredService<IClock>(),
             sp.GetRequiredService<ILogger<TransferOrchestrator>>(),
             sp.GetRequiredService<PresenceMonitorService>(),
-            sp.GetRequiredService<IntrusionMonitor>()));
+            sp.GetRequiredService<IntrusionMonitor>(),
+            sp.GetRequiredService<ColleagueWaitService>()));
+
+        // Attesa su interno occupato: il cliente destinato a un collega occupato resta in
+        // attesa con musica e messaggio e passa al collega appena si libera. Spenta di
+        // partenza; la configura il tecnico nella scheda «Attesa su occupato». Le opzioni
+        // sono un'istanza sola, che LiveSettingsApplier aggiorna a ogni salvataggio.
+        services.AddSingleton(sp =>
+        {
+            var options = new ColleagueWaitOptions();
+            settings.ColleagueWait.ApplyTo(options);
+            return options;
+        });
+
+        services.AddSingleton(sp => new HoldAudioSource(
+            sp.GetRequiredService<RemoteVoice>(),
+            sp.GetRequiredService<ILogger<HoldAudioSource>>()));
+
+        services.AddSingleton(sp => new RelayLineHost(
+            sp, settingsService, sp.GetRequiredService<ILogger<RelayLineHost>>()));
+
+        services.AddSingleton(sp =>
+        {
+            var relay = sp.GetRequiredService<RelayLineHost>();
+
+            var wait = new ColleagueWaitService(
+                sp.GetRequiredService<ITelephonyEngine>(),
+                sp.GetRequiredService<CallSessionManager>(),
+                sp.GetRequiredService<IAnnouncer>(),
+                sp.GetRequiredService<ColleagueWaitOptions>(),
+                sp.GetRequiredService<HoldAudioSource>(),
+                relay,
+                sp.GetRequiredService<PresenceMonitorService>(),
+                sp.GetRequiredService<IClock>(),
+                sp.GetRequiredService<ILogger<ColleagueWaitService>>())
+            {
+                // L'interno dell'operatore, a cui tornano i clienti dall'appoggio.
+                OperatorExtension = () => settingsService.Current.ActiveSipAccount.Username,
+            };
+
+            relay.HasCustomers = () => wait.Customers.Any(c => c.Place == Core.Domain.WaitPlace.Appoggio);
+            wait.CustomersChanged += (_, _) => relay.RetryPending();
+            return wait;
+        });
 
         // ------------------------------------------------------------------
         // Centralino
@@ -1614,6 +1657,7 @@ public partial class App : Application
         var queue = Services.GetRequiredService<QueueMonitorService>();
         var shift = Services.GetRequiredService<ShiftBoardService>();
         var oneWayAudio = Services.GetRequiredService<OneWayAudioMonitor>();
+        var colleagueWait = Services.GetRequiredService<ColleagueWaitService>();
         var telephony = Services.GetRequiredService<ITelephonyEngine>();
         var logSwitch = Services.GetRequiredService<LogLevelSwitch>();
 
@@ -1636,6 +1680,9 @@ public partial class App : Application
             // essere consegnati nello stesso ciclo, non nel successivo.
             transfer.Pump(now);
             calls.Pump(now);
+
+            // Richiamate del collega, passaggi e scadenze dei clienti in attesa.
+            colleagueWait.Pump(now);
 
             // Il segnale che dichiara l'ascolto durante un'inclusione. Sta nello
             // stesso ciclo di tutto cio' che nel prodotto si ripete: una sorgente di

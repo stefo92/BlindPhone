@@ -99,6 +99,16 @@ public enum HotkeyCommand
     /// <summary>Sposta il focus sull'elenco dei colleghi in turno.</summary>
     FocusColleagues,
 
+    /// <summary>
+    /// Sposta il focus sull'elenco dei clienti in attesa del collega occupato, e dice
+    /// quanti sono.
+    /// </summary>
+    /// <remarks>
+    /// Dall'elenco: più riprende il cliente, diviso chiude la sua chiamata, meno lo passa
+    /// a un altro interno. Vedi <see cref="Services.ColleagueWaitService"/>.
+    /// </remarks>
+    FocusWaitingCustomers,
+
     /// <summary>Apre la rubrica.</summary>
     OpenContacts,
 

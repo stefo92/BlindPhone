@@ -468,7 +468,7 @@
 
                     Collegamento      Account SIP, Centralino, Configurazione
                     Dispositivi       Audio, Cuffia
-                    Lavoro            Chiamate, Colleghi, Rubrica
+                    Lavoro            Chiamate, Attesa su occupato, Colleghi, Rubrica
                     Voce e tastiera   Accessibilità, Tasti rapidi
                     Assistenza        Diagnostica
 
@@ -1758,6 +1758,215 @@
                                 AutomationProperties.Name="Elimina subito tutte le chiamate dall'elenco"
                                 AutomationProperties.HelpText="Elimina perse, ricevute ed effettuate. L'operazione non si può annullare."
                                 Click="OnClearHistoryClick" />
+
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ======================== ATTESA SU OCCUPATO ======================== -->
+            <!--
+                LA COMPILA IL TECNICO, UNA VOLTA. Di partenza e' spenta, e una postazione
+                gia' installata si comporta come prima finche' qualcuno non sceglie una
+                modalita'. Vedi docs/ANALISI-ATTESA-SU-OCCUPATO.md.
+
+                Le voci sono divise in gruppi che lo screen reader annuncia entrando nel
+                primo campo, come nella scheda Account SIP. Le voci di rara modifica
+                (codici, cadenze, numero di riserva) stanno nel gruppo «Avanzate» e non
+                hanno un tasto di accesso: le lettere libere sono finite, e la casella
+                di ricerca le trova per nome.
+            -->
+            <TabItem x:Name="ColleagueWaitTab" Header="Attesa su occupato"
+                     AutomationProperties.Name="Attesa su interno occupato: il cliente aspetta il collega e passa appena si libera">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                    <StackPanel Margin="16">
+
+                        <TextBlock TextWrapping="Wrap"
+                                   Text="Quando trasferisci un cliente a un collega occupato, BlindPhone lo mette in attesa con musica e messaggio e lo passa al collega appena si libera, anche se il centralino non ha la coda su occupato. Il cliente entra in attesa da solo, appena il collega risulta occupato; il tasto di annullamento lo riprende nei primi dieci secondi, e l'elenco dei clienti in attesa si apre con Maiuscole F7, se non è stato cambiato."
+                                   AutomationProperties.Name="A cosa serve questa scheda" />
+
+                        <GroupBox Header="Modalità" Margin="0,14,0,0" AutomationProperties.Name="Modalità dell'attesa">
+                            <StackPanel Margin="8">
+                                <Label Target="{Binding ElementName=ColleagueWaitMode}" Content="_Modalità dell'attesa" />
+                                <ComboBox x:Name="ColleagueWaitMode" FontSize="16" MinHeight="36"
+                                          AutomationProperties.Name="Modalità dell'attesa su occupato"
+                                          AutomationProperties.HelpText="Spenta lascia tutto come prima. Sulla linea dell'operatore il cliente aspetta su questa postazione. Su un interno d'appoggio aspetta su un secondo interno che BlindPhone registra. Al centralino passa al codice di coda su occupato del centralino. Automatica usa l'interno d'appoggio se è registrato, altrimenti la linea dell'operatore."
+                                          SelectionChanged="OnColleagueWaitChanged">
+                                    <ComboBoxItem Tag="No" Content="Spenta: con il collega occupato il cliente torna in linea, come sempre" />
+                                    <ComboBoxItem Tag="Linea" Content="Sulla linea dell'operatore: il cliente aspetta su questa postazione" />
+                                    <ComboBoxItem Tag="Appoggio" Content="Su un interno d'appoggio: il cliente aspetta su un secondo interno di BlindPhone" />
+                                    <ComboBoxItem Tag="Centralino" Content="Al centralino: il cliente passa al codice di coda su occupato" />
+                                    <ComboBoxItem Tag="Auto" Content="Automatica: interno d'appoggio se registrato, altrimenti la linea dell'operatore" />
+                                </ComboBox>
+
+                                <TextBlock x:Name="ColleagueWaitHint"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"
+                                           Text=""
+                                           AutomationProperties.Name="Effetto della modalità scelta"
+                                           AutomationProperties.LiveSetting="Polite" />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitPbxPrefix}" Content="_Codice del centralino davanti all'interno, per la modalità Al centralino" />
+                                <TextBox x:Name="ColleagueWaitPbxPrefix"
+                                         AutomationProperties.Name="Codice del centralino davanti all'interno"
+                                         AutomationProperties.HelpText="Il codice che il centralino usa per mettere in coda su un interno occupato, per esempio asterisco 5. BlindPhone compone il codice seguito dall'interno del collega." />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Interno d'appoggio" Margin="0,14,0,0" AutomationProperties.Name="Interno d'appoggio, per le modalità Su un interno d'appoggio e Automatica">
+                            <StackPanel Margin="8">
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="Un interno in più, creato sul centralino solo per l'attesa: BlindPhone lo registra accanto a quello dell'operatore, con lo stesso server, e non apre né microfono né cuffia."
+                                           AutomationProperties.Name="Che cos'è l'interno d'appoggio" />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitRelayExtension}" Content="_Interno d'appoggio" Margin="0,8,0,0" />
+                                <TextBox x:Name="ColleagueWaitRelayExtension"
+                                         AutomationProperties.Name="Numero dell'interno d'appoggio"
+                                         AutomationProperties.HelpText="È anche il nome utente SIP. Deve essere diverso dall'interno dell'operatore."
+                                         TextChanged="OnColleagueWaitTextChanged" />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitRelayAuthId}" Content="Nome per l'a_utenticazione, se diverso dall'interno" />
+                                <TextBox x:Name="ColleagueWaitRelayAuthId"
+                                         AutomationProperties.Name="Nome per l'autenticazione dell'interno d'appoggio"
+                                         AutomationProperties.HelpText="Lascia vuoto se il centralino autentica con il numero dell'interno." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitRelayPassword}" Content="_Password dell'interno d'appoggio" />
+                                <PasswordBox x:Name="ColleagueWaitRelayPassword"
+                                             AutomationProperties.Name="Password dell'interno d'appoggio"
+                                             AutomationProperties.HelpText="Si conserva cifrata come le password degli account, legata al server dell'account in uso." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitRelayPort}" Content="P_orta locale dell'interno d'appoggio, zero per sceglierla in automatico" />
+                                <TextBox x:Name="ColleagueWaitRelayPort"
+                                         AutomationProperties.Name="Porta locale della segnalazione per l'interno d'appoggio"
+                                         AutomationProperties.HelpText="Deve essere diversa da quella dell'account. Zero lascia la scelta al sistema." />
+
+                                <TextBlock x:Name="ColleagueWaitRelayStatus"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0"
+                                           FontWeight="Bold"
+                                           Text=""
+                                           AutomationProperties.Name="Stato dell'interno d'appoggio"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Quando il collega si libera" Margin="0,14,0,0" AutomationProperties.Name="Quando il collega si libera">
+                            <StackPanel Margin="8">
+                                <Label Target="{Binding ElementName=ColleagueWaitFreeDetection}" Content="Come capire che il collega si è li_berato" />
+                                <ComboBox x:Name="ColleagueWaitFreeDetection" FontSize="16" MinHeight="36"
+                                          AutomationProperties.Name="Come capire che il collega si è liberato"
+                                          AutomationProperties.HelpText="Lo stato dal centralino arriva subito ma non tutti i centralini lo danno; la richiamata funziona sempre: BlindPhone chiama l'interno in silenzio e guarda se squilla o è occupato.">
+                                    <ComboBoxItem Tag="Auto" Content="Automatico: lo stato dal centralino se c'è, altrimenti la richiamata" />
+                                    <ComboBoxItem Tag="Blf" Content="Stato dal centralino, con una richiamata di controllo" />
+                                    <ComboBoxItem Tag="Richiamata" Content="Solo richiamando l'interno" />
+                                </ComboBox>
+
+                                <Label Target="{Binding ElementName=ColleagueWaitProbeSeconds}" Content="Ogni quanti secondi _richiamare il collega" />
+                                <TextBox x:Name="ColleagueWaitProbeSeconds"
+                                         AutomationProperties.Name="Intervallo fra due richiamate del collega, in secondi"
+                                         AutomationProperties.HelpText="Fra 5 e 600 secondi. Venti è il valore consigliato." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitControlProbeSeconds}" Content="Con lo stato dal centralino, ogni quanti secondi la richiamata di con_trollo" />
+                                <TextBox x:Name="ColleagueWaitControlProbeSeconds"
+                                         AutomationProperties.Name="Intervallo della richiamata di controllo, in secondi"
+                                         AutomationProperties.HelpText="Fra 10 e 3600 secondi. Serve a non restare in attesa per sempre se il centralino smette di mandare lo stato." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitToneOnly}" Content="Interni da sorvegliare solo richiama_ndoli, separati da virgole" />
+                                <TextBox x:Name="ColleagueWaitToneOnly"
+                                         AutomationProperties.Name="Interni da sorvegliare solo con la richiamata"
+                                         AutomationProperties.HelpText="Per i telefoni il cui stato dal centralino non è affidabile, per esempio i cordless. Vuoto per nessuno." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitHandOver}" Content="Quando passare il cliente al coll_ega" />
+                                <ComboBox x:Name="ColleagueWaitHandOver" FontSize="16" MinHeight="36"
+                                          AutomationProperties.Name="Quando passare il cliente al collega"
+                                          AutomationProperties.HelpText="Allo squillo il cliente è del collega appena il suo telefono suona. Alla risposta passa quando il collega risponde. Con annuncio il collega sente prima chi lo cerca.">
+                                    <ComboBoxItem Tag="Squillo" Content="Allo squillo: il cliente passa appena il telefono del collega suona" />
+                                    <ComboBoxItem Tag="Risposta" Content="Alla risposta: il cliente passa quando il collega risponde" />
+                                    <ComboBoxItem Tag="Annuncio" Content="Con annuncio: il collega sente chi lo cerca, poi il cliente passa" />
+                                </ComboBox>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Che cosa sente il cliente" Margin="0,14,0,0" AutomationProperties.Name="Che cosa sente il cliente in attesa">
+                            <StackPanel Margin="8">
+                                <Label Target="{Binding ElementName=ColleagueWaitMessage}" Content="_Frase che il cliente sente in attesa" />
+                                <TextBox x:Name="ColleagueWaitMessage"
+                                         TextWrapping="Wrap"
+                                         AutomationProperties.Name="Frase che il cliente sente in attesa"
+                                         AutomationProperties.HelpText="La legge la voce degli avvisi per chi è in linea. Lasciala vuota per la frase predefinita." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitMessageSeconds}" Content="Ogni quanti secon_di ripetere la frase" />
+                                <TextBox x:Name="ColleagueWaitMessageSeconds"
+                                         AutomationProperties.Name="Intervallo fra due ripetizioni della frase, in secondi"
+                                         AutomationProperties.HelpText="Fra 10 e 600 secondi." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitMusicFile}" Content="File della musica, vuoto per la melodia di BlindP_hone" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="ColleagueWaitMusicFile"
+                                             AutomationProperties.Name="Percorso del file WAV della musica d'attesa"
+                                             AutomationProperties.HelpText="Un file WAV. Vuoto usa la melodia di BlindPhone, generata dal programma e senza diritti d'autore. Un file che non si legge fa tornare alla melodia di BlindPhone." />
+                                    <Button Grid.Column="1" x:Name="BrowseHoldMusicButton" Content="Sfo_glia..."
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="Scegli il file WAV della musica d'attesa"
+                                            Click="OnBrowseHoldMusicClick" />
+                                </Grid>
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Se il collega non si libera" Margin="0,14,0,0" AutomationProperties.Name="Se il collega non si libera">
+                            <StackPanel Margin="8">
+                                <Label Target="{Binding ElementName=ColleagueWaitMaxSeconds}" Content="Dopo _quanti secondi l'attesa scade" />
+                                <TextBox x:Name="ColleagueWaitMaxSeconds"
+                                         AutomationProperties.Name="Durata massima dell'attesa, in secondi"
+                                         AutomationProperties.HelpText="Fra 30 e 3600 secondi. Cinque minuti è il valore consigliato." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitExpiry}" Content="Che cosa succede _alla scadenza" />
+                                <ComboBox x:Name="ColleagueWaitExpiry" FontSize="16" MinHeight="36"
+                                          AutomationProperties.Name="Che cosa succede alla scadenza dell'attesa"
+                                          AutomationProperties.HelpText="Il cliente torna all'operatore, che decide; oppure va alla segreteria del collega, con il codice indicato nel campo seguente."
+                                          SelectionChanged="OnColleagueWaitChanged">
+                                    <ComboBoxItem Tag="Ritorna" Content="Il cliente torna all'operatore" />
+                                    <ComboBoxItem Tag="Segreteria" Content="Il cliente va alla segreteria del collega" />
+                                </ComboBox>
+
+                                <Label Target="{Binding ElementName=ColleagueWaitVoicemailPrefix}" Content="Codice della segreteria, davanti all'interno" />
+                                <TextBox x:Name="ColleagueWaitVoicemailPrefix"
+                                         AutomationProperties.Name="Codice della segreteria davanti all'interno del collega"
+                                         AutomationProperties.HelpText="Serve solo se alla scadenza il cliente va alla segreteria." />
+                            </StackPanel>
+                        </GroupBox>
+
+                        <GroupBox Header="Avanzate" Margin="0,14,0,0" AutomationProperties.Name="Voci avanzate dell'attesa su occupato">
+                            <StackPanel Margin="8">
+                                <Label Target="{Binding ElementName=ColleagueWaitMaxWaiting}" Content="Quanti clienti possono aspettare insieme" />
+                                <TextBox x:Name="ColleagueWaitMaxWaiting"
+                                         AutomationProperties.Name="Numero massimo di clienti in attesa insieme"
+                                         AutomationProperties.HelpText="Fra 1 e 14. Oltre, il cliente torna all'operatore come prima." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitBusyCodes}" Content="Codici SIP che valgono come occupato, separati da virgole" />
+                                <TextBox x:Name="ColleagueWaitBusyCodes"
+                                         AutomationProperties.Name="Codici di risposta SIP che valgono come occupato"
+                                         AutomationProperties.HelpText="Di solito 486 e 600. Alcuni centralini rispondono 480 o 603 per un interno occupato." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitFallbackNumber}" Content="Numero a cui passare i clienti quando BlindPhone si chiude" />
+                                <TextBox x:Name="ColleagueWaitFallbackNumber"
+                                         AutomationProperties.Name="Numero a cui passare i clienti in attesa alla chiusura"
+                                         AutomationProperties.HelpText="Per esempio un collega o un gruppo di risposta. Se resta vuoto, alla chiusura di BlindPhone, dopo la conferma, le chiamate dei clienti in attesa si chiudono." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitBusyCadence}" Content="Cadenza del tono di occupato, secondi acceso e spento" />
+                                <TextBox x:Name="ColleagueWaitBusyCadence"
+                                         AutomationProperties.Name="Cadenza del tono di occupato"
+                                         AutomationProperties.HelpText="Due numeri separati da una barra, per esempio 0.5/0.5 come in Italia." />
+
+                                <Label Target="{Binding ElementName=ColleagueWaitRingbackCadence}" Content="Cadenza del tono di libero, secondi acceso e spento" />
+                                <TextBox x:Name="ColleagueWaitRingbackCadence"
+                                         AutomationProperties.Name="Cadenza del tono di libero"
+                                         AutomationProperties.HelpText="Due numeri separati da una barra, per esempio 1/4 come in Italia." />
+                            </StackPanel>
+                        </GroupBox>
 
                     </StackPanel>
                 </ScrollViewer>
