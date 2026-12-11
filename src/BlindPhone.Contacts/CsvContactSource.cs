@@ -409,7 +409,18 @@ public sealed record CsvColumnMapping
 /// </remarks>
 public sealed class CsvContactSource : IContactSource
 {
-    private readonly string _path;
+    /// <summary>Percorso del file, oppure <c>null</c> se il contenuto è in memoria.</summary>
+    private readonly string? _path;
+
+    /// <summary>Apre il contenuto dall'inizio, a ogni lettura.</summary>
+    /// <remarks>
+    /// Un file sul disco oppure un contenuto in memoria: la rubrica cifrata si decifra
+    /// in memoria e non deve passare da un file in chiaro solo perché questa classe
+    /// sappia leggerla.
+    /// </remarks>
+    private readonly Func<Stream> _open;
+
+    private readonly string _name;
     private readonly CsvColumnMapping _mapping;
     private readonly ILogger<CsvContactSource> _log;
     private readonly Encoding _encoding;
@@ -432,14 +443,71 @@ public sealed class CsvContactSource : IContactSource
         string? delimiter = null,
         ILogger<CsvContactSource>? logger = null,
         bool hasHeaderRecord = true)
+        : this(path, () => OpenFile(path), $"CSV: {Path.GetFileName(path)}", mapping, encoding, delimiter, logger, hasHeaderRecord)
+    {
+    }
+
+    private CsvContactSource(
+        string? path,
+        Func<Stream> open,
+        string name,
+        CsvColumnMapping mapping,
+        Encoding? encoding,
+        string? delimiter,
+        ILogger<CsvContactSource>? logger,
+        bool hasHeaderRecord)
     {
         _path = path;
+        _open = open;
+        _name = name;
         _mapping = mapping;
         _log = logger ?? NullLogger<CsvContactSource>.Instance;
-        _encoding = encoding ?? DetectEncoding(path);
-        _delimiter = delimiter ?? DetectDelimiter(path, _encoding);
+        _encoding = encoding ?? DetectEncoding(open);
+        _delimiter = delimiter ?? DetectDelimiter(open, _encoding);
         _hasHeaderRecord = hasHeaderRecord;
     }
+
+    /// <summary>
+    /// Sorgente da un contenuto già in memoria, con la riga dei titoli.
+    /// </summary>
+    /// <param name="content">
+    /// Il contenuto del CSV. Non viene copiato: resta di chi chiama, che non deve
+    /// azzerarlo finché la sorgente serve.
+    /// </param>
+    /// <param name="name">Nome della sorgente, pronunciato e scritto come provenienza delle voci.</param>
+    /// <param name="mapping">Mappatura delle colonne.</param>
+    /// <param name="logger">Log diagnostico.</param>
+    /// <remarks>
+    /// Serve alla rubrica cifrata di BlindPhone, che si decifra in memoria: scriverla in
+    /// chiaro in un file temporaneo per poterla leggere da qui annullerebbe la cifratura.
+    /// </remarks>
+    public static CsvContactSource FromContent(
+        byte[] content,
+        string name,
+        CsvColumnMapping mapping,
+        ILogger<CsvContactSource>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        return new CsvContactSource(
+            path: null,
+            () => new MemoryStream(content, writable: false),
+            name,
+            mapping,
+            encoding: null,
+            delimiter: null,
+            logger,
+            hasHeaderRecord: true);
+    }
+
+    /// <summary>Apre il file in sola lettura, lasciandolo leggere anche agli altri.</summary>
+    /// <remarks>
+    /// È la condivisione con cui lo apriva <see cref="StreamReader(string, Encoding)"/>:
+    /// un file aperto in Excel continua a non lasciarsi leggere, e il motivo lo dice
+    /// <see cref="ContactFileErrors"/>.
+    /// </remarks>
+    private static FileStream OpenFile(string path)
+        => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 
     /// <summary>
     /// Il file dichiara i titoli delle colonne nella prima riga.
@@ -451,7 +519,7 @@ public sealed class CsvContactSource : IContactSource
     private readonly bool _hasHeaderRecord;
 
     /// <inheritdoc />
-    public string Name => $"CSV: {Path.GetFileName(_path)}";
+    public string Name => _name;
 
     /// <summary>
     /// Nome sotto cui vengono archiviati i numeri brevi del file.
@@ -513,8 +581,8 @@ public sealed class CsvContactSource : IContactSource
     /// </remarks>
     public static CsvLayout Inspect(string path, bool? hasHeaderRecord = null)
     {
-        var encoding = DetectEncoding(path);
-        var delimiter = DetectDelimiter(path, encoding);
+        var encoding = DetectEncoding(() => OpenFile(path));
+        var delimiter = DetectDelimiter(() => OpenFile(path), encoding);
 
         var prime = ReadFirstRows(path, encoding, delimiter, 2);
 
@@ -611,8 +679,8 @@ public sealed class CsvContactSource : IContactSource
     /// </remarks>
     public static IReadOnlyList<string> ReadHeaders(string path)
     {
-        var encoding = DetectEncoding(path);
-        var delimiter = DetectDelimiter(path, encoding);
+        var encoding = DetectEncoding(() => OpenFile(path));
+        var delimiter = DetectDelimiter(() => OpenFile(path), encoding);
 
         using var reader = new StreamReader(path, encoding);
         using var csv = new CsvReader(reader, BuildConfiguration(delimiter));
@@ -636,7 +704,7 @@ public sealed class CsvContactSource : IContactSource
     {
         var contacts = new List<Contact>();
 
-        using var reader = new StreamReader(_path, _encoding);
+        using var reader = new StreamReader(_open(), _encoding);
         using var csv = new CsvReader(reader, BuildConfiguration(_delimiter, _hasHeaderRecord));
 
         // SENZA INTESTAZIONE LA PRIMA RIGA E' UN CONTATTO, NON UN TITOLO.
@@ -750,7 +818,7 @@ public sealed class CsvContactSource : IContactSource
     {
         var contacts = new List<Contact>();
 
-        using var reader = new StreamReader(_path, _encoding);
+        using var reader = new StreamReader(_open(), _encoding);
         using var csv = new CsvReader(reader, BuildConfiguration(_delimiter, _hasHeaderRecord));
 
         if (_hasHeaderRecord)
@@ -808,7 +876,14 @@ public sealed class CsvContactSource : IContactSource
                 ? csv.GetField(column)
                 : csv.GetField(int.Parse(column, CultureInfo.InvariantCulture) - 1);
 
-            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (string.IsNullOrWhiteSpace(value)) return null;
+
+            // L'apostrofo davanti a "=", "+", "-" e "@" e' quello che l'esportazione
+            // mette per non far eseguire formule a Excel: tolto qui, esportare e
+            // reimportare non cambia i dati. Vedi ContactCsvExport.GuardFormula.
+            var senzaProtezione = ContactCsvExport.UnguardFormula(value.Trim()).Trim();
+
+            return senzaProtezione.Length == 0 ? null : senzaProtezione;
         }
         catch (Exception)
         {
@@ -821,7 +896,7 @@ public sealed class CsvContactSource : IContactSource
     /// <inheritdoc />
     public async Task<SourceTestResult> TestAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(_path)) return new SourceTestResult(false, "File non trovato");
+        if (_path is not null && !File.Exists(_path)) return new SourceTestResult(false, "File non trovato");
 
         try
         {
@@ -858,19 +933,23 @@ public sealed class CsvContactSource : IContactSource
     /// come UTF-8 produce cognomi con caratteri illeggibili che la sintesi vocale
     /// pronuncia in modo incomprensibile.
     /// </remarks>
-    private static Encoding DetectEncoding(string path)
+    private static Encoding DetectEncoding(Func<Stream> open)
     {
         try
         {
-            var buffer = new byte[4];
-            using var stream = File.OpenRead(path);
-            var read = stream.Read(buffer, 0, 4);
+            byte[] content;
 
-            if (read >= 3 && buffer[0] == 0xEF && buffer[1] == 0xBB && buffer[2] == 0xBF) return Encoding.UTF8;
+            using (var stream = open())
+            using (var copia = new MemoryStream())
+            {
+                stream.CopyTo(copia);
+                content = copia.ToArray();
+            }
+
+            if (content.Length >= 3 && content[0] == 0xEF && content[1] == 0xBB && content[2] == 0xBF) return Encoding.UTF8;
 
             // Senza BOM si verifica se il contenuto e' UTF-8 valido; in caso
             // contrario si ricade sulla codifica ANSI occidentale.
-            var content = File.ReadAllBytes(path);
             var strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
 
             try
@@ -891,11 +970,11 @@ public sealed class CsvContactSource : IContactSource
     }
 
     /// <summary>Rileva il delimitatore contando le occorrenze nella riga di intestazione.</summary>
-    private static string DetectDelimiter(string path, Encoding encoding)
+    private static string DetectDelimiter(Func<Stream> open, Encoding encoding)
     {
         try
         {
-            using var reader = new StreamReader(path, encoding);
+            using var reader = new StreamReader(open(), encoding);
             var header = reader.ReadLine();
             if (string.IsNullOrWhiteSpace(header)) return ";";
 

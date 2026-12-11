@@ -2299,7 +2299,7 @@
                                          PreviewKeyDown="OnCsvPathPreviewKeyDown"
                                          LostFocus="OnCsvPathLostFocus"
                                          AutomationProperties.Name="Percorso del file da importare"
-                                         AutomationProperties.HelpText="Scrivi il percorso e premi Invio, oppure usa il pulsante Sfoglia: il file viene analizzato da solo e le colonne abbinate." />
+                                         AutomationProperties.HelpText="Scrivi il percorso e premi Invio, oppure usa il pulsante Sfoglia: il file viene analizzato da solo e le colonne abbinate. Per una rubrica cifrata di BlindPhone viene chiesta la password." />
 
                                 <Button Grid.Column="1" x:Name="BrowseCsvButton" Content="S_foglia"
                                         Margin="8,0,0,0"
@@ -2494,6 +2494,25 @@
                                     AutomationProperties.Name="Elimina tutti i contatti dall'archivio locale"
                                     Click="OnClearContactsClick" />
                         </StackPanel>
+
+                        <!--
+                            ESPORTAZIONE
+
+                            Fuori dai passi numerati dell'importazione, perche' non ne e'
+                            uno: si esporta quello che c'e' in rubrica, da qualunque
+                            provenienza arrivi, senza preparare niente sopra. Sta in
+                            fondo alla scheda perche' e' la cosa che si fa piu' di rado.
+                        -->
+                        <TextBlock Text="Esportazione" FontWeight="Bold" FontSize="16" Margin="0,24,0,6" />
+
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Opacity="0.85"
+                                   Text="Salva tutta la rubrica in un file: cifrato, per portarla su un'altra postazione con BlindPhone, oppure in chiaro, per aprirla con Excel." />
+
+                        <Button x:Name="ExportContactsButton" Content="Es_porta la rubrica..."
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="Esporta la rubrica in un file"
+                                AutomationProperties.HelpText="Chiede se cifrare il file con una password, poi dove salvarlo. Preferiti, numeri rapidi, VIP e «non trasferire» restano sulla postazione e non vengono esportati."
+                                Click="OnExportContactsClick" />
 
                     </StackPanel>
                 </ScrollViewer>
