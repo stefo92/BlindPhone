@@ -3752,12 +3752,12 @@ public partial class SettingsWindow : Window
                 Enabled = TelemetryEnabled.IsChecked == true,
             },
 
-            // Chi cambia la casella ha deciso da se', e la domanda del primo avvio non
-            // gli va piu' fatta: e' il caso di chi l'ha spenta qui prima che la
+            // Chi cambia la casella ha deciso da se', e l'accensione di partenza non gli
+            // va piu' applicata: e' il caso di chi l'ha spenta qui prima che la
             // postazione ricevesse un server. Chi salva senza toccarla non ha deciso
-            // niente, e la domanda resta com'era.
-            TelemetryConsentAsked = current.TelemetryConsentAsked
-                                    || (TelemetryEnabled.IsChecked == true) != current.Telemetry.Enabled,
+            // niente, e il ricordo resta com'era.
+            TelemetryDefaultApplied = current.TelemetryDefaultApplied
+                                      || (TelemetryEnabled.IsChecked == true) != current.Telemetry.Enabled,
             Updates = current.Updates with
             {
                 ServerUrl = UpdateServerUrl.Text.Trim(),

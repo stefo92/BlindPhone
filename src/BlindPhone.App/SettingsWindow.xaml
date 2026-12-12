@@ -3423,9 +3423,9 @@
                             c'e' quello dell'autore; se qualcuno lo toglie la casella si
                             spunta lo stesso, e non parte niente.
 
-                            E' la stessa scelta della domanda del primo avvio
-                            (TelemetryConsentWindow): cambiare la casella qui vale come
-                            una risposta, e la domanda non viene piu' fatta.
+                            Accesa di partenza: la spunta l'avvio, una volta sola
+                            (AppSettings.ApplyTelemetryDefault). Cambiarla qui e' una
+                            scelta dell'operatore, e l'avvio non la tocca piu'.
 
                             Che cosa parte, una voce per una, lo legge la guida, e lo legge
                             dallo stesso catalogo che decide che cosa puo' partire: i due
@@ -3437,7 +3437,7 @@
                         <CheckBox x:Name="TelemetryEnabled"
                                   Content="Invia s_tatistiche d'uso anonime"
                                   AutomationProperties.Name="Invia statistiche d'uso anonime"
-                                  AutomationProperties.HelpText="Spenta di partenza. È la stessa scelta che BlindPhone chiede una volta al primo avvio. La riga che segue dice dove andrebbero. Spegnendola, la postazione dimentica il proprio identificativo e quello che non era ancora partito."
+                                  AutomationProperties.HelpText="Accesa di partenza. La riga che segue dice dove vanno. Spegnendola, la postazione dimentica il proprio identificativo e quello che non era ancora partito, e restano spente."
                                   Checked="OnTelemetryEnabledChanged"
                                   Unchecked="OnTelemetryEnabledChanged" />
 

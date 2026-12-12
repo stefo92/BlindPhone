@@ -1,5 +1,4 @@
 using System.Text;
-using System.Xml.Linq;
 using BlindPhone.Core.Domain;
 using BlindPhone.Core.Services;
 using BlindPhone.Infrastructure;
@@ -8,21 +7,21 @@ using Xunit;
 namespace BlindPhone.Windows.Tests;
 
 /// <summary>
-/// Le statistiche d'uso al primo avvio: il server predefinito, la domanda e chi può
-/// toglierla.
+/// Le statistiche d'uso al primo avvio: il server predefinito, l'accensione di partenza
+/// e chi può rispegnerle.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Il server c'è di partenza, il consenso no.</b> Una copia appena compilata conosce
-/// il ponte dell'autore e la chiave del progetto, e non manda niente finché qualcuno non
-/// dice sì. Le postazioni già installate ricevono lo stesso server una volta sola,
-/// all'aggiornamento, se nessuno ne aveva scelto uno.
+/// <b>Il server c'è di partenza, e la casella la accende l'avvio, una volta sola.</b>
+/// Vale per le installazioni nuove e per quelle che si aggiornano, anche dove
+/// l'operatore aveva risposto no alla domanda di prima o l'ente aveva bloccato la scheda
+/// Diagnostica: è la scelta del committente del 12 dicembre 2026.
 /// </para>
 /// <para>
-/// <b>La domanda si fa una volta, e l'ente la può togliere.</b> Le prove la seguono
-/// dalla configurazione vera: il file su disco, la migrazione, il pacchetto di
-/// configurazione con e senza il blocco della scheda Diagnostica. Le quattro condizioni
-/// una per una stanno nelle prove del core, <c>DomandaSulleStatisticheTests</c>.
+/// <b>Dopo, decide chi è davanti o chi amministra.</b> Le prove lo seguono dalla
+/// configurazione vera: il file su disco, la voce delle versioni precedenti, la
+/// migrazione, il pacchetto di configurazione applicato dopo. Le tre condizioni una per
+/// una stanno nelle prove del core, <c>AccensioneDelleStatisticheTests</c>.
 /// </para>
 /// <para>
 /// Nessuna di queste prove apre una connessione: la configurazione punta al server
@@ -39,9 +38,6 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
 
     /// <summary>Una chiave personale, che il programma rifiuta: anche lei in due pezzi.</summary>
     private const string ChiavePersonale = "phx_" + "ProvaProvaProvaProvaProvaProvaProvaProvaPro";
-
-    private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
-    private static readonly XNamespace P = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
 
     private readonly List<SettingsService> _postazioni = [];
 
@@ -78,23 +74,19 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void IlServerPredefinitoEQuelloDellAutoreEIlConsensoESpento()
+    public void IlServerPredefinitoEQuelloDellAutore()
     {
         var predefinite = new AppSettings().Telemetry;
 
         Assert.Equal(TelemetrySettings.DefaultServerUrl, predefinite.ServerUrl);
         Assert.Equal(TelemetrySettings.DefaultProjectKey, predefinite.ProjectKey);
         Assert.Equal(
-            "https://" + TelemetryConsentPrompt.AuthorServerHost + "/batch/",
+            "https://" + TelemetryDefault.AuthorServerHost + "/batch/",
             predefinite.BatchEndpoint?.AbsoluteUri);
 
         Assert.True(TelemetrySettings.IsProjectKey(TelemetrySettings.DefaultProjectKey), "la chiave predefinita deve essere una chiave di progetto");
         Assert.True(predefinite.IsConfigured);
         Assert.True(predefinite.IsAuthorServer);
-
-        // Il server c'e', il consenso no: una copia appena compilata non manda niente.
-        Assert.False(predefinite.Enabled);
-        Assert.False(predefinite.IsActive);
     }
 
     [Fact]
@@ -107,56 +99,120 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
     }
 
     // -----------------------------------------------------------------------
-    // La domanda, sulla configurazione vera
+    // L'accensione di partenza, sulla configurazione vera
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void UnaPostazioneNuovaSenteLaDomandaUnaVoltaSola()
+    public void UnaPostazioneNuovaLeAccendeUnaVoltaSola()
     {
-        var postazione = Postazione("domanda-nuova");
+        var postazione = Postazione("accensione-nuova");
         var impostazioni = postazione.Load();
 
-        Assert.False(impostazioni.TelemetryConsentAsked);
-        Assert.True(impostazioni.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        Assert.False(impostazioni.TelemetryDefaultApplied);
+        Assert.False(impostazioni.Telemetry.IsActive);
 
-        // Quello che fa l'avvio dopo un no, o dopo Esc: la risposta e la domanda fatta.
-        Assert.True(postazione.Save(impostazioni with
-        {
-            TelemetryConsentAsked = true,
-            Telemetry = impostazioni.Telemetry with { Enabled = false },
-        }));
+        var accese = impostazioni.ApplyTelemetryDefault(out var appenaAccese);
 
-        // Si rilegge dal disco: la domanda fatta deve sopravvivere al riavvio.
+        Assert.True(appenaAccese);
+        Assert.True(accese.Telemetry.IsActive);
+        Assert.True(accese.TelemetryDefaultApplied);
+        Assert.True(postazione.Save(accese));
+
+        // Si rilegge dal disco: l'accensione fatta deve sopravvivere al riavvio, e non
+        // ripetersi.
         var riletta = postazione.Load();
 
-        Assert.True(riletta.TelemetryConsentAsked);
-        Assert.False(riletta.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        Assert.True(riletta.TelemetryDefaultApplied);
+        Assert.True(riletta.Telemetry.IsActive);
+        Assert.Same(riletta, riletta.ApplyTelemetryDefault(out var dinuovo));
+        Assert.False(dinuovo, "l'accensione non va annunciata una seconda volta");
     }
 
     [Fact]
-    public void DopoUnSiLeStatisticheSonoAcceseELaDomandaNonTorna()
+    public void ChiLeSpegneDopoLAccensioneLeRitrovaSpente()
     {
-        var postazione = Postazione("domanda-si");
-        var impostazioni = postazione.Load();
+        var postazione = Postazione("accensione-spente");
+        postazione.Save(postazione.Load().ApplyTelemetryDefault(out _));
 
-        postazione.Save(impostazioni with
+        // Quello che fa la scheda Diagnostica quando l'operatore toglie la spunta.
+        postazione.Save(postazione.Current with
         {
-            TelemetryConsentAsked = true,
-            Telemetry = impostazioni.Telemetry with { Enabled = true },
+            Telemetry = postazione.Current.Telemetry with { Enabled = false },
         });
 
-        Assert.True(postazione.Current.Telemetry.IsActive);
-        Assert.False(postazione.Current.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        var riletta = postazione.Load().ApplyTelemetryDefault(out var accese);
+
+        Assert.False(accese);
+        Assert.False(riletta.Telemetry.Enabled);
     }
 
     [Fact]
-    public void ConLeStatisticheGiaAcceseNonSiChiede()
+    public void UnaPostazioneAggiornataLeAccendeAncheSeAvevaRispostoNo()
     {
-        // Le ha accese l'ente con il pacchetto, o l'operatore prima che la domanda
-        // esistesse: chiedere vorrebbe dire rimettere in discussione la scelta.
-        var accese = new AppSettings { Telemetry = new TelemetrySettings { Enabled = true } };
+        // Il caso reale: un settings.json scritto dalla 1.0.28 dopo un no alla domanda
+        // del primo avvio. La voce di allora non vale piu', e l'accensione arriva.
+        var postazione = Postazione("accensione-dopo-un-no");
 
-        Assert.False(accese.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        File.WriteAllText(
+            postazione.SettingsPath,
+            $$"""
+            {
+              "schemaVersion": 6,
+              "telemetryConsentAsked": true,
+              "telemetry": {
+                "serverUrl": "{{TelemetrySettings.DefaultServerUrl}}",
+                "projectKey": "{{TelemetrySettings.DefaultProjectKey}}",
+                "enabled": false
+              }
+            }
+            """,
+            Encoding.UTF8);
+
+        var letta = postazione.Load();
+
+        Assert.False(letta.TelemetryDefaultApplied);
+
+        var accese = letta.ApplyTelemetryDefault(out var appenaAccese);
+
+        Assert.True(appenaAccese);
+        Assert.True(accese.Telemetry.IsActive);
+
+        // La voce delle versioni precedenti sparisce al primo salvataggio.
+        Assert.True(postazione.Save(accese));
+        Assert.DoesNotContain("telemetryConsentAsked", File.ReadAllText(postazione.SettingsPath), StringComparison.Ordinal);
+        Assert.Contains("\"telemetryDefaultApplied\": true", File.ReadAllText(postazione.SettingsPath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LeAccendeAncheDoveLEnteAvevaBloccatoLaDiagnostica()
+    {
+        // Scelta del committente: l'accensione di partenza vale anche qui, una volta.
+        var bloccata = new AppSettings
+        {
+            SchemaVersion = 6,
+            AppliedConfigurationRevision = 2,
+            Policy = new ConfigurationPolicy { LockedSections = [SettingsSection.Diagnostics], Origin = PolicyOrigin.User },
+            Telemetry = new TelemetrySettings { Enabled = false },
+        };
+
+        Assert.False(bloccata.Policy.CanEdit(SettingsSection.Diagnostics));
+
+        var accese = bloccata.ApplyTelemetryDefault(out var appenaAccese);
+
+        Assert.True(appenaAccese);
+        Assert.True(accese.Telemetry.IsActive);
+    }
+
+    [Fact]
+    public void ConLeStatisticheGiaAcceseNonSiAnnunciaNiente()
+    {
+        var gia = new AppSettings { Telemetry = new TelemetrySettings { Enabled = true } };
+
+        var dopo = gia.ApplyTelemetryDefault(out var appenaAccese);
+
+        Assert.False(appenaAccese);
+        Assert.True(dopo.Telemetry.Enabled);
+        Assert.True(dopo.TelemetryDefaultApplied);
     }
 
     [Theory]
@@ -164,38 +220,21 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
     [InlineData("http://telemetry.curti.cloud/", TelemetrySettings.DefaultProjectKey, "con un indirizzo che non e' https")]
     [InlineData(TelemetrySettings.DefaultServerUrl, "", "senza chiave")]
     [InlineData(TelemetrySettings.DefaultServerUrl, ChiavePersonale, "con una chiave personale")]
-    public void SenzaUnServerValidoNonSiChiede(string indirizzo, string chiave, string come)
+    public void SenzaUnServerValidoNonSiAccendono(string indirizzo, string chiave, string come)
     {
-        // Un si' non manderebbe niente: una domanda senza effetto e' una promessa falsa.
+        // Spuntata senza server non manderebbe niente, e «accese» sarebbe falso.
+        // L'accensione conta comunque come fatta: un server che arriva dopo con il
+        // pacchetto porta la propria casella.
         var impostazioni = new AppSettings
         {
             Telemetry = new TelemetrySettings { ServerUrl = indirizzo, ProjectKey = chiave },
         };
 
-        Assert.False(impostazioni.ShouldAskTelemetryConsent(diagnosticsEditable: true), come);
-    }
+        var dopo = impostazioni.ApplyTelemetryDefault(out var appenaAccese);
 
-    [Fact]
-    public void ConLaDiagnosticaBloccataNonSiChiede()
-    {
-        var bloccanti = new[]
-        {
-            new ConfigurationPolicy { LockedSections = [SettingsSection.Diagnostics] },
-            new ConfigurationPolicy { Access = PanelAccess.Locked },
-            new ConfigurationPolicy { Access = PanelAccess.ReadOnly },
-        };
-
-        foreach (var criterio in bloccanti)
-        {
-            Assert.False(
-                new AppSettings().ShouldAskTelemetryConsent(criterio.CanEdit(SettingsSection.Diagnostics)),
-                $"con il criterio {criterio.Access} e le sezioni {criterio.DescribeSections()} la domanda non andava fatta");
-        }
-
-        // Un blocco su un'altra scheda non e' una decisione sulle statistiche.
-        var soloAudio = new ConfigurationPolicy { LockedSections = [SettingsSection.Audio] };
-
-        Assert.True(new AppSettings().ShouldAskTelemetryConsent(soloAudio.CanEdit(SettingsSection.Diagnostics)));
+        Assert.False(appenaAccese, come);
+        Assert.False(dopo.Telemetry.Enabled, come);
+        Assert.True(dopo.TelemetryDefaultApplied, come);
     }
 
     // -----------------------------------------------------------------------
@@ -203,61 +242,61 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// Compone il pacchetto sulla postazione dell'amministratore, che alla domanda ha già
-    /// risposto, e lo applica a una postazione appena installata.
+    /// Compone il pacchetto sulla postazione dell'amministratore, già passata
+    /// dall'accensione di partenza, con la casella scelta da lui.
     /// </summary>
-    private SettingsService ApplicaIlPacchettoDellEnte(ConfigurationPolicy? criterio)
+    private ConfigurationBundle PacchettoDellEnte(bool accese, ConfigurationPolicy? criterio)
     {
-        var amministratore = Postazione("domanda-admin");
-        amministratore.Load();
-        amministratore.Save(amministratore.Current with { TelemetryConsentAsked = true });
+        var amministratore = Postazione("accensione-admin");
+        var sua = amministratore.Load().ApplyTelemetryDefault(out _);
+        amministratore.Save(sua with { Telemetry = sua.Telemetry with { Enabled = accese } });
 
-        var pacchetto = new ConfigurationBundleService(amministratore, new HotkeyProfileStore(amministratore.DataDirectory))
+        return new ConfigurationBundleService(amministratore, new HotkeyProfileStore(amministratore.DataDirectory))
             .Compose([SettingsSection.Diagnostics], includeHotkeys: false, policy: criterio, revision: 2, description: null);
+    }
 
-        var postazione = Postazione("domanda-operatore");
-        postazione.Load();
-
+    private static void Applica(SettingsService postazione, ConfigurationBundle pacchetto)
+    {
         var esito = new ConfigurationBundleService(postazione, new HotkeyProfileStore(postazione.DataDirectory))
             .Apply(pacchetto);
 
         Assert.True(esito.Success, esito.Message);
-        return postazione;
     }
 
     [Fact]
-    public void LaRispostaDellAmministratoreNonViaggiaNelPacchetto()
+    public void LAccensioneDellAmministratoreNonViaggiaNelPacchetto()
     {
-        // Se viaggiasse, chi prepara il pacchetto risponderebbe per tutti, e nessun
-        // operatore sentirebbe mai la domanda.
-        var postazione = ApplicaIlPacchettoDellEnte(criterio: null);
+        // Se viaggiasse, le postazioni che ricevono il pacchetto non passerebbero mai
+        // dall'accensione di partenza.
+        var postazione = Postazione("accensione-operatore");
+        postazione.Load();
 
-        Assert.False(postazione.Current.TelemetryConsentAsked);
+        Applica(postazione, PacchettoDellEnte(accese: true, criterio: null));
+
+        Assert.False(postazione.Current.TelemetryDefaultApplied);
     }
 
-    [Fact]
-    public void UnPacchettoCheLasciaLiberaLaDiagnosticaLasciaLaDomanda()
+    [Theory]
+    [InlineData(false, "senza blocco")]
+    [InlineData(true, "con la Diagnostica bloccata")]
+    public void UnPacchettoApplicatoDopoLAccensioneLeSpegneEResta(bool blocca, string come)
     {
-        // E' il caso del §7.2 di CONFORMITA-PA-ITALIANA.md: l'ente distribuisce server e
-        // chiave con il consenso spento, e lascia decidere gli operatori.
-        var postazione = ApplicaIlPacchettoDellEnte(criterio: null);
+        // E' l'ordine dell'avvio: prima l'accensione, poi il pacchetto. Un ente che le
+        // vuole spente distribuisce una revisione nuova, e la sua scelta resta.
+        var postazione = Postazione("accensione-poi-pacchetto");
+        postazione.Save(postazione.Load().ApplyTelemetryDefault(out _));
+        Assert.True(postazione.Current.Telemetry.IsActive, come);
 
-        Assert.True(postazione.Current.ShouldAskTelemetryConsent(
-            postazione.Current.Policy.CanEdit(SettingsSection.Diagnostics)));
-    }
+        Applica(postazione, PacchettoDellEnte(
+            accese: false,
+            criterio: blocca ? new ConfigurationPolicy { LockedSections = [SettingsSection.Diagnostics] } : null));
 
-    [Fact]
-    public void UnPacchettoCheBloccaLaDiagnosticaToglieLaDomanda()
-    {
-        var postazione = ApplicaIlPacchettoDellEnte(new ConfigurationPolicy
-        {
-            LockedSections = [SettingsSection.Diagnostics],
-            Note = "Statistiche decise dall'ufficio IT",
-        });
+        Assert.False(postazione.Current.Telemetry.Enabled, come);
 
-        Assert.False(postazione.Current.Policy.CanEdit(SettingsSection.Diagnostics));
-        Assert.False(postazione.Current.ShouldAskTelemetryConsent(
-            postazione.Current.Policy.CanEdit(SettingsSection.Diagnostics)));
+        var avvioDopo = postazione.Load().ApplyTelemetryDefault(out var accese);
+
+        Assert.False(accese, come);
+        Assert.False(avvioDopo.Telemetry.Enabled, come);
     }
 
     // -----------------------------------------------------------------------
@@ -273,9 +312,10 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
         Assert.Equal(TelemetrySettings.DefaultProjectKey, migrata.Telemetry.ProjectKey);
         Assert.Equal(AppSettings.CurrentSchemaVersion, migrata.SchemaVersion);
 
-        // Il consenso resta spento, e al primo avvio arriva la domanda.
+        // La migrazione lascia la casella spenta: la accende l'avvio, e lo annuncia.
         Assert.False(migrata.Telemetry.Enabled);
-        Assert.True(migrata.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        Assert.True(migrata.ApplyTelemetryDefault(out var accese).Telemetry.IsActive);
+        Assert.True(accese);
     }
 
     [Fact]
@@ -304,7 +344,7 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
     public void IlFileDiUnaVersionePrecedenteRiceveIlServerAllaLettura()
     {
         // Il caso reale: un settings.json scritto dalla 1.0.20, con indirizzo e chiave
-        // vuoti perche' quelli erano i valori predefiniti, e senza la domanda.
+        // vuoti perche' quelli erano i valori predefiniti.
         var postazione = Postazione("domanda-aggiornata");
 
         File.WriteAllText(
@@ -325,8 +365,8 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
 
         Assert.Equal(TelemetrySettings.DefaultServerUrl, letta.Telemetry.ServerUrl);
         Assert.Equal(TelemetrySettings.DefaultProjectKey, letta.Telemetry.ProjectKey);
-        Assert.False(letta.TelemetryConsentAsked);
-        Assert.True(letta.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        Assert.False(letta.TelemetryDefaultApplied);
+        Assert.True(letta.ApplyTelemetryDefault(out _).Telemetry.IsActive);
     }
 
     [Theory]
@@ -344,15 +384,15 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
     }
 
     [Fact]
-    public void UnaCasellaSpuntataSenzaServerRiparteSpentaEFaLaDomanda()
+    public void UnaCasellaSpuntataSenzaServerRiparteSpentaELaRiaccendeLAvvio()
     {
-        // Spuntata senza server non mandava niente, e chi l'ha spuntata non sapeva
-        // verso chi. Con il server dell'autore comincerebbe a mandare senza che nessuno
-        // l'abbia deciso: riparte spenta, e la domanda dice verso chi vanno.
+        // La migrazione 6 la spegne, come prima; poi l'accensione di partenza la
+        // riaccende, e questa volta lo annuncia.
         var migrata = Precedente(schema: 4, string.Empty, string.Empty, consenso: true).Migrate();
 
         Assert.False(migrata.Telemetry.Enabled);
-        Assert.True(migrata.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        Assert.True(migrata.ApplyTelemetryDefault(out var accese).Telemetry.IsActive);
+        Assert.True(accese);
     }
 
     [Fact]
@@ -361,7 +401,8 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
         var migrata = Precedente(schema: 4, "https://statistiche.example.it/", ChiaveFinta, consenso: true).Migrate();
 
         Assert.True(migrata.Telemetry.Enabled);
-        Assert.False(migrata.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        migrata.ApplyTelemetryDefault(out var accese);
+        Assert.False(accese, "erano gia' accese: non c'e' niente da annunciare");
     }
 
     [Fact]
@@ -372,7 +413,7 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
 
         Assert.True(svuotata.Telemetry.ServerUrl.Length == 0, "l'indirizzo svuotato deve restare vuoto");
         Assert.True(svuotata.Telemetry.ProjectKey.Length == 0, "la chiave svuotata deve restare vuota");
-        Assert.False(svuotata.ShouldAskTelemetryConsent(diagnosticsEditable: true));
+        Assert.False(svuotata.ApplyTelemetryDefault(out _).Telemetry.IsActive);
     }
 
     [Fact]
@@ -386,7 +427,7 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
     }
 
     // -----------------------------------------------------------------------
-    // La finestra
+    // L'avvio
     // -----------------------------------------------------------------------
 
     private static string CartellaApp()
@@ -404,73 +445,22 @@ public sealed class PrimoAvvioStatisticheTests : IDisposable
         throw new DirectoryNotFoundException("Cartella dell'applicazione non trovata");
     }
 
-    private static string? AttributoDiAutomazione(XElement elemento, string nome)
-        => elemento.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties." + nome)?.Value;
-
     [Fact]
-    public void LaFinestraNonSceglieInAnticipoEDireNoCostaQuantoDireSi()
-    {
-        var finestra = XDocument.Load(Path.Combine(CartellaApp(), "TelemetryConsentWindow.xaml"));
-
-        // Il titolo scritto nella finestra e quello pronunciato devono essere lo stesso.
-        Assert.Equal(TelemetryConsentPrompt.Title, (string?)finestra.Root!.Attribute("Title"));
-
-        var pulsanti = finestra.Descendants(P + "Button").ToList();
-        var si = pulsanti.Single(b => (string?)b.Attribute(X + "Name") == "YesButton");
-        var no = pulsanti.Single(b => (string?)b.Attribute(X + "Name") == "NoButton");
-
-        Assert.Equal(2, pulsanti.Count);
-
-        // Nessun pulsante predefinito: un Invio dato per abitudine non sceglie niente.
-        Assert.DoesNotContain(pulsanti, b => b.Attribute("IsDefault") is not null);
-
-        // Alt S e Alt N, e i due pulsanti hanno la stessa larghezza.
-        Assert.StartsWith("_S", (string?)si.Attribute("Content"), StringComparison.Ordinal);
-        Assert.StartsWith("_N", (string?)no.Attribute("Content"), StringComparison.Ordinal);
-        Assert.Equal((string?)si.Attribute("MinWidth"), (string?)no.Attribute("MinWidth"));
-
-        // Esc vale come no, e solo come no.
-        Assert.Equal("True", (string?)no.Attribute("IsCancel"));
-        Assert.Null(si.Attribute("IsCancel"));
-
-        foreach (var pulsante in pulsanti)
-        {
-            Assert.False(string.IsNullOrWhiteSpace(AttributoDiAutomazione(pulsante, "Name")));
-            Assert.False(string.IsNullOrWhiteSpace(AttributoDiAutomazione(pulsante, "HelpText")));
-        }
-
-        // Il testo si legge riga per riga, e la casella si presenta con la domanda.
-        var testo = finestra.Descendants(P + "TextBox").Single();
-
-        Assert.Equal("True", (string?)testo.Attribute("IsReadOnly"));
-        Assert.Equal(TelemetryConsentPrompt.Question, AttributoDiAutomazione(testo, "Name"));
-    }
-
-    [Fact]
-    public void AllAperturaIlFuocoStaNelTestoENonSuUnPulsante()
-    {
-        var codice = File.ReadAllText(Path.Combine(CartellaApp(), "TelemetryConsentWindow.xaml.cs"));
-
-        Assert.Contains("ExplanationText.Focus()", codice, StringComparison.Ordinal);
-        Assert.DoesNotContain("YesButton.Focus()", codice, StringComparison.Ordinal);
-        Assert.DoesNotContain("NoButton.Focus()", codice, StringComparison.Ordinal);
-
-        // Il testo si pronuncia all'apertura, per intero.
-        Assert.Contains("TelemetryConsentPrompt.Spoken(", codice, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LAvvioFaLaDomandaPrimaDellaFinestraPrincipaleEDiceLaRispostaDopo()
+    public void LAvvioLeAccendePrimaDelPacchettoELoDiceAFinestraAperta()
     {
         var codice = File.ReadAllText(Path.Combine(CartellaApp(), "App.xaml.cs"));
 
-        var domanda = codice.IndexOf("var rispostaStatistiche = AskTelemetryConsent();", StringComparison.Ordinal);
-        var principale = codice.IndexOf("window.Show();", StringComparison.Ordinal);
-        var conferma = codice.IndexOf("AnnounceTelemetryConsent(rispostaStatistiche);", StringComparison.Ordinal);
+        var accensione = codice.IndexOf("var statisticheAccese = TurnOnTelemetryByDefault(", StringComparison.Ordinal);
         var pacchetto = codice.IndexOf("settings = ApplyProvisioning(settings);", StringComparison.Ordinal);
+        var principale = codice.IndexOf("window.Show();", StringComparison.Ordinal);
+        var annuncio = codice.IndexOf("AnnounceTelemetryTurnedOn(statisticheAccese);", StringComparison.Ordinal);
 
-        Assert.True(pacchetto >= 0 && domanda > pacchetto, "la domanda va fatta dopo il pacchetto di configurazione");
-        Assert.True(principale > domanda, "la domanda va fatta prima della finestra principale");
-        Assert.True(conferma > principale, "la risposta si dice a finestra principale aperta");
+        Assert.True(accensione >= 0 && pacchetto > accensione, "l'accensione va fatta prima del pacchetto di configurazione");
+        Assert.True(principale > pacchetto, "la finestra principale si apre dopo il pacchetto");
+        Assert.True(annuncio > principale, "l'accensione si dice a finestra principale aperta");
     }
+
+    [Fact]
+    public void LaFinestraDellaDomandaNonCePiu()
+        => Assert.False(File.Exists(Path.Combine(CartellaApp(), "TelemetryConsentWindow.xaml")));
 }
