@@ -16,6 +16,7 @@ I documenti si citano a vicenda per paragrafo, e il codice cita per nome e parag
 | Documento | Che cosa contiene | Per chi |
 |---|---|---|
 | [Configurazione delle postazioni](CONFIGURAZIONE.md) | File della postazione, archivi cifrati e credenziali, aggiornamenti dal server dell'ente, statistiche d'uso, lavoro agile dietro NAT, segnalazione cifrata e certificati, preconfigurazione, blocco delle impostazioni, pannello e strumento di diagnostica | Tecnici dell'ente |
+| [Novità delle versioni](../CHANGELOG.md) | Le novità di ogni versione, dalla 1.0.28 alla 1.0.1, con la data: le stesse righe che BlindPhone mostra prima di installare un aggiornamento | Operatori, tecnici dell'ente |
 | [Pacchetto di installazione](INSTALLAZIONE.md) | Costruzione e firma del pacchetto `.msi`, che cosa fa, aggiornamenti, distribuzione su più postazioni, link di chiamata, lavoro dietro NAT, preconfigurazione e blocco delle impostazioni, server delle statistiche d'uso | Tecnici dell'ente, chi prepara i rilasci |
 
 ## Sviluppare BlindPhone
@@ -82,3 +83,4 @@ Nessun documento è la copia di un altro: in tutto il repository c'è un solo pa
 | Architettura | [Architettura di BlindPhone](ARCHITETTURA.md) | [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §5 contiene la motivazione delle scelte |
 | Conformità e accessibilità | [Conformità normativa e mercato della PA](CONFORMITA-PA-ITALIANA.md) | La [dichiarazione EN 301 549](CONFORMITA-EN-301-549.md) è il documento da allegare a un'offerta |
 | Centralini | [Quali centralini integrare](PIATTAFORME-PA.md) | Ogni connettore ha il suo documento, con una struttura simile |
+| Novità delle versioni | [CHANGELOG.md](../CHANGELOG.md), per leggerle tutte | Le note in `dist/` hanno le stesse righe: sono i file che il portale pubblica e che BlindPhone mostra nella finestra Aggiornamenti, e ognuna ripete quelle delle versioni precedenti |

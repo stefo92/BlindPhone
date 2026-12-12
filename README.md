@@ -251,6 +251,7 @@ L'elenco completo, con lo scopo e il pubblico di ogni documento, è in
 | [Configurazione delle postazioni](docs/CONFIGURAZIONE.md) | File della postazione, aggiornamenti, statistiche d'uso, lavoro agile, certificati, preconfigurazione, blocco delle impostazioni, diagnostica |
 | [Pacchetto di installazione](docs/INSTALLAZIONE.md) | Pacchetto `.msi`: costruzione, firma, distribuzione, aggiornamento |
 | [Stato dell'implementazione](docs/STATO-IMPLEMENTAZIONE.md) | Che cosa è completo e che cosa resta da completare |
+| [Novità delle versioni](CHANGELOG.md) | Le novità di ogni versione, dalla più recente alla prima |
 | [Analisi tecnico-funzionale](docs/ANALISI-BLINDPHONE.md) | Il documento di progetto |
 | [Architettura](docs/ARCHITETTURA.md) | Mappa dei progetti e punti di estensione |
 | [Connettore Yeastar](docs/YEASTAR-INTEGRAZIONE.md) | API, eventi, checklist pre-vendita. Gli altri centralini sono nell'indice |

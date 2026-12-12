@@ -1090,6 +1090,10 @@ Se manca il `.sig`, le postazioni rifiutano l'aggiornamento e lo annunciano. Per
 una prova locale `-SaltaFirma` costruisce un pacchetto non firmato, che si installa
 a mano ma non si distribuisce.
 
+Le righe della sezione «Novita' introdotte da questa versione» della nota vanno
+anche in cima a [CHANGELOG.md](../CHANGELOG.md), sotto un titolo con la versione e
+la data: è la cronologia di tutte le versioni in un solo file.
+
 **Sostituire la chiave è un cambio di fiducia, non una correzione.** Dal momento in
 cui la costante cambia, i pacchetti firmati con la chiave precedente non vengono più
 accettati: le postazioni ancora alla versione vecchia vanno aggiornate a mano una
