@@ -1,6 +1,6 @@
 # Documentazione di BlindPhone
 
-Qui sono elencati tutti i documenti del progetto: per ognuno, che cosa contiene e per chi è scritto. Il [README](../README.md) presenta il programma, spiega come si compila e descrive le funzioni.
+Qui sono elencati tutti i documenti del progetto: per ognuno, che cosa contiene e per chi è scritto. Il [README](../README.md) presenta il programma, come si installa, i tasti essenziali e come si compila.
 
 I documenti si citano a vicenda per paragrafo, e il codice cita per nome e paragrafo [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md), [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) e [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md). Chi rinumera un paragrafo di questi tre aggiorna anche i commenti che lo citano.
 
@@ -8,18 +8,21 @@ I documenti si citano a vicenda per paragrafo, e il codice cita per nome e parag
 
 | Documento | Che cosa contiene | Per chi |
 |---|---|---|
+| [Guida alle funzioni](GUIDA-FUNZIONI.md) | Che cosa fa ogni funzione, dove si regola e perché si comporta così: finestra principale, barre dei comandi, modalità semplificata, rubrica, ultime chiamate, conferenza, toni, stato degli interni, account multipli, guida in linea, area di notifica, tasti rapidi, cuffia, audio, segnalazione all'assistenza | Operatori, tecnici dell'ente |
 | [Scheda tasti rapidi predefiniti](SCHEDA-TASTI-RAPIDI.md) | Tutte le combinazioni predefinite, in un formato da leggere con lo screen reader e da stampare in braille | Operatori |
 
 ## Installare e gestire le postazioni
 
 | Documento | Che cosa contiene | Per chi |
 |---|---|---|
+| [Configurazione delle postazioni](CONFIGURAZIONE.md) | File della postazione, archivi cifrati e credenziali, aggiornamenti dal server dell'ente, statistiche d'uso, lavoro agile dietro NAT, segnalazione cifrata e certificati, preconfigurazione, blocco delle impostazioni, pannello e strumento di diagnostica | Tecnici dell'ente |
 | [Pacchetto di installazione](INSTALLAZIONE.md) | Costruzione e firma del pacchetto `.msi`, che cosa fa, aggiornamenti, distribuzione su più postazioni, link di chiamata, lavoro dietro NAT, preconfigurazione e blocco delle impostazioni, server delle statistiche d'uso | Tecnici dell'ente, chi prepara i rilasci |
 
 ## Sviluppare BlindPhone
 
 | Documento | Che cosa contiene | Per chi |
 |---|---|---|
+| [Stato dell'implementazione](STATO-IMPLEMENTAZIONE.md) | Che cosa è completo e collaudato, e che cosa resta da completare | Sviluppatori, committente |
 | [Analisi tecnico-funzionale completa](ANALISI-BLINDPHONE.md) | Il documento di progetto del 3 agosto 2026: utenti e scenari, requisiti di accessibilità, architettura, scelta dello stack, modello di interazione da tastiera, rischi, decisioni aperte | Sviluppatori, committente |
 | [Architettura di BlindPhone](ARCHITETTURA.md) | Dove sono finite nel codice le scelte di progetto: progetti e dipendenze, flusso di un evento, punti di estensione, concorrenza, debito tecnico noto | Sviluppatori |
 | [Regole vincolanti per chi tocca il codice](CONTRIBUIRE-ACCESSIBILITA.md) | Le regole di accessibilità che, se violate, rendono il programma inutilizzabile per chi non vede | Sviluppatori |
@@ -74,8 +77,8 @@ Nessun documento è la copia di un altro: in tutto il repository c'è un solo pa
 
 | Argomento | Documento di riferimento | Dove altro se ne parla, e perché |
 |---|---|---|
-| Tasti rapidi | [Scheda tasti rapidi](SCHEDA-TASTI-RAPIDI.md) | Il [README](../README.md) li riassume; [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §10 e §14 è il modello di progetto, citato dal codice |
-| Aggiornamenti, statistiche d'uso, lavoro dietro NAT, preconfigurazione e blocco delle impostazioni | [Pacchetto di installazione](INSTALLAZIONE.md) | Il [README](../README.md) le descrive con un testo proprio |
+| Tasti rapidi | [Scheda tasti rapidi](SCHEDA-TASTI-RAPIDI.md) | Il [README](../README.md) riporta i più usati; la [guida alle funzioni](GUIDA-FUNZIONI.md#tasti-rapidi) spiega come si riassegnano; [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §10 e §14 è il modello di progetto, citato dal codice |
+| Aggiornamenti, statistiche d'uso, lavoro dietro NAT, preconfigurazione e blocco delle impostazioni | [Pacchetto di installazione](INSTALLAZIONE.md), per le procedure | [CONFIGURAZIONE.md](CONFIGURAZIONE.md) descrive come si comportano e perché, con un testo proprio: è quello che stava nel README fino al 12 dicembre 2026 |
 | Architettura | [Architettura di BlindPhone](ARCHITETTURA.md) | [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §5 contiene la motivazione delle scelte |
 | Conformità e accessibilità | [Conformità normativa e mercato della PA](CONFORMITA-PA-ITALIANA.md) | La [dichiarazione EN 301 549](CONFORMITA-EN-301-549.md) è il documento da allegare a un'offerta |
 | Centralini | [Quali centralini integrare](PIATTAFORME-PA.md) | Ogni connettore ha il suo documento, con una struttura simile |
