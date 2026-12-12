@@ -1,6 +1,6 @@
 # BlindPhone — Le impostazioni account SIP a confronto con un softphone di riferimento
 
-**Documento tecnico complementare a [ANALISI-BLINDPHONE.md](../ANALISI-BLINDPHONE.md) e a [ARCHITETTURA.md](ARCHITETTURA.md)**
+**Documento tecnico complementare a [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) e a [ARCHITETTURA.md](ARCHITETTURA.md)**
 
 | | |
 |---|---|

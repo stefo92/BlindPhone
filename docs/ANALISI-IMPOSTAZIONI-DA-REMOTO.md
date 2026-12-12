@@ -15,7 +15,7 @@
 ## Indice
 
 1. [Sintesi](#1-sintesi)
-2. [Che cosa c'è già](#2-che-cosa-ce-già)
+2. [Che cosa c'è già](#2-che-cosa-cè-già)
 3. [Le modalità possibili](#3-le-modalità-possibili)
 4. [Confronto](#4-confronto)
 5. [Temi comuni a tutte le modalità](#5-temi-comuni-a-tutte-le-modalità)

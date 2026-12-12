@@ -20,10 +20,10 @@
     312). Sono a 24 bit e senza trasparenza, perche' le finestre di dialogo
     dell'installatore non compongono il canale alfa e lo renderebbero nero.
 
-    La sorgente predefinita e' vettoriale (BlindPhoneLogo.svg). System.Drawing non
-    legge lo SVG, quindi lo si fa disegnare a Microsoft Edge senza finestra e si
-    lavora sull'immagine che ne esce: Edge c'e' su ogni Windows 10 e 11, e non
-    serve installare altro.
+    La sorgente predefinita e' vettoriale (assets\BlindPhoneLogo.svg).
+    System.Drawing non legge lo SVG, quindi lo si fa disegnare a Microsoft Edge
+    senza finestra e si lavora sull'immagine che ne esce: Edge c'e' su ogni
+    Windows 10 e 11, e non serve installare altro.
 
 .PARAMETER Sorgente
     Immagine di partenza, quadrata e con sfondo trasparente o pieno: SVG, oppure
@@ -63,7 +63,7 @@ if ([string]::IsNullOrEmpty($radice)) { $radice = Split-Path -Parent $PSCommandP
 if ([string]::IsNullOrEmpty($radice)) { $radice = (Get-Location).Path }
 $radice = Split-Path -Parent $radice
 
-if ([string]::IsNullOrEmpty($Sorgente)) { $Sorgente = Join-Path $radice 'BlindPhoneLogo.svg' }
+if ([string]::IsNullOrEmpty($Sorgente)) { $Sorgente = Join-Path $radice 'assets\BlindPhoneLogo.svg' }
 if ([string]::IsNullOrEmpty($Destinazione)) {
     $Destinazione = Join-Path $radice 'src\BlindPhone.App\blindphone.ico'
 }

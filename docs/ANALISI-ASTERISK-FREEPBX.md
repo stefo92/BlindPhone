@@ -1,6 +1,6 @@
 # BlindPhone — Analisi dell'integrazione con i centralini Asterisk e FreePBX
 
-**Documento tecnico complementare a [ANALISI-BLINDPHONE.md](../ANALISI-BLINDPHONE.md) §9.3, a [PIATTAFORME-PA.md](../PIATTAFORME-PA.md) §5.1 e a [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md)**
+**Documento tecnico complementare a [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §9.3, a [PIATTAFORME-PA.md](PIATTAFORME-PA.md) §5.1 e a [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md)**
 
 | | |
 |---|---|
@@ -11,9 +11,9 @@
 | **Stato dei dati** | Documentazione ufficiale Asterisk (docs.asterisk.org) e Sangoma/FreePBX, consultata il 30 novembre 2026, e lettura del codice. Nessuna prova su un centralino. I punti marcati **[DA VERIFICARE]** richiedono una prova in laboratorio o sull'impianto del cliente prima della stima definitiva (§13) |
 
 > **Documenti collegati**
-> - [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) — il connettore già scritto: modello ibrido, regola del degrado sicuro, correlazione (§9)
-> - [3CX-INTEGRAZIONE.md](../3CX-INTEGRAZIONE.md), [CISCO-INTEGRAZIONE.md](../CISCO-INTEGRAZIONE.md) — gli altri centralini; il selettore di centralino è proposto in CISCO §6.1
-> - [PIATTAFORME-PA.md](../PIATTAFORME-PA.md) — perché Asterisk è il secondo connettore per rapporto copertura/costo (§5.1, §7)
+> - [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) — il connettore già scritto: modello ibrido, regola del degrado sicuro, correlazione (§9)
+> - [3CX-INTEGRAZIONE.md](3CX-INTEGRAZIONE.md), [CISCO-INTEGRAZIONE.md](CISCO-INTEGRAZIONE.md) — gli altri centralini; il selettore di centralino è proposto in CISCO §6.1
+> - [PIATTAFORME-PA.md](PIATTAFORME-PA.md) — perché Asterisk è il secondo connettore per rapporto copertura/costo (§5.1, §7)
 > - [ANALISI-PARCHEGGIO-CHIAMATE.md](ANALISI-PARCHEGGIO-CHIAMATE.md) — il parcheggio progettato su Yeastar, che su Asterisk trova un appoggio migliore (§6.8)
 > - [ARCHITETTURA.md](ARCHITETTURA.md) — i punti di estensione: «Sostituire il centralino»
 
@@ -47,7 +47,7 @@ Asterisk offre tre interfacce, e per il posto operatore **una sola è quella giu
 - **ARI** serve a scrivere applicazioni che prendono in mano le chiamate, e **le code non le vede**: gli eventi del modulo delle code (`app_queue`) esistono solo su AMI.
 - **L'API di FreePBX** (GraphQL) è un'interfaccia di configurazione: crea e legge interni e utenti, ma non vede le chiamate in corso.
 
-Con AMI BlindPhone arriva al **livello A completo** della tabella di [ANALISI-BLINDPHONE.md](../ANALISI-BLINDPHONE.md) §9.1, e su alcuni punti va oltre ciò che dà Yeastar:
+Con AMI BlindPhone arriva al **livello A completo** della tabella di [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §9.1, e su alcuni punti va oltre ciò che dà Yeastar:
 
 1. **La posizione in coda c'è, ed è quella vera.** L'evento `QueueEntry` riporta `Position`, `Wait` e `Priority` di ogni chiamante, tenuti dal centralino. Su Yeastar la posizione resta spenta perché la documentazione non garantisce l'ordine dell'elenco; su Asterisk si annuncia sempre (D7).
 2. **La correlazione fra il mondo SIP e il centralino è esatta, non euristica.** Asterisk restituisce, su richiesta, il `Call-ID` SIP di ogni suo canale (`CHANNEL(pjsip,call-id)`). Il correlatore Yeastar lavora per finestre di tempo e numeri di interno; qui la corrispondenza è certa. Ne discendono il prelievo, il parcheggio e l'informazione «dalla coda Anagrafe, in attesa da due minuti» sulla chiamata che squilla.
@@ -61,7 +61,7 @@ Con AMI BlindPhone arriva al **livello A completo** della tabella di [ANALISI-BL
 
 **Il modello resta quello di Yeastar**: il SIP fa tutto ciò su cui l'operatore preme un tasto e si aspetta una risposta immediata (rispondere, riagganciare, attesa, trasferimento), AMI dà ciò che il SIP non può dare. Se AMI cade, la postazione torna esattamente a com'è oggi su FreePBX, che è già una postazione pienamente utilizzabile (§4).
 
-**Stima:** circa **40 giornate** per il primo rilascio completo, inclusione compresa, **19** per il minimo utile, cioè coda in sola lettura e presenza (§15). [PIATTAFORME-PA.md](../PIATTAFORME-PA.md) §5.1 indicava 20 giornate: contava la coda e lo stato agente, non la correlazione, il prelievo, l'inclusione, il selettore di centralino nelle impostazioni né il laboratorio su due versioni di FreePBX.
+**Stima:** circa **40 giornate** per il primo rilascio completo, inclusione compresa, **19** per il minimo utile, cioè coda in sola lettura e presenza (§15). [PIATTAFORME-PA.md](PIATTAFORME-PA.md) §5.1 indicava 20 giornate: contava la coda e lo stato agente, non la correlazione, il prelievo, l'inclusione, il selettore di centralino nelle impostazioni né il laboratorio su due versioni di FreePBX.
 
 ---
 
@@ -100,7 +100,7 @@ Nel 2027 molte amministrazioni passeranno da FreePBX 16 a 17. È una ragione in 
 | **Issabel, VitalPBX** | Asterisk | Sì | Interfaccia propria; AMI standard |
 | **Asterisk su misura** | Asterisk | Sì | Senza FreePBX il §7 non si applica |
 | **Sangoma Switchvox** | Asterisk, sistema chiuso | No **[DA VERIFICARE]**: ha un'API propria | Fuori da questo connettore |
-| **KalliopePBX** | **[DA VERIFICARE]** | **[DA VERIFICARE]** | [PIATTAFORME-PA.md](../PIATTAFORME-PA.md) §4 lo mette fra gli Asterisk: va confermato |
+| **KalliopePBX** | **[DA VERIFICARE]** | **[DA VERIFICARE]** | [PIATTAFORME-PA.md](PIATTAFORME-PA.md) §4 lo mette fra gli Asterisk: va confermato |
 
 ### 2.4 Versioni da sostenere
 
@@ -218,7 +218,7 @@ La conclusione è importante per il progetto: **su FreePBX la postazione è già
 
 ### 5.1 Principi
 
-1. **SIP per il percorso critico, AMI per ciò che il SIP non dà.** Nessun tasto che risponde, riaggancia, mette in attesa o trasferisce dipende da AMI. È la scelta già motivata in [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §3.1: per chi si orienta con l'udito, 300 ms di silenzio dopo un tasto si leggono come «non ha funzionato».
+1. **SIP per il percorso critico, AMI per ciò che il SIP non dà.** Nessun tasto che risponde, riaggancia, mette in attesa o trasferisce dipende da AMI. È la scelta già motivata in [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §3.1: per chi si orienta con l'udito, 300 ms di silenzio dopo un tasto si leggono come «non ha funzionato».
 2. **AMI giù non ferma la postazione**: si torna al §4 e lo si annuncia una volta, con gli stati di `PbxLinkStatus` che esistono già.
 3. **Capacità dichiarate con onestà.** Si accende solo ciò che è stato verificato su quell'impianto, attraverso `QueueProviderCapabilities`. Un comando che non fa nulla è peggio di un comando assente.
 4. **Nessuna libreria esterna**, come il connettore Yeastar: meno superficie da giustificare nel collaudo di una PA.
@@ -355,7 +355,7 @@ Un progetto nuovo, `BlindPhone.Pbx.Asterisk`, con la stessa destinazione del pro
 
 ### 6.4 La correlazione fra la chiamata SIP e il centralino
 
-È il pezzo che su Yeastar resta il rischio tecnico principale ([YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §9). Il `CallCorrelator` Yeastar esiste, ma oggi nessun componente dell'applicazione lo usa: il connettore Asterisk sarebbe il primo a portare la correlazione fino all'operatore.
+È il pezzo che su Yeastar resta il rischio tecnico principale ([YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §9). Il `CallCorrelator` Yeastar esiste, ma oggi nessun componente dell'applicazione lo usa: il connettore Asterisk sarebbe il primo a portare la correlazione fino all'operatore.
 
 Su Asterisk la catena è esatta:
 
@@ -479,7 +479,7 @@ Sistema fuori supporto da quasi due anni e mezzo, FreePBX 16 in sola sicurezza d
 
 ### 8.1 NethVoice
 
-Prodotto italiano di Nethesis, nel catalogo CT9 ([PIATTAFORME-PA.md](../PIATTAFORME-PA.md) §4), costruito su FreePBX e Asterisk dentro NethServer 7 (CentOS 7, fuori supporto) o NethServer 8 (contenitori). Ha un proprio **server CTI**, che alimenta il client NethCTI con API REST a token ed eventi su WebSocket, e una recente «NethCTI Middleware» documentata pubblicamente per autenticazione e rubrica.
+Prodotto italiano di Nethesis, nel catalogo CT9 ([PIATTAFORME-PA.md](PIATTAFORME-PA.md) §4), costruito su FreePBX e Asterisk dentro NethServer 7 (CentOS 7, fuori supporto) o NethServer 8 (contenitori). Ha un proprio **server CTI**, che alimenta il client NethCTI con API REST a token ed eventi su WebSocket, e una recente «NethCTI Middleware» documentata pubblicamente per autenticazione e rubrica.
 
 Tre domande da fare a Nethesis o a un integratore **[DA VERIFICARE V16]**:
 
@@ -533,7 +533,7 @@ Misure proposte:
 
 - in memoria resta solo ciò che serve alle funzioni attive, e solo finché serve;
 - gli eventi grezzi non si scrivono mai nel registro al livello predefinito; al livello di dettaglio passano da `LogAnonymizer`, come il resto;
-- nella guida per l'ente una frase da riportare nella valutazione d'impatto: *la postazione operatore riceve dal centralino i dati di instradamento delle chiamate dell'intero impianto, li usa solo in memoria e non li conserva*. Da aggiungere a [CONFORMITA-PA-ITALIANA.md](../CONFORMITA-PA-ITALIANA.md).
+- nella guida per l'ente una frase da riportare nella valutazione d'impatto: *la postazione operatore riceve dal centralino i dati di instradamento delle chiamate dell'intero impianto, li usa solo in memoria e non li conserva*. Da aggiungere a [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md).
 
 ### 9.4 Il carico sul centralino
 
@@ -570,7 +570,7 @@ Una connessione TCP per postazione e un `QueueStatus` per coda ogni 3–10 secon
 
 **`BlindPhone.Infrastructure`**:
 
-- `PbxSettings` riceve il discriminante proposto in [CISCO-INTEGRAZIONE.md](../CISCO-INTEGRAZIONE.md) §6.1: `Kind`, **obbligatorio** (decisione **D17**). Le postazioni installate non lo hanno: una **migrazione** all'aggiornamento lo scrive una volta sola, con la regola in §14.2 (P5), e il comportamento resta identico a prima;
+- `PbxSettings` riceve il discriminante proposto in [CISCO-INTEGRAZIONE.md](CISCO-INTEGRAZIONE.md) §6.1: `Kind`, **obbligatorio** (decisione **D17**). Le postazioni installate non lo hanno: una **migrazione** all'aggiornamento lo scrive una volta sola, con la regola in §14.2 (P5), e il comportamento resta identico a prima;
 - un blocco `Asterisk` con indirizzo, porta (5039), TLS sì o no, utente, profilo, tabella dei nomi delle code, code aggiuntive, motivi di pausa (già compilati), modalità di prelievo, inclusione consentita;
 - una chiave nuova nel deposito protetto per la password AMI, accanto a `pbx.clientSecret`;
 - `ConfigurationBundle` avvisa quando cambia il tipo di centralino, come oggi avvisa quando cambia l'indirizzo, e quando un pacchetto spegne il TLS di AMI, come oggi avvisa quando accende `AcceptAnyCertificate`; `MachinePolicyStore` blocca la sezione intera come già fa per `Pbx`;
@@ -581,7 +581,7 @@ Una connessione TCP per postazione e un `QueueStatus` per coda ogni 3–10 secon
 - `App.CreateQueueProvider` sceglie il connettore secondo `Kind`. La sostituzione a caldo c'è già (`SwitchableQueueProvider`, `LiveSettingsApplier`);
 - nella scheda del centralino delle impostazioni: la scelta del tipo e i campi Asterisk, con la stessa cura di accessibilità delle altre schede, e un pulsante **Prova il collegamento** che risponde in linguaggio naturale: *«Collegato ad Asterisk 22 su FreePBX. Vedo due code; l'interno 201 è agente dinamico della 400»*.
 
-**Documentazione**: in [INSTALLAZIONE.md](INSTALLAZIONE.md) una sezione per l'amministratore del centralino (utente AMI, firewall, frammento del prelievo); [ARCHITETTURA.md](ARCHITETTURA.md) con il progetto nuovo; [PIATTAFORME-PA.md](../PIATTAFORME-PA.md) §5.1 con la stima aggiornata; la guida in linea.
+**Documentazione**: in [INSTALLAZIONE.md](INSTALLAZIONE.md) una sezione per l'amministratore del centralino (utente AMI, firewall, frammento del prelievo); [ARCHITETTURA.md](ARCHITETTURA.md) con il progetto nuovo; [PIATTAFORME-PA.md](PIATTAFORME-PA.md) §5.1 con la stima aggiornata; la guida in linea.
 
 ---
 

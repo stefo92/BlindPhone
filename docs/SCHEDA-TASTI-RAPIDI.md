@@ -287,12 +287,12 @@ chiamate più vecchie della scelta vengono eliminate a ogni avvio del programma.
 «Mai» è la scelta giusta quando la conservazione dei dati di traffico è regolata da
 una procedura dell'ente: il periodo lo decide quella, non la comodità.
 
-## 8. Chiamata rapida
+## 11. Chiamata rapida
 
 - Numeri rapidi da 1 a 9 — Alt 1 fino ad Alt 9
 - Numeri rapidi da 10 a 20 — Control Alt 1 fino a Control Alt 0
 
-## 9. Composizione del numero
+## 12. Composizione del numero
 
 - Ogni cifra digitata viene pronunciata
 - Control Freccia su: rilegge per intero il numero composto
