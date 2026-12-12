@@ -8,6 +8,9 @@ P-Series**, mercato di riferimento la **Pubblica Amministrazione italiana**.
 
 ## Documenti di progetto
 
+L'elenco completo, con lo scopo e il pubblico di ogni documento, è in
+[docs/README.md](docs/README.md).
+
 | Documento | Contenuto |
 |---|---|
 | [ANALISI-BLINDPHONE.md](docs/ANALISI-BLINDPHONE.md) | Analisi tecnico-funzionale completa |
