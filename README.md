@@ -183,6 +183,7 @@ tools/
   genera-icona.ps1           icona e immagini dell'installatore dal logo vettoriale
   anonimizza-registro.ps1    toglie i dati personali da un registro prima di condividerlo
 installer/                   sorgente WiX del pacchetto e sue immagini
+assets/                      logo in SVG, da cui si generano icona e immagini, e in PNG
 lib/nvda/                    client controller di NVDA, x64 e arm64, con la licenza
 docs/                        documentazione, con l'indice in docs/README.md
 dist/                        note di versione e firme dei pacchetti

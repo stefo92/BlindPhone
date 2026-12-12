@@ -352,7 +352,8 @@ che aggiungerla significa una pagina in più da ascoltare.
 ### Cambiare la grafica
 
 Striscia superiore e riquadro laterale si rigenerano dall'immagine sorgente
-vettoriale `BlindPhoneLogo.svg` insieme all'icona dell'applicazione:
+vettoriale [`assets/BlindPhoneLogo.svg`](../assets/BlindPhoneLogo.svg) insieme
+all'icona dell'applicazione:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\genera-icona.ps1

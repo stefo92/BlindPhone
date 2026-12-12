@@ -83,6 +83,21 @@ rapido per riconoscerle è il campo *machine* dell'intestazione PE, riportato ne
 tabella qui sopra: `0xAA64` è arm64, `0x8664` senza metadati CHPE è x64, `0x8664` con
 metadati CHPE è arm64ec.
 
+## Come si aggiorna
+
+1. Scarica da `https://download.nvaccess.org/releases/<versione>/` il pacchetto
+   `nvda_<versione>_controllerClient.zip` della versione di NVDA scelta, e annota il suo
+   SHA-256 nella riga *Provenienza* qui sopra.
+2. Copia `x64\nvdaControllerClient.dll` e `arm64\nvdaControllerClient.dll` del pacchetto
+   nelle due sottocartelle, senza rinominarle. Non la `arm64ec` e non quella a 32 bit:
+   come riconoscerle è spiegato in *Dove prenderla*.
+3. Confronta il `license.txt` del pacchetto con
+   `LICENSE-nvdaControllerClient-LGPL-2.1.txt`: se è cambiato, va sostituito anche quello.
+4. Aggiorna la tabella in cima a questa pagina — versione, dimensione, SHA-256 di
+   entrambe le copie — e la provenienza.
+5. Compila e verifica nel registro, come spiegato qui sotto, che il client sia entrato
+   in servizio.
+
 ## Come verificare che sia entrata in servizio
 
 Compila, avvia la postazione con NVDA in esecuzione e cerca nel registro:
@@ -113,6 +128,17 @@ che uno screen reader è in esecuzione, la voce interna **tace apposta** per non
 sovrapporsi — dando per scontato che lo screen reader legga la notifica. Se quella
 notifica non viene letta, non parla nessuno. Il bridge diretto toglie di mezzo
 l'assunzione, perché dice se il testo è stato accettato.
+
+## Perché sta nel repository
+
+NV Access non pubblica il client su NuGet: una ricerca su nuget.org del 12 dicembre 2026
+non trova nessun pacchetto `nvdaControllerClient`, e i pacchetti che nominano NVDA sono
+di terzi. Scaricarlo durante la compilazione da `download.nvaccess.org` si potrebbe,
+controllando l'impronta del pacchetto, ma la compilazione dipenderebbe dalla rete e dalla
+durata di quell'indirizzo, per prendere un archivio di 4,8 MB da cui servono due file che
+cambiano una volta per versione di NVDA. Versionate, le due copie pesano mezzo megabyte,
+si compilano anche senza rete e chiunque può confrontarne l'impronta con la tabella in
+cima a questa pagina.
 
 ## Licenza
 
