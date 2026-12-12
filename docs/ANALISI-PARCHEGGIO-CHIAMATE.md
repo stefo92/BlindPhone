@@ -1,6 +1,6 @@
 # BlindPhone — Analisi del parcheggio delle chiamate
 
-**Documento tecnico complementare a [ANALISI-BLINDPHONE.md](../ANALISI-BLINDPHONE.md), §16.2 voce S3, e a [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md), §8**
+**Documento tecnico complementare a [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md), §16.2 voce S3, e a [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md), §8**
 
 | | |
 |---|---|
@@ -12,10 +12,10 @@
 | **Stato dei dati** | Documentazione pubblica Yeastar (help.yeastar.com, novembre 2026) e lettura del codice. I punti marcati **[DA VERIFICARE]** richiedono una prova su PBX reale prima della stima definitiva (§10) |
 
 > **Documenti collegati**
-> - [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) — connettore Yeastar: token, eventi, correlazione SIP↔API (§9), checklist pre-vendita (§13)
-> - [SCHEDA-TASTI-RAPIDI.md](../SCHEDA-TASTI-RAPIDI.md) — scheda dei tasti, da aggiornare con il nuovo comando
-> - [CONFORMITA-PA-ITALIANA.md](../CONFORMITA-PA-ITALIANA.md) — EN 301 549 e statistiche d'uso (§7.3, che ha deciso la §12 voce D23)
-> - [3CX-INTEGRAZIONE.md](../3CX-INTEGRAZIONE.md), [CISCO-INTEGRAZIONE.md](../CISCO-INTEGRAZIONE.md) — gli altri centralini
+> - [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) — connettore Yeastar: token, eventi, correlazione SIP↔API (§9), checklist pre-vendita (§13)
+> - [SCHEDA-TASTI-RAPIDI.md](SCHEDA-TASTI-RAPIDI.md) — scheda dei tasti, da aggiornare con il nuovo comando
+> - [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) — EN 301 549 e statistiche d'uso (§7.3, che ha deciso la §12 voce D23)
+> - [3CX-INTEGRAZIONE.md](3CX-INTEGRAZIONE.md), [CISCO-INTEGRAZIONE.md](CISCO-INTEGRAZIONE.md) — gli altri centralini
 
 ---
 
@@ -45,13 +45,13 @@ Le scelte che definiscono la funzione, tutte prese con il committente:
 
 1. **Meccanismo ibrido.** Si parcheggia con l'API Yeastar `call/park` quando c'è; se manca o rifiuta, si ripiega sul codice di parcheggio diretto `*05` seguito dallo stallo, raggiunto con un trasferimento SIP. Il ripiego è silenzioso per l'operatore e resta nel registro.
 2. **Lo stallo lo sceglie BlindPhone**, dentro un intervallo riservato alla postazione (per esempio 6090–6099). Lo stallo è quindi noto *prima* di parcheggiare, e la voce può dirlo subito.
-3. **Niente parcheggio senza conferma.** Se nessuna fonte può confermare in quale stallo è finita la chiamata — né l'API né la sorveglianza SIP degli stalli — il comando si rifiuta a voce invece di parcheggiare. È la regola di [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §9 applicata a un caso concreto: *per un operatore che non può verificare a schermo, un'informazione sbagliata è peggio di un'informazione mancante*. Un chiamante parcheggiato nello stallo sbagliato è un chiamante perso.
+3. **Niente parcheggio senza conferma.** Se nessuna fonte può confermare in quale stallo è finita la chiamata — né l'API né la sorveglianza SIP degli stalli — il comando si rifiuta a voce invece di parcheggiare. È la regola di [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §9 applicata a un caso concreto: *per un operatore che non può verificare a schermo, un'informazione sbagliata è peggio di un'informazione mancante*. Un chiamante parcheggiato nello stallo sbagliato è un chiamante perso.
 4. **Ripresa in tre modi**, che convivono: dall'elenco «Chiamate parcheggiate» con `Invio`; con lo stesso `Maiusc F4` a linea libera, che riprende l'ultima parcheggiata da qui; componendo il numero dello stallo come un interno qualunque.
 5. **Si parcheggia anche durante la consultazione**: il caso tipico è *«ti parcheggio Rossi al 6091»* detto al collega, con il chiamante che aspetta dentro la procedura di trasferimento.
 
 > **Conseguenza da comunicare subito.** Sul centralino su cui il prodotto è oggi in esercizio tutte le sottoscrizioni SIP `dialog` ricevono `404` (registro del 17 agosto 2026, vedi [SipDialogPresence.cs](../src/BlindPhone.Core/Services/SipDialogPresence.cs)). Lì, **senza API Yeastar il parcheggio non sarà disponibile**: non c'è nessuna fonte che confermi lo stallo, e per la scelta 3 il comando risponde con un rifiuto parlato. Con il piano Enterprise o Ultimate e l'API attiva la funzione c'è per intero.
 
-**Stima:** circa 21 giornate (§13), contro le 2 indicate in [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §12. Quelle 2 giornate contavano la sola chiamata `call/park`. Mancavano la correlazione per ricavare il `channel_id`, la conferma dello stallo, il ritorno, la ripresa e l'interfaccia.
+**Stima:** circa 21 giornate (§13), contro le 2 indicate in [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §12. Quelle 2 giornate contavano la sola chiamata `call/park`. Mancavano la correlazione per ricavare il `channel_id`, la conferma dello stallo, il ritorno, la ripresa e l'interfaccia.
 
 ---
 
@@ -64,7 +64,7 @@ Dare all'operatore non vedente il parcheggio che i colleghi vedenti hanno sul te
 ### 2.2 Perché serve a chi non vede
 
 - **Le spie degli stalli non si vedono.** Sul telefono da tavolo lo stato di uno stallo è una luce. Senza un canale sonoro equivalente, l'operatore non sa se il suo parcheggio è ancora lì o se qualcuno l'ha già preso.
-- **L'Operator Panel è un'interfaccia di trascinamento**, inaccessibile per costruzione ([YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §1.1).
+- **L'Operator Panel è un'interfaccia di trascinamento**, inaccessibile per costruzione ([YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §1.1).
 - **Il numero dello stallo detto dal centralino è audio fuori controllo.** Sul parcheggio casuale `*5` Yeastar comunica lo stallo con un messaggio vocale. Si ascolta una volta, si sovrappone alla voce dello screen reader, non si ripete e non va sul display braille. Lo stallo scelto da BlindPhone, invece, passa dalla pipeline degli annunci: si ripete con `Control F12`, finisce in braille e nello storico.
 - **L'attesa non basta.** Una chiamata in attesa resta sulla postazione: nessun collega può prenderla, e l'operatore ha una linea occupata. Il parcheggio la consegna al centralino. **[DA VERIFICARE V11]** se Yeastar consideri occupato l'agente in coda che ha una chiamata in attesa: in quel caso il parcheggio è anche il modo di tornare a ricevere dalla coda.
 
@@ -113,7 +113,7 @@ Tre limiti dell'API, che il progetto deve assorbire:
 
 - **Nessun evento WebSocket di parcheggio** compare nel riepilogo degli eventi (30005–30039) (**[DA VERIFICARE V10]** sull'elenco completo). Lo stato degli stalli si conosce solo **interrogando** `call/park_status`, come la coda con `queue/call_status`. Ne segue una latenza pari all'intervallo di interrogazione su ripresa e ritorno (§9, R5).
 - **`park_time` è descritto in modo ambiguo**: *«il tempo per cui una chiamata può restare parcheggiata»*. Nell'esempio vale 60, cioè la scadenza intera e non il tempo che resta. **[DA VERIFICARE V4]**. Per questo il progetto non ne dipende: il «da quanto aspetta» si misura in locale, dall'istante del parcheggio.
-- **`call/park` vuole il `channel_id` della controparte**, che il mondo SIP non conosce. Serve la correlazione di [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §9. [CallCorrelator.cs](../src/BlindPhone.Pbx.Yeastar/CallCorrelator.cs) la implementa, ma **oggi non è usato da nessuna parte**: va agganciato agli eventi 30011 (§6). Nessun firmware minimo è indicato per queste API (**[DA VERIFICARE V12]**).
+- **`call/park` vuole il `channel_id` della controparte**, che il mondo SIP non conosce. Serve la correlazione di [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §9. [CallCorrelator.cs](../src/BlindPhone.Pbx.Yeastar/CallCorrelator.cs) la implementa, ma **oggi non è usato da nessuna parte**: va agganciato agli eventi 30011 (§6). Nessun firmware minimo è indicato per queste API (**[DA VERIFICARE V12]**).
 
 ### 3.3 Yeastar P-Series: la strada SIP
 
@@ -141,18 +141,18 @@ La documentazione descrive il gesto dal telefono («componi `*5`») ma non dice 
 ### 3.5 3CX — nota, senza impegno (§12 D12)
 
 - Due funzioni distinte. Il **parcheggio a orbite**: trasferimento cieco verso `*00`–`*09` per parcheggiare e `*10`–`*19` per riprendere. Lo **Shared Parking** (`SP0`…): tasti BLF sui telefoni e nel client 3CX. Secondo il forum ufficiale non comunicano fra loro, e dalla V20 lo Shared Parking si riprende solo componendo direttamente l'interno `SP`.
-- La Call Control API **non ha `park`** ([3CX-INTEGRAZIONE.md](../3CX-INTEGRAZIONE.md) §6.1). Resterebbe quindi la sola strada SIP.
+- La Call Control API **non ha `park`** ([3CX-INTEGRAZIONE.md](3CX-INTEGRAZIONE.md) §6.1). Resterebbe quindi la sola strada SIP.
 - **Cosa servirebbe**: rendere configurabili il codice di parcheggio e quello di ripresa (oggi solo `*05`, §6), e trovare una fonte di conferma, perché il trasferimento verso `*0x` non dice dove è finita la chiamata. Senza conferma, per §12 D15 il comando si rifiuterebbe: il lavoro su 3CX comincia da questa verifica.
 
 ### 3.6 Cisco CUCM — nota, senza impegno
 
 - *Call Park* (numero assegnato dal sistema, mostrato sul display del telefono Cisco) e *Directed Call Park* (trasferimento verso un numero di parcheggio con prefisso di ripresa). La scadenza (*reversion timer*) vale 60 o 300 secondi secondo la versione.
 - Il *Park Monitoring* è documentato solo per alcuni telefoni Cisco SIP. Un client di terze parti non deve contare sulle notifiche di stato.
-- La strada naturale è TAPI, che [CISCO-INTEGRAZIONE.md](../CISCO-INTEGRAZIONE.md) indica come capace di parcheggio. Il *Directed Call Park* via REFER somiglia al ripiego Yeastar, con prefissi diversi. Va progettato insieme al connettore Cisco, non qui.
+- La strada naturale è TAPI, che [CISCO-INTEGRAZIONE.md](CISCO-INTEGRAZIONE.md) indica come capace di parcheggio. Il *Directed Call Park* via REFER somiglia al ripiego Yeastar, con prefissi diversi. Va progettato insieme al connettore Cisco, non qui.
 
 ### 3.7 Zoom
 
-Non pertinente: il collegamento con Zoom è l'ingresso in riunione, non un centralino ([ZOOM-INTEGRAZIONE.md](../ZOOM-INTEGRAZIONE.md)). Una riunione in corso si mette in attesa come ogni chiamata. Parcheggiarla non ha un significato utile.
+Non pertinente: il collegamento con Zoom è l'ingresso in riunione, non un centralino ([ZOOM-INTEGRAZIONE.md](ZOOM-INTEGRAZIONE.md)). Una riunione in corso si mette in attesa come ogni chiamata. Parcheggiarla non ha un significato utile.
 
 ---
 
@@ -193,7 +193,7 @@ Nessuna parte del parcheggio esiste. Esiste però quasi tutto quello su cui il p
 
 ### 5.1 Principi
 
-1. **SIP per la ripresa, API per ciò che il SIP non dà**: il modello ibrido di [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §3.1. Il parcheggio passa dall'API perché solo lei dà lo stallo vero; la ripresa passa dal SIP perché è una chiamata dell'operatore.
+1. **SIP per la ripresa, API per ciò che il SIP non dà**: il modello ibrido di [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §3.1. Il parcheggio passa dall'API perché solo lei dà lo stallo vero; la ripresa passa dal SIP perché è una chiamata dell'operatore.
 2. **Precondizione di conferma.** Prima di far uscire il chiamante dalla postazione deve esistere una fonte capace di dire dove è finito. Se non c'è, il comando si rifiuta (§12 D15).
 3. **Capacità dichiarate e funzione spenta di partenza.** Con l'intervallo vuoto la funzione non c'è: niente pannello, niente pulsante, e il tasto risponde con un rifiuto che dice dove configurarla (§12 D19). Il pannello compare o sparisce solo con la configurazione, mai con lo stato delle chiamate, così il giro di tabulazione non cambia durante il turno.
 4. **Il core non conosce Yeastar.** L'astrazione resta generica, perché 3CX e Cisco restino possibili (§12 D12).
@@ -427,10 +427,10 @@ Nessun tasto del tastierino dedicato (§12 D8). `Maiusc F4` funziona anche in mo
 
 | File | Modifica |
 |---|---|
-| [SCHEDA-TASTI-RAPIDI.md](../SCHEDA-TASTI-RAPIDI.md) | §1: `Maiusc F4`; nuova sezione «Parcheggio» con le tre vie di ripresa |
+| [SCHEDA-TASTI-RAPIDI.md](SCHEDA-TASTI-RAPIDI.md) | §1: `Maiusc F4`; nuova sezione «Parcheggio» con le tre vie di ripresa |
 | [README.md](../README.md) | Elenco delle funzioni |
-| [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) | §8 e §12: rimando a questo documento e stima corretta; §13: verifiche V1–V13 |
-| [ANALISI-BLINDPHONE.md](../ANALISI-BLINDPHONE.md) | §16.2 S3: rimando |
+| [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) | §8 e §12: rimando a questo documento e stima corretta; §13: verifiche V1–V13 |
+| [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) | §16.2 S3: rimando |
 | [docs/INSTALLAZIONE.md](INSTALLAZIONE.md) | Configurazione degli intervalli per postazione e requisiti sul centralino (destinazione alla scadenza = iniziatore) |
 | `dist/` | Note di rilascio della versione che porta la funzione |
 
@@ -480,14 +480,14 @@ Lo stallo si legge **cifra per cifra**, come i numeri di telefono (`SpeechFormat
 ### 7.3 Screen reader
 
 - **Elenco «Chiamate parcheggiate»**: `ListView` con `AutomationProperties.Name` *«Chiamate parcheggiate, 2»*. Ogni riga ha un nome completo, nell'ordine in cui si decide: *«6 0 9 1, Mario Rossi, da 40 secondi, parcheggiata da te»* oppure *«…, parcheggiata da Bianchi»*. Elenco vuoto: *«Nessuna chiamata parcheggiata»*, come per la coda.
-- **Collegamento degradato**: l'intestazione diventa *«Chiamate parcheggiate, elenco non aggiornato»*. È la stessa regola di onestà della coda: un elenco congelato è indistinguibile da uno fermo ([YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §5.2).
+- **Collegamento degradato**: l'intestazione diventa *«Chiamate parcheggiate, elenco non aggiornato»*. È la stessa regola di onestà della coda: un elenco congelato è indistinguibile da uno fermo ([YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §5.2).
 - **Il focus non si sposta mai da solo**: il ritorno annuncia, ma non porta il cursore da nessuna parte.
 - **Pulsante «Parcheggia»**: nome accessibile uguale all'etichetta; descrizione *«Mette la chiamata in uno stallo del centralino: un collega la riprende componendo lo stallo»* con il tasto rapido nel fumetto.
 - EN 301 549 §11.5 (nome, ruolo, stato, valore) è coperto dal gate di CI già esistente sugli `AutomationProperties.Name`.
 
 ### 7.4 Braille
 
-I testi compatti di §7.2 stanno in 20 celle, quindi anche sui display piccoli della matrice di prova ([ANALISI-BLINDPHONE.md](../ANALISI-BLINDPHONE.md) §17.2). Lo stallo è sempre la prima informazione numerica, perché è quella da ripetere al collega.
+I testi compatti di §7.2 stanno in 20 celle, quindi anche sui display piccoli della matrice di prova ([ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §17.2). Lo stallo è sempre la prima informazione numerica, perché è quella da ripetere al collega.
 
 ### 7.5 Ipovedenti
 
@@ -539,13 +539,13 @@ L'argomento nuovo della guida spiega: che cos'è uno stallo, le tre vie di ripre
 | R7 | `Maiusc F4` già usato da uno screen reader o da un programma comune | Bassa | Medio | **[DA VERIFICARE V14]** su NVDA, JAWS, Narratore e SuperNova; rilevamento conflitti già esistente |
 | R8 | Ambiguità del termine «parcheggio» nel codice esistente | Certa | Basso | Nomi nuovi distinti (§4); rinomina dei vecchi decisa a parte (A4) |
 | R9 | Annuncio di un ritorno falso (L6) | Bassa | Basso | Finestra W breve; segno distintivo del ritorno, se esiste (V7) |
-| R10 | Licenza Yeastar senza API | Media | Alto | Già in [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §13 voce 3: il parcheggio ne aumenta il peso |
+| R10 | Licenza Yeastar senza API | Media | Alto | Già in [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §13 voce 3: il parcheggio ne aumenta il peso |
 
 ---
 
 ## 10. Verifiche sul centralino prima dello sviluppo
 
-Da eseguire su una Yeastar P-Series Software Edition di prova ([YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §11). Circa una giornata e mezza. Le prime tre decidono se la stima regge.
+Da eseguire su una Yeastar P-Series Software Edition di prova ([YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §11). Circa una giornata e mezza. Le prime tre decidono se la stima regge.
 
 | # | Verifica | Se negativo |
 |---|---|---|
@@ -598,7 +598,7 @@ Le quattordici verifiche di §10, poi gli scenari: parcheggio e ripresa da un te
 
 ### 11.5 Con gli operatori
 
-Con almeno tre operatori non vedenti ([ANALISI-BLINDPHONE.md](../ANALISI-BLINDPHONE.md) §17.3), su NVDA e JAWS, con un display braille a 40 celle e uno a 20:
+Con almeno tre operatori non vedenti ([ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §17.3), su NVDA e JAWS, con un display braille a 40 celle e uno a 20:
 
 - tempo da `Maiusc F4` a stallo comunicato al collega, nel caso P2;
 - errori di ripresa (stallo sbagliato, chiamata altrui ripresa per errore);
@@ -644,7 +644,7 @@ Con almeno tre operatori non vedenti ([ANALISI-BLINDPHONE.md](../ANALISI-BLINDPH
 | D20 | Ripiego API → codice | **Silenzioso**, solo nel registro | Frase breve in coda all'annuncio |
 | D21 | Mio parcheggio ripreso da un collega | **Annuncio normale** | Solo un suono; silenzio |
 | D22 | Conferenza | **Rifiuto con spiegazione** | Parcheggiare entrambi |
-| D23 | Statistiche anonime | **Nessuna**: `ParkCall` escluso esplicitamente dall'evento «comando usato». La prima scelta era «un contatore d'uso», che contrasta con [CONFORMITA-PA-ITALIANA.md](../CONFORMITA-PA-ITALIANA.md) §7.3 (nessun conteggio, art. 4 dello Statuto dei lavoratori). Messo davanti al conflitto, il committente ha scelto di non avere statistiche | Solo «usato nel giorno»; «usato nel giorno» più il canale (API o codice) |
+| D23 | Statistiche anonime | **Nessuna**: `ParkCall` escluso esplicitamente dall'evento «comando usato». La prima scelta era «un contatore d'uso», che contrasta con [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §7.3 (nessun conteggio, art. 4 dello Statuto dei lavoratori). Messo davanti al conflitto, il committente ha scelto di non avere statistiche | Solo «usato nel giorno»; «usato nel giorno» più il canale (API o codice) |
 | D24 | Modalità simulata | **Non disponibile**, con rifiuto parlato | Stalli simulati |
 | D25 | Pulsante di ripresa | **No**: basta l'elenco | Pulsante «Riprendi dal parcheggio» a linea libera |
 
@@ -655,7 +655,7 @@ Non sono state chieste una per una, perché discendono dalle decisioni sopra o d
 1. Con una chiamata attiva e una in attesa, `Maiusc F4` parcheggia quella attiva. Con la sola chiamata in attesa, parcheggia quella (come `F4`).
 2. «Primo libero» è il numero più basso libero dell'intervallo della postazione.
 3. A linea libera, la pressione singola aspetta la finestra della doppia pressione del trasferimento prima di riprendere (L18).
-4. Il «ripreso da» si dice solo se è certo; altrimenti «non è più in parcheggio» (degrado sicuro, [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §9).
+4. Il «ripreso da» si dice solo se è certo; altrimenti «non è più in parcheggio» (degrado sicuro, [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §9).
 5. Il ripiego BLF sorveglia solo l'intervallo della postazione, limitato a 24 stalli.
 6. Nuovo motivo di fine `CallEndReason.Parked`, per non annunciare la gamba chiusa dal centralino.
 7. Il pannello compare o sparisce solo con la configurazione, mai con lo stato delle chiamate.
@@ -702,7 +702,7 @@ Non sono state chieste una per una, perché discendono dalle decisioni sopra o d
 | Prove con gli operatori | 1 |
 | **Totale** | **≈ 21,5** |
 
-Se si sceglie il blocco per campo (A1), si aggiunge circa una giornata. Le 3 giornate di correlazione coincidono in parte con le 5 di [YEASTAR-INTEGRAZIONE.md](../YEASTAR-INTEGRAZIONE.md) §12, che non risultano ancora spese: `CallCorrelator` esiste ma nessuno lo usa. Se la correlazione viene fatta prima per un'altra funzione, questa voce si riduce.
+Se si sceglie il blocco per campo (A1), si aggiunge circa una giornata. Le 3 giornate di correlazione coincidono in parte con le 5 di [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §12, che non risultano ancora spese: `CallCorrelator` esiste ma nessuno lo usa. Se la correlazione viene fatta prima per un'altra funzione, questa voce si riduce.
 
 ---
 

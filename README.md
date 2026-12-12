@@ -10,14 +10,14 @@ P-Series**, mercato di riferimento la **Pubblica Amministrazione italiana**.
 
 | Documento | Contenuto |
 |---|---|
-| [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) | Analisi tecnico-funzionale completa |
-| [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) | Connettore Yeastar: API, eventi, checklist pre-vendita |
-| [CISCO-INTEGRAZIONE.md](CISCO-INTEGRAZIONE.md) | Connettore Cisco: CUCM, UDS, AXL, Finesse, scheda dati cliente |
-| [3CX-INTEGRAZIONE.md](3CX-INTEGRAZIONE.md) | Connettore 3CX V20: Call Control API e XAPI |
-| [ZOOM-INTEGRAZIONE.md](ZOOM-INTEGRAZIONE.md) | Ingresso in riunione Zoom via Cloud Room Connector (funzione secondaria) |
-| [PIATTAFORME-PA.md](PIATTAFORME-PA.md) | Quali centralini sono diffusi nella PA italiana e quali connettori li coprono |
-| [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) | Normativa, requisiti cogenti, percorso di acquisto |
-| [SCHEDA-TASTI-RAPIDI.md](SCHEDA-TASTI-RAPIDI.md) | Scheda tasti per screen reader e stampa braille |
+| [ANALISI-BLINDPHONE.md](docs/ANALISI-BLINDPHONE.md) | Analisi tecnico-funzionale completa |
+| [YEASTAR-INTEGRAZIONE.md](docs/YEASTAR-INTEGRAZIONE.md) | Connettore Yeastar: API, eventi, checklist pre-vendita |
+| [CISCO-INTEGRAZIONE.md](docs/CISCO-INTEGRAZIONE.md) | Connettore Cisco: CUCM, UDS, AXL, Finesse, scheda dati cliente |
+| [3CX-INTEGRAZIONE.md](docs/3CX-INTEGRAZIONE.md) | Connettore 3CX V20: Call Control API e XAPI |
+| [ZOOM-INTEGRAZIONE.md](docs/ZOOM-INTEGRAZIONE.md) | Ingresso in riunione Zoom via Cloud Room Connector (funzione secondaria) |
+| [PIATTAFORME-PA.md](docs/PIATTAFORME-PA.md) | Quali centralini sono diffusi nella PA italiana e quali connettori li coprono |
+| [CONFORMITA-PA-ITALIANA.md](docs/CONFORMITA-PA-ITALIANA.md) | Normativa, requisiti cogenti, percorso di acquisto |
+| [SCHEDA-TASTI-RAPIDI.md](docs/SCHEDA-TASTI-RAPIDI.md) | Scheda tasti per screen reader e stampa braille |
 | [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md) | Mappa dei progetti e punti di estensione |
 | [docs/CONTRIBUIRE-ACCESSIBILITA.md](docs/CONTRIBUIRE-ACCESSIBILITA.md) | Regole vincolanti per chi tocca il codice |
 | [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md) | Pacchetto `.msi`: costruzione, distribuzione, aggiornamento |
@@ -174,7 +174,7 @@ richiede di reinserire niente** se l'host non cambia.
 Per collegarsi a un PBX Yeastar servono: piano **Enterprise o Ultimate**, firmware
 37.7.0.16 o superiore, funzione API abilitata con Client ID e Client Secret
 generati. La checklist completa di verifica pre-vendita è in
-[YEASTAR-INTEGRAZIONE.md §13](YEASTAR-INTEGRAZIONE.md).
+[YEASTAR-INTEGRAZIONE.md §13](docs/YEASTAR-INTEGRAZIONE.md).
 
 ## Audio a quattro vie
 
@@ -373,7 +373,7 @@ stesso catalogo, che cosa parte, e che per il server dell'autore fa da informati
 preparare PostHog, sul cloud UE o in proprio:
 [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md) §11. Che cosa deve fare l'ente, per
 lasciare la scelta agli operatori, per toglierla o per accenderle, compreso il DPA di
-PostHog con il cloud: [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §7.
+PostHog con il cloud: [CONFORMITA-PA-ITALIANA.md](docs/CONFORMITA-PA-ITALIANA.md) §7.
 
 ## La finestra principale
 
@@ -1711,7 +1711,7 @@ La scelta ha conseguenze concrete, ed è il motivo per cui è dichiarata qui e n
 lasciata implicita: incide sullo stack SIP — [SIPSorcery](https://github.com/sipsorcery-org/sipsorcery)
 è MIT, quindi compatibile e riusabile senza vincoli aggiuntivi — e sulla risposta alla
 valutazione comparativa dell'art. 68 CAD, che nelle gare della PA arriva sempre. Vedi
-[CONFORMITA-PA-ITALIANA.md §3.2](CONFORMITA-PA-ITALIANA.md).
+[CONFORMITA-PA-ITALIANA.md §3.2](docs/CONFORMITA-PA-ITALIANA.md).
 
 **Che cosa comporta per chi riusa il programma.** La GPL-3.0 consente di usarlo,
 studiarlo, modificarlo e ridistribuirlo, a una condizione: chi distribuisce una
@@ -1719,7 +1719,7 @@ versione modificata deve rilasciarne il sorgente con la stessa licenza. È la cl
 che rende il software effettivamente riusabile da un'altra amministrazione ai sensi
 dell'art. 69 CAD, invece che soltanto visibile.
 
-**Il client controller di NVDA è LGPL-2.1**, e sta in [lib/nvda/](lib/nvda/) con il
+**Il client controller di NVDA è LGPL-2.1**, e sta in [lib/nvda/](lib/nvda) con il
 proprio testo di licenza accanto. Le due licenze convivono: la LGPL-2.1 permette
 espressamente di usare la libreria dentro un programma licenziato GPL, e la libreria
 resta sotto la propria licenza.

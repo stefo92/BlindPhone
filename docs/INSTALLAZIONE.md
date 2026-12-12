@@ -1188,7 +1188,7 @@ pacchetto con la sezione *Diagnostica* e la blocca (§9): con il consenso spento
 statistiche restano spente, con il consenso acceso partono, e in tutti e due i casi la
 domanda non compare. Un pacchetto che porta la sezione *Diagnostica* senza bloccarla
 lascia la scelta agli operatori, e la domanda compare. Che cosa deve fare l'ente in
-ciascun caso sta in [CONFORMITA-PA-ITALIANA.md](../CONFORMITA-PA-ITALIANA.md), §7.
+ciascun caso sta in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md), §7.
 
 Il ricordo della domanda fatta sta in `settings.json`, alla voce
 `telemetryConsentAsked`, ed è dell'utente di Windows: se il primo avvio lo fa il
@@ -1216,7 +1216,7 @@ consenso è quello che parte.
 
 Ogni evento porta il **giorno e non l'ora**, e nessun evento conta le chiamate o i
 comandi. È una scelta di legge e non di stile: il perché sta in
-[CONFORMITA-PA-ITALIANA.md](../CONFORMITA-PA-ITALIANA.md), §7.
+[CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md), §7.
 
 Sul piano tecnico: una POST in JSON su `<server>/batch/`, a gruppi di al massimo
 cinquanta eventi, tre minuti dopo l'avvio e poi ogni quindici minuti, mai durante una
@@ -1404,7 +1404,7 @@ postazioni, o sposta il server, e bloccando la sezione Diagnostica (§9) la deci
 resta quella e la domanda del primo avvio non compare. All'applicazione l'operatore
 sente «ATTENZIONE: sono state accese le statistiche d'uso anonime», e lo stesso se il
 pacchetto sposta il server. Prima di farlo, l'ente deve aver fatto quello che chiede la
-nota in [CONFORMITA-PA-ITALIANA.md](../CONFORMITA-PA-ITALIANA.md), §7. **Con il server
+nota in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md), §7. **Con il server
 dell'autore il pacchetto non le accende per tutti**: lì la base è il consenso del singolo
 operatore, e la nota spiega perché (§7.7). Attenzione anche a un
 pacchetto preparato con una versione precedente: porta indirizzo e chiave vuoti, e

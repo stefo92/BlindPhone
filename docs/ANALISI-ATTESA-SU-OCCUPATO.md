@@ -13,7 +13,7 @@
 
 > **Documenti collegati**
 > - [INSTALLAZIONE.md](INSTALLAZIONE.md) §7-ter — che cosa preparare sul centralino e come provarlo
-> - [SCHEDA-TASTI-RAPIDI.md](../SCHEDA-TASTI-RAPIDI.md) — Maiusc F7 e i tasti dell'elenco
+> - [SCHEDA-TASTI-RAPIDI.md](SCHEDA-TASTI-RAPIDI.md) — Maiusc F7 e i tasti dell'elenco
 > - [ANALISI-FINESTRE-E-FOCUS.md](ANALISI-FINESTRE-E-FOCUS.md) — perché l'elenco compare solo quando serve
 
 ---

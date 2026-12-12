@@ -1,7 +1,7 @@
 # Architettura di BlindPhone
 
 Mappa dei progetti, dipendenze e punti di estensione. Complementa
-[ANALISI-BLINDPHONE.md §5](../ANALISI-BLINDPHONE.md), che contiene la motivazione
+[ANALISI-BLINDPHONE.md §5](ANALISI-BLINDPHONE.md), che contiene la motivazione
 delle scelte; qui c'è dove sono finite nel codice.
 
 ---
@@ -299,7 +299,7 @@ impronte — un lavoro manuale che sbaglia da solo alla seconda volta.
 Il quarto pesa nel mercato di riferimento: nell'Accordo Quadro Consip è **la PA a
 scegliere il marchio** fra quelli dell'aggiudicatario, quindi un posto operatore
 venduto per marchio è la forma sbagliata per quel canale. Vedi
-[PIATTAFORME-PA.md](../PIATTAFORME-PA.md).
+[PIATTAFORME-PA.md](PIATTAFORME-PA.md).
 
 ### L'argomento che vale più di tutti gli altri
 
@@ -416,7 +416,7 @@ chiusi appena si ha accesso a un centralino di prova:
 2. `duration` nelle voci in attesa è il tempo di attesa, non la durata totale
 3. Il prelievo selettivo via `call/transfer` verso il proprio interno funziona
 
-Dettaglio in [YEASTAR-INTEGRAZIONE.md §13](../YEASTAR-INTEGRAZIONE.md).
+Dettaglio in [YEASTAR-INTEGRAZIONE.md §13](YEASTAR-INTEGRAZIONE.md).
 
 ### Formato del messaggio di sottoscrizione WebSocket
 

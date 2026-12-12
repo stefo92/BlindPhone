@@ -222,7 +222,7 @@ Indipendenti dallo sviluppo, con tempi lunghi, e per questo da far partire ora e
 
 ## 7. Statistiche d'uso anonime: che cosa deve fare l'ente
 
-BlindPhone può mandare statistiche d'uso a un server PostHog: quante postazioni ci sono, con quale versione e quale screen reader, quali funzioni sono accese, quali comandi si usano e da dove. Come si prepara il server e dove si scrivono indirizzo e chiave sta in [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md), §11.
+BlindPhone può mandare statistiche d'uso a un server PostHog: quante postazioni ci sono, con quale versione e quale screen reader, quali funzioni sono accese, quali comandi si usano e da dove. Come si prepara il server e dove si scrivono indirizzo e chiave sta in [docs/INSTALLAZIONE.md](INSTALLAZIONE.md), §11.
 
 Di partenza il programma conosce il **server dell'autore**, `telemetry.curti.cloud`, che passa le statistiche a PostHog Cloud nella regione UE senza l'IP della postazione. **Sono spente di partenza**: al primo avvio BlindPhone chiede all'operatore, una volta sola, se mandarle, con il sì e il no ugualmente facili e nessuno dei due scelto in anticipo. La domanda non compare se l'ente ha bloccato la scheda Diagnostica: in quel caso decide l'ente.
 
