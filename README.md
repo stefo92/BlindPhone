@@ -186,7 +186,7 @@ installer/                   sorgente WiX del pacchetto e sue immagini
 assets/                      logo in SVG, da cui si generano icona e immagini, e in PNG
 lib/nvda/                    client controller di NVDA, x64 e arm64, con la licenza
 docs/                        documentazione, con l'indice in docs/README.md
-dist/                        note di versione e firme dei pacchetti
+dist/                        pacchetti, note e firme prodotti dallo script, fuori dal repository
 ```
 
 ## Sviluppo e prove
@@ -234,9 +234,11 @@ powershell -ExecutionPolicy Bypass -File tools\crea-installatore.ps1
 Produce `dist\BlindPhone-<versione>-x64.msi`; con `-Architettura arm64` il pacchetto per
 Windows on ARM, che è distinto e non intercambiabile con quello x64. Serve WiX 5, una
 volta sola. Un pacchetto da distribuire come aggiornamento va firmato con
-`-ChiaveFirma`, e la chiave non sta nel repository. Costruzione, firma, le due cartelle
-di aggiornamento per x64 e arm64 e la distribuzione su più postazioni sono in
-[docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md).
+`-ChiaveFirma`, e la chiave non sta nel repository. `dist\` è fuori dal controllo di
+versione: note e firme di ogni versione pubblicata sono allegate alla sua
+[GitHub Release](https://github.com/stefo92/BlindPhone/releases). Costruzione, firma, le
+due cartelle di aggiornamento per x64 e arm64 e la distribuzione su più postazioni sono
+in [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md).
 
 Per orientarsi nel codice: [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md).
 

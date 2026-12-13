@@ -2,9 +2,15 @@
 
 Le novità di ogni versione, dalla più recente alla prima, una per riga. Sono le righe
 che BlindPhone mostra nella finestra Aggiornamenti prima di installare una versione, prese
-dalle note in [`dist/`](dist/): per ogni versione vale l'ultima stesura, cioè la nota
+dalle note di versione: per ogni versione vale l'ultima stesura, cioè la nota
 1.0.28.1 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
 arm64 della stessa versione hanno lo stesso testo, e qui compaiono una volta sola.
+
+Note e firme di ogni versione sono allegate alla sua
+[GitHub Release](https://github.com/stefo92/BlindPhone/releases), con il tag uguale alla
+versione. Quelle delle versioni senza un commit di origine, dalla 1.0.1 alla 1.0.9, la
+1.0.21 e la 1.0.21.1, sono nella Release
+[archivio-note](https://github.com/stefo92/BlindPhone/releases/tag/archivio-note).
 
 Le righe segnate *(riga che le note successive non riportano più)* sono uscite con quella
 versione e poi sono state tolte dalle note cumulative: descrivono la versione di allora,
@@ -333,7 +339,7 @@ Pacchetti x64 e arm64 anche nella [GitHub Release 1.0.22.1](https://github.com/s
 
 ## 1.0.17 — 29 ottobre 2026
 
-La nota della 1.0.17 in `dist/` non ha né data né righe: la data è quella del commit che porta la versione, il testo quello della nota 1.0.28.
+La nota della 1.0.17 non ha né data né righe: la data è quella del commit che porta la versione, il testo quello della nota 1.0.28.
 
 - Gli aggiornamenti sono firmati: BlindPhone installa un pacchetto solo se la firma corrisponde alla chiave di chi pubblica, e nessuna impostazione lo disattiva
 - Un pacchetto senza impronta dichiarata non viene piu' installato, e i server di aggiornamento in ftp o http in chiaro vengono rifiutati
@@ -344,7 +350,7 @@ La nota della 1.0.17 in `dist/` non ha né data né righe: la data è quella del
 
 ## 1.0.16 — 22 ottobre 2026
 
-In `dist/` non c'è una nota della 1.0.16: la data è quella del tag `1.0.16`, il testo quello della nota 1.0.28. Pacchetti x64 e arm64 nella [GitHub Release 1.0.16](https://github.com/stefo92/BlindPhone/releases/tag/1.0.16), segnata come pre-release. Per la 1.0.14 e la 1.0.15 non ci sono note né commit di versione: dopo la 1.0.13 viene la 1.0.16.
+Della 1.0.16 non c'è una nota: la data è quella del tag `1.0.16`, il testo quello della nota 1.0.28. Pacchetti x64 e arm64 nella [GitHub Release 1.0.16](https://github.com/stefo92/BlindPhone/releases/tag/1.0.16), segnata come pre-release. Per la 1.0.14 e la 1.0.15 non ci sono note né commit di versione: dopo la 1.0.13 viene la 1.0.16.
 
 - L'operatore sa quali colleghi sono in turno: gli interni si dichiarano in Impostazioni, scheda Colleghi, e Control Alt C dice quanti ci sono e chi manca
 - Ingresso in riunione Zoom dal posto operatore, attraverso il Cloud Room Connector

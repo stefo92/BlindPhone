@@ -83,4 +83,4 @@ Nessun documento è la copia di un altro: in tutto il repository c'è un solo pa
 | Architettura | [Architettura di BlindPhone](ARCHITETTURA.md) | [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §5 contiene la motivazione delle scelte |
 | Conformità e accessibilità | [Conformità normativa e mercato della PA](CONFORMITA-PA-ITALIANA.md) | La [dichiarazione EN 301 549](CONFORMITA-EN-301-549.md) è il documento da allegare a un'offerta |
 | Centralini | [Quali centralini integrare](PIATTAFORME-PA.md) | Ogni connettore ha il suo documento, con una struttura simile |
-| Novità delle versioni | [CHANGELOG.md](../CHANGELOG.md), per leggerle tutte | Le note in `dist/` hanno le stesse righe: sono i file che il portale pubblica e che BlindPhone mostra nella finestra Aggiornamenti, e ognuna ripete quelle delle versioni precedenti |
+| Novità delle versioni | [CHANGELOG.md](../CHANGELOG.md), per leggerle tutte | Le note allegate alle [GitHub Releases](https://github.com/stefo92/BlindPhone/releases) hanno le stesse righe: sono i file che il portale pubblica e che BlindPhone mostra nella finestra Aggiornamenti, e ognuna ripete quelle delle versioni precedenti |
