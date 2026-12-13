@@ -66,11 +66,15 @@ internal sealed class RecordingEarconPlayer : IEarconPlayer
     /// <summary>Earcon attualmente in ripetizione.</summary>
     public HashSet<EarconKind> Repeating { get; } = [];
 
+    /// <summary>Ogni avvio di una ripetizione, con pausa e primo ritardo.</summary>
+    public List<(EarconKind Kind, TimeSpan Interval, TimeSpan? InitialDelay)> StartCalls { get; } = [];
+
     public void Play(EarconKind kind) => Played.Add(kind);
 
     public void StartRepeating(EarconKind kind, TimeSpan interval, TimeSpan? initialDelay = null)
     {
         Started.Add(kind);
+        StartCalls.Add((kind, interval, initialDelay));
         Repeating.Add(kind);
     }
 

@@ -162,7 +162,9 @@ comandi.
 
 La suoneria suona **finché la chiamata è in squillo**, con la cadenza telefonica
 italiana — un segnale, quattro secondi di silenzio — e si ferma da sé alla risposta,
-al rifiuto, alla rinuncia del chiamante e a qualunque altro esito. Un segnale suonato
+al rifiuto, alla rinuncia del chiamante e a qualunque altro esito. Il primo squillo
+parte all'arrivo della chiamata, prima ancora di cercare il chiamante in rubrica; se la
+rubrica non risponde entro 300 millisecondi, l'annuncio dice il numero. Un segnale suonato
 una volta sola non direbbe nulla di quello che succede dopo, e su un posto operatore
 non vedente il silenzio è indistinguibile da una chiamata finita.
 
@@ -824,6 +826,31 @@ precedente è ancora in corso.
 Dispositivi e volumi si applicano **all'avvio e a ogni salvataggio**, senza riavviare.
 Fa eccezione il percorso audio di una chiamata già in corso, che prende i dispositivi
 all'apertura e non si sposta a metà conversazione.
+
+**Il dispositivo scelto non si perde.** Se non risponde — gli altoparlanti del monitor
+in standby, una cuffia USB staccata, un altro programma che lo tiene in uso esclusivo —
+quel suono si ripete subito sul dispositivo predefinito di Windows, e lo si annuncia
+una volta sola. Lo squillo successivo riprova il dispositivo scelto, e appena Windows
+lo dà di nuovo attivo la via torna su di lui, senza riavviare né salvare. I pulsanti di
+prova del pannello usano il dispositivo scelto nella casella; chiudendo senza salvare
+torna quello salvato.
+
+**La suoneria si sceglie da un elenco**: tre suonerie installate con BlindPhone,
+*Suoneria 1*, *2* e *3*, il *segnale breve di BlindPhone* e *Personalizzata*, che
+abilita il campo del file e il pulsante *Scegli*. Le tre suonerie durano fra uno e due
+secondi e suonano allo stesso volume: la seconda, registrata più forte, si abbassa alla
+lettura. **Di partenza suona la Suoneria 3**, anche sulle postazioni aggiornate che
+usavano il segnale breve; chi aveva scelto un proprio file lo tiene. *Ascolta la
+suoneria* fa sentire la scelta sul dispositivo della suoneria, prima di salvare.
+
+La suoneria si legge dal disco una volta, all'avvio e a ogni salvataggio, e gli squilli
+la suonano dalla memoria: un disco di rete lento o un file sostituito a metà non
+toccano la chiamata che arriva. Un file personalizzato che non si legge come audio lo
+dice il pannello già alla scelta, e le chiamate squillano con la Suoneria 3; un file
+più lungo di 30 secondi suona per i primi 30. In `settings.json` la scelta è la voce
+`ringtone` (`Bundled1`, `Bundled2`, `Bundled3`, `Signal`, `Custom`) e il file è
+`ringtonePath`; una configurazione senza `ringtone` usa il file se c'è, e la Suoneria 3
+se manca.
 
 ## Codec audio
 

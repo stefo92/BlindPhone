@@ -78,9 +78,12 @@ public sealed class AnnouncementCoverageTests
         // Gli eventi che cambiano la disponibilita' della linea devono avere un
         // segnale acustico: e' il canale che sopravvive alla soppressione della voce
         // durante la conversazione.
+        //
+        // La chiamata entrante non e' nell'elenco: il suo segnale e' la suoneria, che
+        // parte dal gestore delle chiamate e non dall'annuncio, e che nessuna
+        // soppressione tocca. Vedi SuoneriaEntranteTests.
         CallTrigger[] richiedonoEarcon =
         [
-            CallTrigger.IncomingCall,
             CallTrigger.Answer,
             CallTrigger.RemoteAnswered,
             CallTrigger.Hold,

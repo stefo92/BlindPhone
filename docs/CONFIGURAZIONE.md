@@ -204,15 +204,14 @@ servono: versione, Windows, screen reader, funzioni accese, quali comandi si usa
 da tastiera o dal pulsante. Le manda a [PostHog](https://posthog.com): di partenza
 attraverso il server dell'autore, `https://telemetry.curti.cloud/`, che le passa a
 PostHog Cloud nella regione UE senza l'IP della postazione; oppure a un progetto PostHog
-o a un'istanza scelti dall'ente. **Non parte niente finché non ci sono tre cose
-insieme**: un indirizzo `https://`, una chiave di progetto `phc_` e il consenso, che è
-spento di partenza. Indirizzo e chiave arrivano con il programma; il consenso no.
+o a un'istanza scelti dall'ente. Partono con tre cose insieme: un indirizzo
+`https://`, una chiave di progetto `phc_` e la casella accesa.
 
-**Al primo avvio BlindPhone chiede all'operatore, una volta sola, se mandarle.** La
-finestra legge che cosa parte e verso chi; nessuna delle due risposte è scelta in
-anticipo, Alt S dice sì, Alt N e Esc dicono no. La domanda non compare se l'ente ha
-bloccato la scheda Diagnostica con il pacchetto di configurazione: in quel caso decide
-l'ente.
+**Per la fase beta sono accese di partenza.** Al primo avvio, o al primo avvio dopo
+l'aggiornamento, BlindPhone accende la casella da sé, una volta sola per postazione, e lo
+annuncia. Lo fa anche dove l'operatore aveva risposto no alla domanda che c'era prima, e
+dove l'ente aveva bloccato la scheda Diagnostica. Dopo, chi le spegne le ritrova spente,
+e un pacchetto di configurazione con una revisione nuova le spegne per tutti.
 
 **L'elenco di che cosa può partire è chiuso** e sta in un file solo,
 [TelemetryCatalog.cs](../src/BlindPhone.Core/Services/TelemetryCatalog.cs): ogni valore è
@@ -222,14 +221,13 @@ Le prove lo verificano sui byte che arrivano a un server HTTPS finto. **Niente c
 e niente orari**: le statistiche dicono che cosa si usa del prodotto, non quanto lavora
 chi lo usa.
 
-Dopo la domanda, il consenso è la casella «Invia statistiche d'uso anonime» in
-*Impostazioni → Diagnostica*, e viaggia con il pacchetto di configurazione insieme a
-indirizzo e chiave. La guida in linea ha un argomento che legge all'operatore, dallo
+La casella è «Invia statistiche d'uso anonime» in *Impostazioni → Diagnostica*, e
+viaggia con il pacchetto di configurazione insieme a indirizzo e chiave. La guida in linea ha un argomento che legge all'operatore, dallo
 stesso catalogo, che cosa parte, e che per il server dell'autore fa da informativa. Come
 preparare PostHog, sul cloud UE o in proprio:
-[docs/INSTALLAZIONE.md](INSTALLAZIONE.md) §11. Che cosa deve fare l'ente, per
-lasciare la scelta agli operatori, per toglierla o per accenderle, compreso il DPA di
-PostHog con il cloud: [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §7.
+[docs/INSTALLAZIONE.md](INSTALLAZIONE.md) §11. Che cosa deve sapere l'ente, per
+lasciarle accese, per spegnerle per tutti o per usare un altro server, compreso il DPA
+di PostHog con il cloud: [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §7.
 
 ## Lavoro agile: postazioni dietro NAT
 

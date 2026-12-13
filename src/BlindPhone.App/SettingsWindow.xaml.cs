@@ -185,6 +185,9 @@ public partial class SettingsWindow : Window
         // Lo stesso per il livello del registro. Vedi RestoreLogLevelIfNotSaved.
         Closed += (_, _) => RestoreLogLevelIfNotSaved();
 
+        // E per i dispositivi provati con i pulsanti di prova. Vedi RestoreTestedDevices.
+        Closed += (_, _) => RestoreTestedDevices();
+
         // Una rubrica cifrata aperta e non importata non resta in chiaro in memoria
         // dopo la chiusura. Vedi ForgetEncryptedContacts.
         Closed += (_, _) => ForgetEncryptedContacts();
@@ -1059,6 +1062,7 @@ public partial class SettingsWindow : Window
         UpdateMicGainHint();
 
         RingtonePath.Text = settings.RingtonePath ?? string.Empty;
+        SelectByTag(RingtoneList, settings.EffectiveRingtone().ToString());
         UpdateRingtoneHint();
 
         JitterBuffer.Text = settings.Audio.JitterBufferMs.ToString(CultureInfo.InvariantCulture);
@@ -2619,11 +2623,19 @@ public partial class SettingsWindow : Window
     // Suoneria
     // -----------------------------------------------------------------------
 
+    /// <summary>La suoneria scelta nell'elenco.</summary>
+    private RingtoneChoice SelectedRingtone()
+        => ParseEnum(SelectedTag(RingtoneList), AppSettings.DefaultRingtone);
+
+    private void OnRingtoneChoiceChanged(object sender, SelectionChangedEventArgs e) => UpdateRingtoneHint();
+
+    private void OnRingtonePathChanged(object sender, TextChangedEventArgs e) => UpdateRingtoneHint();
+
     private void OnBrowseRingtoneClick(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Scegli il file della suoneria",
+            Title = "Scegli il file della suoneria personalizzata",
             Filter = "File audio (*.wav;*.mp3;*.wma;*.aiff)|*.wav;*.mp3;*.wma;*.aiff|Tutti i file|*.*",
             CheckFileExists = true,
         };
@@ -2631,21 +2643,50 @@ public partial class SettingsWindow : Window
         if (dialog.ShowDialog(this) != true) return;
 
         RingtonePath.Text = dialog.FileName;
+        SelectByTag(RingtoneList, nameof(RingtoneChoice.Custom));
         UpdateRingtoneHint();
 
-        Report($"Suoneria scelta: {Path.GetFileName(dialog.FileName)}. Premi Ascolta la suoneria per provarla");
-    }
+        // Si legge adesso, come la leggera' la postazione al salvataggio: un file che
+        // non si legge come audio va detto qui, non scoperto alla prima chiamata.
+        var nome = Path.GetFileName(dialog.FileName);
+        var suono = ReadRingtone(dialog.FileName);
+        if (suono is null) return;
 
-    private void OnClearRingtoneClick(object sender, RoutedEventArgs e)
-    {
-        RingtonePath.Text = string.Empty;
-        UpdateRingtoneHint();
-
-        Report("Suoneria riportata al segnale predefinito di BlindPhone");
+        Report($"Suoneria personalizzata scelta: {nome}, {DescribeRingtone(suono)}. Premi Ascolta la suoneria per provarla");
     }
 
     /// <summary>
-    /// Riproduce la suoneria scelta sulla via su cui suonera' davvero.
+    /// Legge il file della suoneria come lo leggerà la postazione, e dice che cosa non va.
+    /// </summary>
+    /// <returns>Il suono, oppure <c>null</c> se il file non si legge come audio.</returns>
+    private SuonoInMemoria? ReadRingtone(string path)
+    {
+        try
+        {
+            return SuonoInMemoria.Carica(path);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Suoneria {Path} non leggibile come audio", path);
+            Report($"Il file {Path.GetFileName(path)} non si legge come audio: salvandolo, le chiamate "
+                   + $"suoneranno con la {Suonerie.NomeDellaPredefinita}. Prova con un file WAV");
+            return null;
+        }
+    }
+
+    /// <summary>Quanto dura la suoneria, e se è stata tagliata.</summary>
+    private static string DescribeRingtone(SuonoInMemoria suono)
+    {
+        var secondi = Math.Max(1, (int)Math.Round(suono.Durata.TotalSeconds));
+        var durata = secondi == 1 ? "un secondo" : $"{secondi} secondi";
+
+        return suono.Troncato
+            ? $"più lunga di {SuonoInMemoria.DurataMassima.TotalSeconds:0} secondi: suoneranno i primi {durata}"
+            : durata;
+    }
+
+    /// <summary>
+    /// Riproduce la suoneria scelta nell'elenco sulla via su cui suonera' davvero.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -2659,44 +2700,87 @@ public partial class SettingsWindow : Window
     /// successiva arriva mentre la precedente è ancora in corso, ed è esattamente il
     /// momento in cui uno squillo nell'orecchio copre la voce dell'interlocutore.
     /// </para>
+    /// <para>
+    /// <b>Suona come suonerà</b>: le suonerie installate con lo stesso livello che
+    /// avranno alla chiamata, e il segnale breve con il suo generatore.
+    /// </para>
     /// </remarks>
     private async void OnTestRingtoneClick(object sender, RoutedEventArgs e)
     {
-        var path = RingtonePath.Text.Trim();
+        var scelta = SelectedRingtone();
+        SuonoInMemoria? suono = null;
 
-        if (string.IsNullOrWhiteSpace(path))
+        if (scelta == RingtoneChoice.Custom)
         {
-            Report("Nessun file scelto: verrebbe usato il segnale sintetizzato di BlindPhone");
-            return;
+            var path = RingtonePath.Text.Trim();
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                Report("Nessun file scelto per la suoneria personalizzata. Usa il pulsante Scegli");
+                return;
+            }
+
+            if (!ProtectedLocation.IsLocalPath(path))
+            {
+                Report("Il file e' su un percorso di rete e non verra' usato. Copialo sul disco della postazione");
+                return;
+            }
+
+            if (!File.Exists(path))
+            {
+                Report("Il file indicato non esiste. Controlla il percorso oppure usa il pulsante Scegli");
+                return;
+            }
+
+            // Prima si legge, come la leggera' la postazione: prima la prova diceva
+            // «riprodotta» anche quando il file non si apriva, perche' l'errore restava
+            // dentro il motore audio.
+            suono = ReadRingtone(path);
+            if (suono is null) return;
         }
-
-        if (!File.Exists(path))
+        else if (Suonerie.Di(scelta) is { } proposta)
         {
-            Report("Il file indicato non esiste. Controlla il percorso oppure usa il pulsante Scegli");
-            return;
+            try
+            {
+                suono = Suonerie.CaricaProposta(proposta);
+            }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "{Nome} non leggibile in {Path}", proposta.Nome, Suonerie.Percorso(proposta));
+                Report($"La {proposta.Nome} non si trova nella cartella di BlindPhone: alla chiamata suonera' il "
+                       + "segnale breve. Reinstallare BlindPhone la rimette al suo posto");
+                return;
+            }
         }
 
         try
         {
             TestRingtoneButton.IsEnabled = false;
-            Report("Riproduzione della suoneria in corso");
+            Report(suono is null
+                ? "Riproduzione del segnale breve di BlindPhone"
+                : $"Riproduzione della suoneria in corso, {DescribeRingtone(suono)}");
 
             // Si applica prima la scelta corrente dei dispositivi: la prova deve
             // suonare dove suonera' davvero, anche se le impostazioni non sono ancora
-            // state salvate.
-            _audio.AssignDevice(AudioRoute.Ringer, SelectedTag(RingerDevice));
+            // state salvate. Chiudendo senza salvare torna quello salvato.
+            ProvaDispositivo(AudioRoute.Ringer, SelectedTag(RingerDevice));
+
+            var segnali = _serviceProvider.GetRequiredService<ToneEarconPlayer>();
+            var suonata = false;
 
             await ConVolumeDelPannelloAsync(
                 AudioRoute.Ringer,
-                () => _audio.PlayAsync(AudioRoute.Ringer, path, 0f, CancellationToken.None));
+                async () => suonata = await segnali.PlayRingtonePreviewAsync(suono, CancellationToken.None));
 
-            Report("Suoneria riprodotta sul dispositivo della suoneria. "
-                   + "Se non l'hai sentita, controlla quale dispositivo hai scelto per la suoneria");
+            Report(suonata
+                ? "Suoneria riprodotta sul dispositivo della suoneria. "
+                  + "Se non l'hai sentita, controlla quale dispositivo hai scelto per la suoneria"
+                : "Nessun dispositivo audio ha suonato la suoneria. Controlla il dispositivo della suoneria");
         }
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Riproduzione della suoneria di prova non riuscita");
-            Report("Non e' stato possibile riprodurre il file. Potrebbe essere in un formato non supportato");
+            Report("Non e' stato possibile riprodurre la suoneria");
         }
         finally
         {
@@ -2704,13 +2788,35 @@ public partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>
+    /// Dice che cosa suonerà, e abilita il percorso del file solo per la suoneria
+    /// personalizzata.
+    /// </summary>
     private void UpdateRingtoneHint()
     {
+        // A finestra in costruzione l'elenco cambia prima che il commento esista.
+        if (RingtoneHint is null || RingtonePath is null || BrowseRingtoneButton is null) return;
+
+        var scelta = SelectedRingtone();
+        var personalizzata = scelta == RingtoneChoice.Custom;
+
+        RingtonePath.IsEnabled = personalizzata;
+        BrowseRingtoneButton.IsEnabled = personalizzata;
+
+        if (!personalizzata)
+        {
+            RingtoneHint.Text = scelta == RingtoneChoice.Signal
+                ? "Alle chiamate suona il segnale breve di BlindPhone, di un quarto di secondo."
+                : $"Alle chiamate suona la {Suonerie.Di(scelta)!.Nome}.";
+            return;
+        }
+
         var path = RingtonePath.Text.Trim();
+        var predefinita = Suonerie.NomeDellaPredefinita;
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            RingtoneHint.Text = "Nessun file scelto: viene usato il segnale sintetizzato di BlindPhone.";
+            RingtoneHint.Text = $"Nessun file scelto: premi Scegli. Finche' manca, suona la {predefinita}.";
             return;
         }
 
@@ -2722,13 +2828,13 @@ public partial class SettingsWindow : Window
             RingtoneHint.Text =
                 "Attenzione: e' un percorso di rete e non verra' usato. Copia il file sul disco della "
                 + "postazione e scegli quello: aprirlo dalla rete fa partire un'autenticazione verso "
-                + "il server che lo ospita.";
+                + $"il server che lo ospita. Finche' resta cosi', suona la {predefinita}.";
             return;
         }
 
         RingtoneHint.Text = File.Exists(path)
             ? $"File scelto: {Path.GetFileName(path)}."
-            : "Attenzione: il file indicato non esiste. Alla prossima chiamata verra' usato il segnale predefinito.";
+            : $"Attenzione: il file indicato non esiste. Alla prossima chiamata suonera' la {predefinita}.";
     }
 
     // -----------------------------------------------------------------------
@@ -3752,12 +3858,12 @@ public partial class SettingsWindow : Window
                 Enabled = TelemetryEnabled.IsChecked == true,
             },
 
-            // Chi cambia la casella ha deciso da se', e la domanda del primo avvio non
-            // gli va piu' fatta: e' il caso di chi l'ha spenta qui prima che la
+            // Chi cambia la casella ha deciso da se', e l'accensione di partenza non gli
+            // va piu' applicata: e' il caso di chi l'ha spenta qui prima che la
             // postazione ricevesse un server. Chi salva senza toccarla non ha deciso
-            // niente, e la domanda resta com'era.
-            TelemetryConsentAsked = current.TelemetryConsentAsked
-                                    || (TelemetryEnabled.IsChecked == true) != current.Telemetry.Enabled,
+            // niente, e il ricordo resta com'era.
+            TelemetryDefaultApplied = current.TelemetryDefaultApplied
+                                      || (TelemetryEnabled.IsChecked == true) != current.Telemetry.Enabled,
             Updates = current.Updates with
             {
                 ServerUrl = UpdateServerUrl.Text.Trim(),
@@ -3785,6 +3891,7 @@ public partial class SettingsWindow : Window
                 DeviceName = SelectedName(AnnouncementDevice),
                 Volume = AudioRouteSettings.FromPercent(AnnouncementVolume.Value),
             },
+            Ringtone = SelectedRingtone(),
             RingtonePath = NullIfEmpty(RingtonePath.Text),
             MicrophoneProcessing = new MicrophoneProcessing
             {
@@ -4281,6 +4388,55 @@ public partial class SettingsWindow : Window
         _log.LogInformation("Dettaglio del registro riportato a {Level}", _logLevelOnOpen);
     }
 
+    /// <summary>Le vie a cui un pulsante di prova ha assegnato il dispositivo della casella.</summary>
+    private readonly HashSet<AudioRoute> _dispositiviProvati = [];
+
+    /// <summary>
+    /// Assegna al motore il dispositivo scelto nella casella, per una prova, e se lo
+    /// ricorda per rimettere quello salvato alla chiusura.
+    /// </summary>
+    private void ProvaDispositivo(AudioRoute route, string? deviceId)
+    {
+        _audio.AssignDevice(route, deviceId);
+        _dispositiviProvati.Add(route);
+    }
+
+    /// <summary>
+    /// Rimette sul motore i dispositivi salvati per le vie provate.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Il volume provato tornava già com'era (vedi <see cref="ConVolumeDelPannelloAsync"/>),
+    /// il dispositivo no: chi provava un altro dispositivo per la suoneria e chiudeva
+    /// con Annulla restava con la suoneria sul dispositivo provato fino al riavvio,
+    /// mentre il pannello mostrava quello salvato.
+    /// </para>
+    /// <para>
+    /// Alla chiusura, comunque avvenga, come il guadagno del microfono. Dopo un
+    /// salvataggio non cambia niente: i dispositivi salvati sono quelli appena
+    /// applicati.
+    /// </para>
+    /// </remarks>
+    private void RestoreTestedDevices()
+    {
+        if (_dispositiviProvati.Count == 0) return;
+
+        var salvate = _settingsService.Current;
+
+        foreach (var route in _dispositiviProvati)
+        {
+            _audio.AssignDevice(route, route switch
+            {
+                AudioRoute.Microphone => salvate.Microphone.DeviceId,
+                AudioRoute.Conversation => salvate.Conversation.DeviceId,
+                AudioRoute.Ringer => salvate.Ringer.DeviceId,
+                _ => salvate.Announcements.DeviceId,
+            });
+        }
+
+        _dispositiviProvati.Clear();
+    }
+
     // -----------------------------------------------------------------------
     // Verifiche
     // -----------------------------------------------------------------------
@@ -4386,7 +4542,7 @@ public partial class SettingsWindow : Window
 
     private async Task TestRouteAsync(AudioRoute route, string? deviceId, string label)
     {
-        _audio.AssignDevice(route, deviceId);
+        ProvaDispositivo(route, deviceId);
         Report($"Suono di prova sulla via {label}");
 
         await ConVolumeDelPannelloAsync(route, async () =>
@@ -4423,7 +4579,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        _audio.AssignDevice(AudioRoute.Announcements, SelectedTag(AnnouncementDevice));
+        ProvaDispositivo(AudioRoute.Announcements, SelectedTag(AnnouncementDevice));
 
         // Come per le altre vie, il volume del cursore vale per la prova e poi torna
         // quello salvato.

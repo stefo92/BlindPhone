@@ -578,12 +578,12 @@ public sealed record UpdateSettings
 /// </para>
 /// <para>
 /// <b>Partono solo con tre cose insieme</b>: un indirizzo <c>https://</c>, una chiave di
-/// progetto PostHog e il consenso acceso. Manca una sola delle tre e non succede
+/// progetto PostHog e la casella accesa. Manca una sola delle tre e non succede
 /// niente: nessun identificativo creato, nessun file scritto, nessuna connessione
-/// aperta. Una copia appena compilata ha le prime due e non la terza: il consenso è
-/// spento finché l'operatore non risponde sì alla domanda del primo avvio, o non lo
-/// accende dalla scheda Diagnostica, o non lo accende l'ente con il pacchetto di
-/// configurazione. Vedi <see cref="AppSettings.ShouldAskTelemetryConsent"/>.
+/// aperta. Una copia appena compilata ha le prime due, e la terza la accende l'avvio,
+/// una volta sola per postazione: vedi <see cref="AppSettings.ApplyTelemetryDefault"/>.
+/// Dopo, le spegne l'operatore dalla scheda Diagnostica, o l'ente con il pacchetto di
+/// configurazione.
 /// </para>
 /// <para>
 /// Che cosa parte, proprietà per proprietà, sta in
@@ -607,9 +607,9 @@ public sealed record TelemetrySettings
     /// dell'API: <c>https://eu.i.posthog.com/</c> per un proprio progetto su PostHog
     /// Cloud nella regione UE, oppure quello di un'istanza propria,
     /// <c>https://statistiche.example.it/</c>. Il percorso <c>batch/</c> lo aggiunge il
-    /// programma. La domanda del primo avvio dice il nome del server da sé, e nomina
-    /// l'autore solo se il server è il suo: vedi
-    /// <see cref="Core.Services.TelemetryConsentPrompt.AuthorServerHost"/>.
+    /// programma. La scheda Diagnostica dice il nome del server da sé, e la guida in
+    /// linea fa da informativa solo se il server è quello dell'autore: vedi
+    /// <see cref="Core.Services.TelemetryDefault.AuthorServerHost"/>.
     /// </para>
     /// <para>
     /// <b>Sul cloud, l'indirizzo con «.i.».</b> È quello dell'invio degli eventi;
@@ -624,8 +624,10 @@ public sealed record TelemetrySettings
     /// che arriva.
     /// </para>
     /// <para>
-    /// Anche con l'indirizzo scritto qui il consenso resta spento: compilare con un
-    /// indirizzo non accende niente su nessuna postazione.
+    /// <b>Compilare con un indirizzo qui accende le statistiche su ogni postazione</b>,
+    /// una volta sola, al primo avvio: vedi <see cref="AppSettings.ApplyTelemetryDefault"/>.
+    /// Chi distribuisce una copia senza statistiche svuota questa riga e
+    /// <see cref="DefaultProjectKey"/>.
     /// </para>
     /// </remarks>
     public const string DefaultServerUrl = "https://telemetry.curti.cloud/";
@@ -666,15 +668,16 @@ public sealed record TelemetrySettings
     /// <summary>Chiave del progetto PostHog, con il prefisso <c>phc_</c>.</summary>
     public string ProjectKey { get; init; } = DefaultProjectKey;
 
-    /// <summary>Se mandare le statistiche: è il consenso.</summary>
+    /// <summary>Se mandare le statistiche: è la casella della scheda Diagnostica.</summary>
     /// <remarks>
     /// <para>
-    /// <b>Spento di partenza, anche in un file scritto da una versione che non lo
-    /// conosceva.</b> Lo accende l'operatore, rispondendo sì alla domanda del primo avvio
-    /// o dalla scheda Diagnostica, oppure chi amministra con il pacchetto di
-    /// configurazione; in quel caso la decisione è dell'ente, e il pacchetto può anche
-    /// bloccarla. Che cosa deve fare l'ente prima di accenderlo lo dice
-    /// <c>CONFORMITA-PA-ITALIANA.md</c>.
+    /// <b>Qui il valore predefinito resta <c>false</c>, ma le statistiche sono accese di
+    /// partenza</b>: le accende l'avvio, una volta sola, con
+    /// <see cref="AppSettings.ApplyTelemetryDefault"/>. Così l'accensione avviene in un
+    /// momento solo, prima del pacchetto di configurazione, e si annuncia. Le spegne
+    /// l'operatore dalla scheda Diagnostica, oppure chi amministra con il pacchetto di
+    /// configurazione, che può anche bloccare la scelta. Che cosa deve sapere l'ente lo
+    /// dice <c>CONFORMITA-PA-ITALIANA.md</c>.
     /// </para>
     /// <para>
     /// Spegnendolo la postazione dimentica tutto: l'identificativo e gli eventi non
@@ -697,14 +700,13 @@ public sealed record TelemetrySettings
 
     /// <summary>Se il server è quello dell'autore di BlindPhone.</summary>
     /// <remarks>
-    /// Decide che cosa dice la domanda del primo avvio su chi riceve le statistiche. Si
-    /// confronta il nome del server con quello dell'autore e non con
+    /// Si confronta il nome del server con quello dell'autore e non con
     /// <see cref="DefaultServerUrl"/>: una copia compilata con un altro server predefinito
-    /// non deve dire all'operatore che le statistiche vanno all'autore.
+    /// non è il server dell'autore, e l'informativa della guida non vale per lei.
     /// </remarks>
     [JsonIgnore]
     public bool IsAuthorServer => BatchEndpoint is { } indirizzo
-        && string.Equals(indirizzo.Host, Core.Services.TelemetryConsentPrompt.AuthorServerHost, StringComparison.OrdinalIgnoreCase);
+        && string.Equals(indirizzo.Host, Core.Services.TelemetryDefault.AuthorServerHost, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Traduce l'indirizzo dell'istanza in quello dell'API dei lotti.
@@ -944,6 +946,32 @@ public enum AppTheme
 
     /// <summary>Fondo scuro, sempre.</summary>
     Dark,
+}
+
+/// <summary>
+/// Quale suono fa la suoneria: una delle tre installate con il programma, il segnale
+/// sintetizzato o un file dell'operatore.
+/// </summary>
+/// <remarks>
+/// Si salva per nome e non per numero, come gli altri elenchi delle impostazioni:
+/// un valore aggiunto in mezzo non sposta quelli già scritti in <c>settings.json</c>.
+/// </remarks>
+public enum RingtoneChoice
+{
+    /// <summary>La prima delle suonerie installate con BlindPhone.</summary>
+    Bundled1,
+
+    /// <summary>La seconda delle suonerie installate con BlindPhone.</summary>
+    Bundled2,
+
+    /// <summary>La terza delle suonerie installate con BlindPhone, la predefinita.</summary>
+    Bundled3,
+
+    /// <summary>Il segnale sintetizzato di BlindPhone, di un quarto di secondo.</summary>
+    Signal,
+
+    /// <summary>Il file indicato in <see cref="AppSettings.RingtonePath"/>.</summary>
+    Custom,
 }
 
 /// <summary>
@@ -1336,7 +1364,7 @@ public sealed record AppSettings
     /// a una persona che non lo sa.
     /// </para>
     /// <para>
-    /// <b>Fuori dagli account, di proposito</b>, come <see cref="TelemetryConsentAsked"/>: il
+    /// <b>Fuori dagli account, di proposito</b>, come <see cref="TelemetryDefaultApplied"/>: il
     /// pacchetto di configurazione porta gli account interi, e porterebbe questo stato dalla
     /// postazione di chi lo prepara a tutte le altre.
     /// </para>
@@ -1391,55 +1419,81 @@ public sealed record AppSettings
     /// <summary>Aggiornamenti scaricati dal server dell'ente.</summary>
     public UpdateSettings Updates { get; init; } = new();
 
-    /// <summary>Statistiche d'uso anonime, spente finché qualcuno non le accende.</summary>
+    /// <summary>Statistiche d'uso anonime, accese di partenza.</summary>
     /// <remarks>
-    /// Un file scritto da una versione che non le conosceva non ha la proprietà, e le
-    /// statistiche partono spente, con il server e la chiave predefiniti: sono i valori di
-    /// <see cref="TelemetrySettings"/>. Un file che le conosceva ma le aveva vuote riceve
-    /// gli stessi valori una volta sola, dalla migrazione dello schema 5.
+    /// Un file scritto da una versione che non le conosceva non ha la proprietà, e riceve
+    /// il server e la chiave predefiniti: sono i valori di <see cref="TelemetrySettings"/>.
+    /// Un file che le conosceva ma le aveva vuote riceve gli stessi valori una volta sola,
+    /// dalla migrazione dello schema 6. L'accensione la fa l'avvio, una volta sola: vedi
+    /// <see cref="ApplyTelemetryDefault"/>.
     /// </remarks>
     public TelemetrySettings Telemetry { get; init; } = new();
 
     /// <summary>
-    /// Se a questo operatore, su questa postazione, è già stata fatta la domanda sulle
-    /// statistiche d'uso.
+    /// Se su questa postazione, per questo utente di Windows, le statistiche d'uso sono già
+    /// state accese di partenza, o l'operatore ha già deciso dalla scheda Diagnostica.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>La domanda si fa una volta sola.</b> Diventa <c>true</c> quando l'operatore
-    /// risponde sì o no, quando chiude la finestra con Esc — che vale come no — e quando
-    /// cambia la casella nella scheda Diagnostica: in tutti questi casi ha già deciso, e
-    /// chiederglielo di nuovo a ogni avvio sarebbe insistere.
+    /// <b>L'accensione di partenza avviene una volta sola.</b> Diventa <c>true</c> al primo
+    /// avvio, e quando l'operatore cambia la casella nella scheda Diagnostica. Da quel
+    /// momento chi le spegne le ritrova spente, e un pacchetto di configurazione applicato
+    /// dopo vale come una scelta dell'ente.
+    /// </para>
+    /// <para>
+    /// <b>Sostituisce <c>telemetryConsentAsked</c></b>, che ricordava la domanda del primo
+    /// avvio, tolta il 12 dicembre 2026. Il nome è nuovo di proposito: un file scritto
+    /// prima non ha questa voce, e la postazione che si aggiorna ripassa dall'accensione,
+    /// anche dove l'operatore aveva risposto no o l'ente aveva bloccato la scheda
+    /// Diagnostica. La vecchia voce, nel file, si ignora e sparisce al primo salvataggio.
     /// </para>
     /// <para>
     /// <b>Sta qui e non dentro <see cref="Telemetry"/>, di proposito.</b> Il pacchetto di
     /// configurazione porta la sezione delle statistiche intera, e con lei porterebbe
-    /// questo valore dalla postazione dell'amministratore a tutte le altre: chi prepara il
-    /// pacchetto ha già risposto, e nessun operatore sentirebbe mai la domanda. Fuori da
+    /// questo valore dalla postazione dell'amministratore a tutte le altre. Fuori da
     /// <see cref="Telemetry"/> il pacchetto non lo tocca, come
     /// <see cref="AppliedConfigurationRevision"/>.
     /// </para>
     /// </remarks>
-    public bool TelemetryConsentAsked { get; init; }
+    public bool TelemetryDefaultApplied { get; init; }
 
     /// <summary>
-    /// Se al prossimo avvio va fatta all'operatore la domanda sulle statistiche d'uso.
+    /// Accende le statistiche d'uso, se è la prima volta e se c'è un server valido.
     /// </summary>
-    /// <param name="diagnosticsEditable">
-    /// Se la scheda Diagnostica si può modificare: vedi
-    /// <see cref="ConfigurationPolicy.CanEdit"/>. È <c>false</c> quando l'ente l'ha
-    /// bloccata, con il pacchetto di configurazione o con il criterio di postazione.
-    /// </param>
+    /// <param name="turnedOn">Se le ha accese adesso: è quello che va annunciato.</param>
+    /// <returns>
+    /// La configurazione con l'accensione segnata come avvenuta; la stessa istanza se era
+    /// già avvenuta.
+    /// </returns>
     /// <remarks>
-    /// Le regole stanno in <see cref="Core.Services.TelemetryConsentPrompt.ShouldAsk"/>;
-    /// qui si leggono dalla configurazione.
+    /// <para>
+    /// La regola sta in <see cref="Core.Services.TelemetryDefault.TurnsOn"/>. Non guarda
+    /// la scheda Diagnostica né il criterio: per scelta del committente vale anche dove
+    /// l'ente l'aveva bloccata.
+    /// </para>
+    /// <para>
+    /// <b>L'avvio la chiama prima del pacchetto di configurazione</b>: un pacchetto che
+    /// arriva con l'installazione, o con una revisione nuova, decide dopo, e quello che
+    /// dice resta.
+    /// </para>
     /// </remarks>
-    public bool ShouldAskTelemetryConsent(bool diagnosticsEditable)
-        => Core.Services.TelemetryConsentPrompt.ShouldAsk(
-            alreadyAsked: TelemetryConsentAsked,
+    public AppSettings ApplyTelemetryDefault(out bool turnedOn)
+    {
+        turnedOn = false;
+
+        if (TelemetryDefaultApplied) return this;
+
+        turnedOn = Core.Services.TelemetryDefault.TurnsOn(
+            alreadyApplied: false,
             enabled: Telemetry.Enabled,
-            configured: Telemetry.IsConfigured,
-            diagnosticsEditable: diagnosticsEditable);
+            configured: Telemetry.IsConfigured);
+
+        return this with
+        {
+            TelemetryDefaultApplied = true,
+            Telemetry = turnedOn ? Telemetry with { Enabled = true } : Telemetry,
+        };
+    }
 
     /// <summary>Da dove arriva la rubrica.</summary>
     public ContactsSettings Contacts { get; init; } = new();
@@ -1471,22 +1525,52 @@ public sealed record AppSettings
     public AudioRouteSettings Ringer { get; init; } = new(null, null, 0.8f);
 
     /// <summary>
-    /// File audio da usare come suoneria al posto del segnale sintetizzato.
+    /// Quale suoneria suona, scelta nel pannello. Vuota, la decide
+    /// <see cref="EffectiveRingtone"/>.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Vuoto significa usare il segnale generato internamente, che resta il
-    /// comportamento predefinito: non richiede file da installare né da mantenere
-    /// allineati fra le postazioni.
+    /// <b>Vuota e non con un valore di partenza</b>, e non è una svista. Prima di
+    /// questa voce la suoneria era un file in <see cref="RingtonePath"/> o, senza file,
+    /// il segnale sintetizzato. Un valore di partenza varrebbe anche per chi aveva
+    /// scelto un file, e gli toglierebbe la sua suoneria all'aggiornamento; vuota,
+    /// invece, si guarda il percorso: chi ha un file lo tiene, chi non l'ha passa alla
+    /// suoneria predefinita. La voce si scrive al primo salvataggio dal pannello.
+    /// </para>
+    /// </remarks>
+    public RingtoneChoice? Ringtone { get; init; }
+
+    /// <summary>
+    /// File audio da usare come suoneria quando la scelta è
+    /// <see cref="RingtoneChoice.Custom"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Resta salvato anche quando si sceglie un'altra suoneria, così chi torna alla
+    /// personalizzata ritrova il suo file.
     /// </para>
     /// <para>
     /// Se il file indicato non esiste più — spostato, rinominato, su una unità di
-    /// rete non raggiungibile — si torna al segnale sintetizzato invece di restare
+    /// rete non raggiungibile — suona la suoneria predefinita invece di restare
     /// muti. Una suoneria che non suona è il guasto peggiore possibile su un posto
     /// operatore, e va evitato anche a costo di ignorare la preferenza espressa.
     /// </para>
     /// </remarks>
     public string? RingtonePath { get; init; }
+
+    /// <summary>La suoneria installata che suona quando nessuno ne ha scelta un'altra.</summary>
+    public const RingtoneChoice DefaultRingtone = RingtoneChoice.Bundled3;
+
+    /// <summary>
+    /// La suoneria che suona davvero: quella scelta, oppure, se nessuno l'ha mai
+    /// scelta dal pannello, il file indicato o la suoneria predefinita.
+    /// </summary>
+    /// <remarks>
+    /// Un metodo e non una proprietà: una proprietà finirebbe in <c>settings.json</c>
+    /// accanto alla scelta, e le due potrebbero dire cose diverse.
+    /// </remarks>
+    public RingtoneChoice EffectiveRingtone()
+        => Ringtone ?? (string.IsNullOrWhiteSpace(RingtonePath) ? DefaultRingtone : RingtoneChoice.Custom);
 
     /// <summary>Dispositivo e volume degli annunci vocali.</summary>
     public AudioRouteSettings Announcements { get; init; } = new(null, null);
@@ -1800,9 +1884,9 @@ public sealed record AppSettings
     /// <para>
     /// <b>Il consenso riparte spento</b>, anche se era acceso. Una casella spuntata su
     /// una postazione senza server non mandava niente, e chi l'ha spuntata non sapeva
-    /// verso chi: lasciarla accesa farebbe partire le statistiche verso l'autore senza
-    /// che nessuno l'abbia mai deciso. Spenta, al primo avvio l'operatore sente la
-    /// domanda, che dice verso chi vanno.
+    /// verso chi. Fino al 12 dicembre 2026 al primo avvio arrivava la domanda; da allora
+    /// le accende l'avvio, con un annuncio che dice come spegnerle: vedi
+    /// <see cref="ApplyTelemetryDefault"/>.
     /// </para>
     /// <para>
     /// <b>Avviene una volta sola.</b> Dopo il primo salvataggio la versione di schema è

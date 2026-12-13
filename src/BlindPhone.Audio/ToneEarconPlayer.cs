@@ -27,8 +27,9 @@ namespace BlindPhone.Audio;
 /// non impedisce di continuare a parlare al telefono.
 /// </para>
 /// <para>
-/// L'operatore può sostituire qualunque earcon con un file proprio: in quel caso
-/// <see cref="CustomSounds"/> ha la precedenza sulla sintesi.
+/// L'operatore può sostituire un earcon con un file proprio — oggi la suoneria — letto
+/// una volta in memoria: vedi <see cref="SetCustomSound"/>. In quel caso il file ha la
+/// precedenza sulla sintesi.
 /// </para>
 /// </remarks>
 public sealed class ToneEarconPlayer : IEarconPlayer, IAsyncDisposable
@@ -48,8 +49,32 @@ public sealed class ToneEarconPlayer : IEarconPlayer, IAsyncDisposable
         _log = logger ?? NullLogger<ToneEarconPlayer>.Instance;
     }
 
-    /// <summary>Suoni personalizzati che sostituiscono la sintesi, per tipo di earcon.</summary>
-    public IDictionary<EarconKind, string> CustomSounds { get; } = new Dictionary<EarconKind, string>();
+    /// <summary>
+    /// Suoni personalizzati che sostituiscono la sintesi, per tipo di earcon, già in
+    /// memoria.
+    /// </summary>
+    /// <remarks>
+    /// <b>Concorrente, e prima non lo era.</b> Lo scrive il salvataggio delle
+    /// impostazioni, dal thread dell'interfaccia, e lo leggono gli squilli, ciascuno dal
+    /// proprio thread: un dizionario semplice letto mentre lo si scrive può restituire
+    /// qualunque cosa.
+    /// </remarks>
+    private readonly ConcurrentDictionary<EarconKind, SuonoInMemoria> _customSounds = new();
+
+    /// <summary>Sostituisce la sintesi di un earcon con un suono già in memoria.</summary>
+    /// <param name="kind">Earcon da sostituire.</param>
+    /// <param name="sound">Suono da usare, oppure <c>null</c> per tornare alla sintesi.</param>
+    /// <remarks>Vale dal segnale successivo; uno squillo già partito finisce com'era.</remarks>
+    public void SetCustomSound(EarconKind kind, SuonoInMemoria? sound)
+    {
+        if (sound is null) _customSounds.TryRemove(kind, out _);
+        else _customSounds[kind] = sound;
+    }
+
+    /// <summary>Il suono personalizzato di un earcon, se c'è.</summary>
+    /// <param name="kind">Earcon da interrogare.</param>
+    public SuonoInMemoria? GetCustomSound(EarconKind kind)
+        => _customSounds.TryGetValue(kind, out var sound) ? sound : null;
 
     /// <summary>Volume degli earcon, da 0 a 1.</summary>
     public float Volume { get; set; } = 0.6f;
@@ -97,6 +122,25 @@ public sealed class ToneEarconPlayer : IEarconPlayer, IAsyncDisposable
         _ = PlayInternalAsync(kind, CancellationToken.None);
     }
 
+    /// <summary>
+    /// Fa sentire una suoneria sulla via della suoneria, e aspetta che finisca.
+    /// </summary>
+    /// <param name="suono">La suoneria da provare, o <c>null</c> per il segnale breve sintetizzato.</param>
+    /// <param name="cancellationToken">Ferma la prova.</param>
+    /// <returns>Se un dispositivo l'ha suonata.</returns>
+    /// <remarks>
+    /// Serve al pulsante Ascolta la suoneria del pannello, che prova la scelta prima
+    /// di salvarla: per questo prende il suono e non usa quello impostato.
+    /// </remarks>
+    public Task<bool> PlayRingtonePreviewAsync(SuonoInMemoria? suono, CancellationToken cancellationToken)
+    {
+        var route = RouteFor(EarconKind.IncomingCall);
+
+        return suono is not null
+            ? _audio.PlaySoundAsync(route, suono, 0f, cancellationToken)
+            : _audio.PlaySampleAsync(route, () => BuildTone(EarconKind.IncomingCall, 0f), cancellationToken);
+    }
+
     /// <summary>Se un earcon suona, secondo le scelte dell'operatore.</summary>
     /// <remarks>
     /// <b>internal e non private</b>: è il punto in cui una spunta salvata diventa un
@@ -107,9 +151,10 @@ public sealed class ToneEarconPlayer : IEarconPlayer, IAsyncDisposable
 
     private async Task PlayInternalAsync(EarconKind kind, CancellationToken cancellationToken)
     {
+        var route = RouteFor(kind);
+
         try
         {
-            var route = RouteFor(kind);
             var pan = UseSpatialPanning ? kind.Category().SuggestedPan() : 0f;
 
             // UNA RIGA PER OGNI SEGNALE SUONATO.
@@ -120,19 +165,37 @@ public sealed class ToneEarconPlayer : IEarconPlayer, IAsyncDisposable
             // senza questa riga si distinguono solo per tentativi.
             _log.LogDebug("Earcon {Kind} riprodotto sulla via {Route}", kind, route);
 
-            if (CustomSounds.TryGetValue(kind, out var path) && File.Exists(path))
-            {
-                await _audio.PlayAsync(route, path, pan, cancellationToken).ConfigureAwait(false);
-                return;
-            }
+            // Il suono personalizzato e' gia' in memoria: nessun file da riaprire al
+            // momento della chiamata, e quindi nessun motivo per cui uno squillo suoni
+            // il file e il successivo la sintesi, o resti muto.
+            var suonato = _customSounds.TryGetValue(kind, out var suono)
+                ? await _audio.PlaySoundAsync(route, suono, pan, cancellationToken).ConfigureAwait(false)
+                : await _audio.PlaySampleAsync(route, () => BuildTone(kind, pan), cancellationToken).ConfigureAwait(false);
 
-            var provider = BuildTone(kind, pan);
-            await _audio.PlaySampleAsync(route, provider, cancellationToken).ConfigureAwait(false);
+            if (!suonato) NonRiprodotto(kind, route, null);
         }
         catch (Exception ex)
         {
-            _log.LogDebug(ex, "Riproduzione dell'earcon {Kind} non riuscita", kind);
+            NonRiprodotto(kind, route, ex);
         }
+    }
+
+    /// <summary>Scrive nel registro che un segnale non è suonato da nessuna parte.</summary>
+    /// <remarks>
+    /// Per la suoneria a livello informativo, che è quello che il registro tiene di
+    /// partenza: uno squillo mancato è la prima cosa da cercare davanti a «a volte non
+    /// suona», e a livello di dettaglio non lo si vedeva. Il perché è nella riga del
+    /// motore audio subito prima.
+    /// </remarks>
+    private void NonRiprodotto(EarconKind kind, AudioRoute route, Exception? ex)
+    {
+        if (kind == EarconKind.IncomingCall)
+        {
+            _log.LogInformation(ex, "Squillo non riprodotto sulla via {Route}: nessun dispositivo ha suonato", route);
+            return;
+        }
+
+        _log.LogDebug(ex, "Riproduzione dell'earcon {Kind} non riuscita", kind);
     }
 
     /// <summary>

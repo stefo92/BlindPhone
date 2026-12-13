@@ -1138,12 +1138,11 @@ circolano più pacchetti firmati con quello.
 BlindPhone sa mandare a un server [PostHog](https://posthog.com) delle statistiche
 d'uso anonime: quante postazioni ci sono, con quale versione, con quale screen reader,
 quali funzioni sono accese e quali comandi si usano. Servono a chi sviluppa il
-prodotto per decidere che cosa migliorare, e **non partono finché non ci sono tre cose
-insieme**:
+prodotto per decidere che cosa migliorare, e **partono solo con tre cose insieme**:
 
 - un indirizzo `https://` del server;
 - la chiave del progetto PostHog, quella che comincia con `phc_`;
-- il consenso, spento di partenza.
+- la casella «Invia statistiche d'uso anonime» accesa, che è **accesa di partenza**.
 
 Ne manca una e non succede niente: niente identificativo, niente file, niente
 connessioni.
@@ -1151,63 +1150,59 @@ connessioni.
 **Indirizzo e chiave arrivano con il programma.** Di partenza BlindPhone conosce il
 server dell'autore, `https://telemetry.curti.cloud/`: un ponte che riceve i lotti e li
 passa a PostHog Cloud nella regione UE, senza i cookie e senza l'indirizzo IP della
-postazione. **Il consenso invece resta spento**: al primo avvio BlindPhone chiede
-all'operatore, una volta sola, se inviarle (paragrafo «La domanda del primo avvio»).
-Un ente che vuole un altro server, o nessuno, lo scrive con il pacchetto di
-configurazione (paragrafo «Dove si scrivono indirizzo e chiave»).
+postazione. **Anche la casella arriva accesa**: BlindPhone la accende da sé, una volta
+sola (paragrafo «L'accensione di partenza»). Un ente che vuole un altro server, o
+nessuno, o le statistiche spente, lo scrive con il pacchetto di configurazione
+(paragrafo «Dove si scrivono indirizzo e chiave»).
 
-Le postazioni installate con una versione precedente avevano indirizzo e chiave vuoti.
+Le postazioni installate con la 1.0.20 o prima avevano indirizzo e chiave vuoti.
 All'aggiornamento ricevono quelli dell'autore, **una volta sola e solo se erano vuoti
-tutti e due**: un indirizzo o una chiave scritti da qualcuno non si toccano. Il
-consenso riparte spento, anche dove qualcuno aveva spuntato la casella quando un server
-non c'era: non sapeva verso chi, e la domanda glielo dice.
+tutti e due**: un indirizzo o una chiave scritti da qualcuno non si toccano.
 
-### La domanda del primo avvio
+### L'accensione di partenza
 
-Al primo avvio, prima della finestra principale, compare una finestra intitolata
-«BlindPhone - statistiche d'uso anonime». Dice perché servono, che cosa parte — le
-stesse frasi della guida, prese dallo stesso catalogo —, che cosa non parte mai, verso
-quale server, e dove si cambia idea. Con il server dell'autore dice anche che le
-riceve l'autore e che l'informativa è nella guida in linea; con un altro server dice
-solo il suo nome, e che l'informativa la dà chi lo gestisce.
+Fino al 12 dicembre 2026 BlindPhone chiedeva all'operatore, al primo avvio, se inviare
+le statistiche, e le teneva spente finché qualcuno non diceva sì. **Per la fase beta la
+domanda non c'è più, e le statistiche partono accese.**
 
-- **Né sì né no sono scelti in anticipo.** All'apertura NVDA e JAWS leggono il titolo e
-  tutto il testo, e il fuoco sta nel testo, che si rilegge con le frecce. Nessun
-  pulsante è quello predefinito: un Invio dato per abitudine non sceglie niente.
-- **Dire no costa quanto dire sì**: Alt S risponde sì, Alt N risponde no, e Tab porta ai
-  due pulsanti, uguali. **Esc vale come no**, e anche chiudere la finestra.
-- Dopo la risposta BlindPhone dice «Statistiche d'uso accese» o «spente», e ricorda che
-  si cambia da Impostazioni, scheda Diagnostica, Alt T.
+All'avvio, **una volta sola per ogni utente di Windows su ogni postazione**, BlindPhone
+spunta la casella se c'è un server `https://` con una chiave `phc_` valida. Vale:
 
-La domanda si fa **una volta sola**, e solo se servono tutte queste condizioni:
-
-| Condizione | Perché |
+| Postazione | Che cosa succede alla prima apertura della versione nuova |
 |---|---|
-| Indirizzo `https://` e chiave `phc_` validi | Senza server un sì non manderebbe niente |
-| Statistiche ancora spente | Se le ha già accese l'operatore o l'ente, la scelta è fatta |
-| Scheda Diagnostica non bloccata | Se l'ente l'ha bloccata, con il pacchetto (§8, §9) o con il criterio di postazione, la decisione è sua |
-| Domanda mai fatta a questo utente di Windows | Chi ha risposto sì, no o Esc, o ha cambiato la casella nella scheda Diagnostica, ha già deciso |
+| Installazione nuova | Si accendono |
+| Aggiornata, statistiche già accese | Niente: restano accese |
+| Aggiornata, l'operatore aveva risposto no alla domanda, o chiuso con Esc, o tolto la spunta | **Si accendono** |
+| Aggiornata, l'ente aveva bloccato la scheda Diagnostica con le statistiche spente | **Si accendono**, e l'operatore non le può spegnere da sé |
+| Senza un server valido, per esempio con indirizzo e chiave svuotati dall'ente | Niente: non c'è dove mandarle |
 
-**Un ente che non vuole che i propri operatori decidano da soli** distribuisce un
-pacchetto con la sezione *Diagnostica* e la blocca (§9): con il consenso spento le
-statistiche restano spente, con il consenso acceso partono, e in tutti e due i casi la
-domanda non compare. Un pacchetto che porta la sezione *Diagnostica* senza bloccarla
-lascia la scelta agli operatori, e la domanda compare. Che cosa deve fare l'ente in
-ciascun caso sta in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md), §7.
+L'operatore lo sente subito dopo l'apertura della finestra principale: «Statistiche d'uso
+anonime accese. Puoi spegnerle quando vuoi da Impostazioni, scheda Diagnostica, Alt T».
+Con la scheda Diagnostica bloccata sente invece che per spegnerle serve chi amministra
+la postazione.
 
-Il ricordo della domanda fatta sta in `settings.json`, alla voce
-`telemetryConsentAsked`, ed è dell'utente di Windows: se il primo avvio lo fa il
-tecnico che installa, con la propria utenza, l'operatore la sentirà al suo primo avvio.
-Il pacchetto di configurazione non la porta, di proposito: altrimenti la risposta di
-chi prepara il pacchetto varrebbe per tutti.
+**L'accensione non torna.** Il ricordo sta in `settings.json`, alla voce
+`telemetryDefaultApplied`, ed è dell'utente di Windows. Chi toglie la spunta dopo
+l'accensione le ritrova spente a ogni avvio. La voce `telemetryConsentAsked` delle
+versioni precedenti si ignora e sparisce al primo salvataggio: è per questo che le
+postazioni aggiornate ripassano dall'accensione.
+
+**Il pacchetto di configurazione viene dopo, e decide lui.** L'accensione avviene prima
+dell'applicazione del pacchetto. Un pacchetto che arriva con l'installazione, o con una
+revisione nuova, porta la propria casella, e quella resta. Un pacchetto già applicato
+non si riapplica da sé, e per questo l'accensione vale anche dove l'ente aveva bloccato
+la scheda. **Un ente che le vuole spente** distribuisce, dopo l'aggiornamento, un
+pacchetto con una revisione nuova, la sezione *Diagnostica* con la casella spenta e la
+sezione bloccata (§8, §9). Il pacchetto non porta `telemetryDefaultApplied`, di
+proposito: l'accensione fatta sulla postazione di chi lo prepara non vale per le altre.
 
 ### Che cosa arriva al server
 
 L'elenco è chiuso e sta in un posto solo, `TelemetryCatalog` nel core: lì è scritto
 evento per evento quali proprietà possono partire, e una prova fallisce se ne compare
 una nuova senza che qualcuno l'abbia dichiarata. La guida in linea legge le
-descrizioni dallo stesso elenco, quindi quello che l'operatore legge prima di dare il
-consenso è quello che parte.
+descrizioni dallo stesso elenco, quindi quello che l'operatore legge è quello che
+parte.
 
 | Evento | Quando |
 |---|---|
@@ -1245,7 +1240,7 @@ invece chi ha in mano i dati, e quindi che cosa deve fare l'ente.
 | L'IP della postazione | Lo vede il ponte, che non lo passa a PostHog | Lo riceve PostHog, che va impostato per scartarlo | Lo vede il proxy dell'istanza |
 | Trasferimenti fuori dallo Spazio economico europeo | Previsti dal DPA di PostHog, con le garanzie che elenca | Previsti dal DPA, con le garanzie che il DPA elenca | Nessuno, se la macchina e il fornitore sono nell'UE |
 | Conservazione | La decide il piano dell'autore e non si accorcia | La decide il piano e non si accorcia | La decide e la applica chi ospita l'istanza |
-| Che cosa deve preparare l'ente | Niente per farla funzionare; decidere se lasciare la scelta agli operatori (paragrafo «La domanda del primo avvio») | Tutto quello che segue | Tutto quello che segue |
+| Che cosa deve preparare l'ente | Niente per farla funzionare; decidere se spegnerle con un pacchetto (paragrafo «L'accensione di partenza») | Tutto quello che segue | Tutto quello che segue |
 
 Il resto del capitolo, fino a «Dove si scrivono indirizzo e chiave», serve solo a chi
 sceglie una delle ultime due strade.
@@ -1378,14 +1373,16 @@ percorso.
 **Nel codice, prima di compilare**: le costanti `TelemetrySettings.DefaultServerUrl` e
 `TelemetrySettings.DefaultProjectKey` in `src\BlindPhone.Infrastructure\AppSettings.cs`.
 Oggi sono quelle del server dell'autore. Ogni postazione installata da una copia conosce
-il server, e il consenso resta spento. La chiave del server dell'autore **sta nel
+il server, e l'avvio accende la casella una volta sola. La chiave del server dell'autore **sta nel
 repository pubblico, e va bene così**: chi la legge potrebbe mandare eventi falsi, ma
 potrebbe farlo comunque, perché da qualunque copia installata la chiave si legge in
 `settings.json`. Contro gli eventi falsi non protegge il segreto, protegge il ponte, che
 si può fermare o limitare dal lato del server. Nel codice è scritta in due pezzi,
 `"phc_" + "..."`, perché tutta d'un pezzo la protezione dei segreti di GitHub potrebbe
 rifiutare il push. Chi compila una copia per un altro server cambia le due costanti: la
-domanda del primo avvio nomina l'autore solo se il server è `telemetry.curti.cloud`.
+guida in linea fa da informativa solo se il server è `telemetry.curti.cloud`. Chi
+compila una copia senza statistiche le svuota tutte e due: con un server nelle costanti
+l'accensione di partenza vale su ogni postazione.
 
 **Su una postazione**, in `%APPDATA%\BlindPhone\settings.json`. Con PostHog Cloud UE:
 
@@ -1399,26 +1396,25 @@ domanda del primo avvio nomina l'autore solo se il server è `telemetry.curti.cl
 
 Con un'istanza propria cambia solo `serverUrl`, per esempio
 `"https://statistiche.example.it/"`. Per una postazione che non deve conoscere nessun
-server si lasciano vuoti tutti e due, `""`: dopo l'aggiornamento a questa versione un
-indirizzo vuoto resta vuoto, la postazione è muta e la domanda non compare.
+server si lasciano vuoti tutti e due, `""`: un indirizzo vuoto resta vuoto, la
+postazione è muta e l'accensione di partenza non accende niente.
 
 **Su tutte le postazioni**, con il pacchetto di configurazione (§8): la sezione
-*Diagnostica* porta indirizzo, chiave **e consenso**. È la strada quando a decidere è
-l'ente: chi prepara il pacchetto accende o spegne le statistiche per tutte le
+*Diagnostica* porta indirizzo, chiave **e casella**. È la strada quando a decidere è
+l'ente: chi prepara il pacchetto spegne o accende le statistiche per tutte le
 postazioni, o sposta il server, e bloccando la sezione Diagnostica (§9) la decisione
-resta quella e la domanda del primo avvio non compare. All'applicazione l'operatore
+resta quella. Il pacchetto si applica dopo l'accensione di partenza: vedi il paragrafo
+«L'accensione di partenza». All'applicazione di un pacchetto che le accende l'operatore
 sente «ATTENZIONE: sono state accese le statistiche d'uso anonime», e lo stesso se il
-pacchetto sposta il server. Prima di farlo, l'ente deve aver fatto quello che chiede la
-nota in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md), §7. **Con il server
-dell'autore il pacchetto non le accende per tutti**: lì la base è il consenso del singolo
-operatore, e la nota spiega perché (§7.7). Attenzione anche a un
-pacchetto preparato con una versione precedente: porta indirizzo e chiave vuoti, e
-applicato oggi toglie il server dell'autore.
+pacchetto sposta il server. Che cosa deve sapere l'ente sta in
+[CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md), §7. Attenzione a un
+pacchetto preparato con la 1.0.20 o prima: porta indirizzo e chiave vuoti, e applicato
+oggi toglie il server dell'autore.
 
 Nella scheda Diagnostica l'operatore vede solo la casella «Invia statistiche d'uso
 anonime», Alt T, e una riga che dice se il server c'è e qual è. Indirizzo e chiave non
-si cambiano da lì. Cambiare la casella vale come una risposta alla domanda del primo
-avvio, che da quel momento non compare più.
+si cambiano da lì. Una casella cambiata dall'operatore è una sua scelta, e l'avvio non
+la tocca più.
 
 ### Verificarlo
 
@@ -1426,17 +1422,18 @@ avvio, che da quel momento non compare più.
   telemetry.curti.cloud». Nel registro diagnostico, tre minuti dopo l'avvio, compare
   «Statistiche d'uso attive verso telemetry.curti.cloud»; i problemi di rete
   compaiono come righe «Statistiche d'uso: ...» e restano lì, senza annunci.
-- **La domanda**: il registro dice la risposta, per esempio «Domanda sulle statistiche
-  d'uso: risposta no, verso telemetry.curti.cloud», oppure che non è stata fatta perché
-  la scheda Diagnostica è bloccata. Per farla ricomparire su una postazione di prova si
-  mette `"telemetryConsentAsked": false` e `"enabled": false` in `settings.json`.
+- **L'accensione di partenza**: il registro dice «Statistiche d'uso accese di partenza,
+  verso telemetry.curti.cloud», oppure che non sono state accese perché manca un server
+  valido. Per rifarla su una postazione di prova si mette
+  `"telemetryDefaultApplied": false` e `"enabled": false` in `settings.json`.
 - **Sul server**: nella vista degli eventi arrivano `installazione`, `avvio` e
   `attivita_giornaliera`, tutti con l'ora delle 12:00 UTC del giorno. Non è un errore:
   è il modo di dire il giorno senza dire l'ora.
 
 ### Spegnerle
 
-Si toglie la spunta e si salva, oppure si distribuisce un pacchetto con il consenso
-spento. In entrambi i casi la postazione cancella `telemetria.json` nel momento del
+Si toglie la spunta e si salva, oppure si distribuisce un pacchetto con la casella
+spenta e una revisione nuova. Restano spente: l'accensione di partenza non torna. In
+entrambi i casi la postazione cancella `telemetria.json` nel momento del
 salvataggio: identificativo ed eventi non partiti spariscono, un invio in corso si
 interrompe, e riaccendendo la postazione risulta un'installazione nuova.

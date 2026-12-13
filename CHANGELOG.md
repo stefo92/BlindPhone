@@ -3,7 +3,7 @@
 Le novità di ogni versione, dalla più recente alla prima, una per riga. Sono le righe
 che BlindPhone mostra nella finestra Aggiornamenti prima di installare una versione, prese
 dalle note in [`dist/`](dist/): per ogni versione vale l'ultima stesura, cioè la nota
-1.0.28 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
+1.0.28.1 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
 arm64 della stessa versione hanno lo stesso testo, e qui compaiono una volta sola.
 
 Le righe segnate *(riga che le note successive non riportano più)* sono uscite con quella
@@ -12,6 +12,21 @@ e la versione attuale può comportarsi in modo diverso.
 
 Come si aggiunge una versione nuova è in
 [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md#10-firma-digitale).
+
+## 1.0.28.1 — 13 dicembre 2026
+
+- In Impostazioni, scheda Audio, il nuovo elenco Suoneria, Alt N, propone tre suonerie di BlindPhone, Suoneria 1, 2 e 3, di uno o due secondi e tutte allo stesso volume; poi il segnale breve di BlindPhone e Personalizzata, per usare un tuo file audio
+- Di partenza suona la Suoneria 3, anche dopo l'aggiornamento se usavi il segnale breve: se preferisci il suono di prima scegli Segnale breve di BlindPhone. Chi aveva scelto un proprio file lo ritrova
+- Il campo del file e il pulsante Scegli si usano con Personalizzata, e scegliere un file la seleziona da solo. Il pulsante Torna al segnale predefinito non c'e' piu': basta scegliere dall'elenco. Ascolta la suoneria, Alt T, fa sentire la scelta sul dispositivo della suoneria, anche prima di salvare
+- La suoneria suona sempre allo stesso modo: il primo squillo parte appena arriva la chiamata, gli squilli non si sovrappongono piu' anche con un file lungo, e alla risposta il suono si ferma subito
+- Se la rubrica e' lenta il primo squillo non la aspetta, e dopo tre decimi di secondo la voce dice il numero. Se il centralino ritira la chiamata mentre si cerca il nome, la suoneria si ferma e la chiamata risulta persa, invece di continuare a squillare
+- Due chiamate che arrivano quasi insieme non lasciano piu' muta la seconda
+- Se il dispositivo scelto per la suoneria non risponde, per esempio gli altoparlanti del monitor in standby, lo squillo si ripete subito sul dispositivo predefinito di Windows e la voce lo dice una volta sola. Quando il dispositivo torna, la suoneria torna su di lui da sola, senza riavviare: prima restava sul predefinito fino al riavvio. Vale anche per la voce degli annunci
+- La suoneria personalizzata si legge quando salvi e si suona dalla memoria, fino a 30 secondi: un file che non si legge come audio il pannello lo dice subito, e le chiamate squillano con la Suoneria 3
+- Se nella scheda Audio provi un altro dispositivo e chiudi senza salvare, torna quello salvato: prima la suoneria restava sul dispositivo provato fino al riavvio
+- Le statistiche d'uso anonime partono accese, per la fase beta: al primo avvio dopo l'aggiornamento BlindPhone spunta la casella da se', una volta sola, e lo dice. Vale anche se avevi risposto no alla domanda del primo avvio, che non c'e' piu'
+- Si spengono quando vuoi da Impostazioni, scheda Diagnostica, Alt T, e restano spente; se l'ente ha bloccato quella scheda, per spegnerle serve chi amministra la postazione. Un ente le spegne per tutti con un pacchetto di configurazione con una revisione nuova
+- Per l'assistenza: il registro diagnostico ha una riga per ogni squillo che nessun dispositivo ha suonato, e una per ogni dispositivo audio che smette di rispondere o che torna
 
 ## 1.0.28 — 11 dicembre 2026
 
@@ -129,7 +144,7 @@ Come si aggiunge una versione nuova è in
 ## 1.0.25.1 — 25 novembre 2026
 
 - All'avvio, e soprattutto dopo un aggiornamento, le notizie che BlindPhone da' da solo si dicono una alla volta e ognuna per intero: prima arrivavano nello stesso secondo, ognuna interrompeva quella di prima e non si capiva che cosa stesse succedendo
-- Vale per la registrazione del telefono, la cuffia, gli aggiornamenti, la configurazione distribuita dall'amministratore, gli errori della sessione precedente, le credenziali da reinserire, la risposta sulle statistiche d'uso e le combinazioni globali gia' usate da altri programmi; il segnale acustico di ogni notizia si sente insieme alla sua frase
+- Vale per la registrazione del telefono, la cuffia, gli aggiornamenti, la configurazione distribuita dall'amministratore, gli errori della sessione precedente, le credenziali da reinserire, l'accensione delle statistiche d'uso e le combinazioni globali gia' usate da altri programmi; il segnale acustico di ogni notizia si sente insieme alla sua frase
 - Se all'avvio la registrazione passa in un attimo da in corso a riuscita senti soltanto Telefono registrato, con il suo segnale: prima si sentivano anche Registrazione in corso e il segnale della registrazione persa
 - La finestra dell'aggiornamento proposta all'avvio si apre quando la voce ha finito queste notizie, perche' aprendosi fa tacere lo screen reader a meta' frase
 - La chiamata in arrivo e le risposte ai tasti che premi si sentono subito come prima, anche se interrompono una di queste notizie
@@ -211,9 +226,9 @@ Pacchetti x64 e arm64 anche nella [GitHub Release 1.0.22.1](https://github.com/s
 - La voce di BlindPhone esce dal dispositivo scelto in Voce degli annunci: prima usciva sempre dal dispositivo predefinito di Windows, anche quando ne era scelto un altro, e poteva finire nello stesso orecchio dell'interlocutore
 - Senza un dispositivo scelto per gli annunci la voce resta sul predefinito di Windows, come prima; se il dispositivo scelto non suona, per esempio perche' e' stato staccato, la frase si ripete dal predefinito invece di perdersi
 - Il pulsante Riproduci un suono di prova sui dispositivi scelti fa sentire conversazione, suoneria e ora anche la voce degli annunci, ciascuna sul suo dispositivo e al livello del suo cursore, anche prima di salvare
-- Al primo avvio BlindPhone chiede, una volta sola, se inviare le statistiche d'uso anonime all'autore: la finestra dice che cosa viene inviato e verso quale server; Alt S risponde si', Alt N o Esc rispondono no, e nessuna risposta e' scelta in anticipo
-- Le statistiche restano spente finche' l'operatore non risponde si', e si cambiano in ogni momento dalla scheda Diagnostica delle impostazioni, Alt T; la domanda non compare se l'ente ha bloccato quella scheda
-- Sulle postazioni gia' installate che non avevano un server delle statistiche il server diventa quello dell'autore e la casella riparte spenta, cosi' arriva la domanda; un server o una chiave scritti dall'ente restano come sono
+- Al primo avvio BlindPhone chiede, una volta sola, se inviare le statistiche d'uso anonime all'autore: la finestra dice che cosa viene inviato e verso quale server; Alt S risponde si', Alt N o Esc rispondono no, e nessuna risposta e' scelta in anticipo *(riga che le note successive non riportano più)*
+- Le statistiche restano spente finche' l'operatore non risponde si', e si cambiano in ogni momento dalla scheda Diagnostica delle impostazioni, Alt T; la domanda non compare se l'ente ha bloccato quella scheda *(riga che le note successive non riportano più)*
+- Sulle postazioni gia' installate che non avevano un server delle statistiche il server diventa quello dell'autore e la casella riparte spenta, cosi' arriva la domanda; un server o una chiave scritti dall'ente restano come sono *(riga che le note successive non riportano più)*
 - Rubrica e registro delle chiamate usano un motore di cifratura aggiornato, SQLite 3.54.1 con SQLite3 Multiple Ciphers 2.7.1, che corregge le vulnerabilita' di SQLite scoperte dal 2022; gli archivi gia' presenti si aprono come prima, nello stesso formato, senza conversioni
 
 ## 1.0.21.1 — 19 novembre 2026
@@ -283,7 +298,7 @@ Pacchetti x64 e arm64 anche nella [GitHub Release 1.0.22.1](https://github.com/s
 - L'elenco dei colleghi resta aggiornato dopo l'avvio: scrivere nel campo di composizione o cercare nella rubrica toglieva la sorveglianza dei colleghi, che restavano nello stato letto all'avvio
 - L'elenco dei colleghi cambia appena un collega cambia stato, e l'ora "verificato alle" avanza a ogni verifica anche quando nessuno si e' mosso
 - Quando l'elenco dei colleghi si aggiorna cambiano solo le righe toccate: il cursore resta sulla riga che si stava leggendo
-- BlindPhone puo' mandare statistiche d'uso anonime a un server PostHog, dell'ente oppure PostHog Cloud nell'Unione europea: si accendono dalla scheda Diagnostica con la casella Invia statistiche d'uso anonime, Alt T, e sono spente di partenza
+- BlindPhone puo' mandare statistiche d'uso anonime a un server PostHog, dell'ente oppure PostHog Cloud nell'Unione europea: si accendono e si spengono dalla scheda Diagnostica con la casella Invia statistiche d'uso anonime, Alt T
 - Senza un server configurato dall'ente non parte nessuna connessione e non si scrive nessun file: e' la situazione di ogni postazione che aggiorna
 - Le statistiche non contano le chiamate e non registrano orari, solo il giorno: dicono quali funzioni sono accese e quali comandi si usano, e la guida elenca una per una le informazioni inviate
 - La guida ha un argomento nuovo, Licenza e autore: la licenza GPL-3.0, l'assenza di garanzie e come scrivere all'autore, Stefano Curti

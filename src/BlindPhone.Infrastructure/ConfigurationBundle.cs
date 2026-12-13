@@ -542,6 +542,11 @@ public sealed class ConfigurationBundleService
                     // esserci, e' un'autenticazione verso un host scelto da chi ha
                     // scritto il pacchetto.
                     RingtonePath = AcceptLocalRingtone(origine.RingtonePath, risultato.RingtonePath),
+
+                    // La scelta viaggia con il percorso: un pacchetto di una versione
+                    // precedente non la porta, e lasciandola vuota decide il percorso,
+                    // come decideva allora.
+                    Ringtone = origine.Ringtone,
                     Audio = origine.Audio,
 
                     // Fa parte della sezione Audio come il resto: un reparto che ha
