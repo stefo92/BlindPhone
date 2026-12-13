@@ -949,6 +949,32 @@ public enum AppTheme
 }
 
 /// <summary>
+/// Quale suono fa la suoneria: una delle tre installate con il programma, il segnale
+/// sintetizzato o un file dell'operatore.
+/// </summary>
+/// <remarks>
+/// Si salva per nome e non per numero, come gli altri elenchi delle impostazioni:
+/// un valore aggiunto in mezzo non sposta quelli già scritti in <c>settings.json</c>.
+/// </remarks>
+public enum RingtoneChoice
+{
+    /// <summary>La prima delle suonerie installate con BlindPhone.</summary>
+    Bundled1,
+
+    /// <summary>La seconda delle suonerie installate con BlindPhone.</summary>
+    Bundled2,
+
+    /// <summary>La terza delle suonerie installate con BlindPhone, la predefinita.</summary>
+    Bundled3,
+
+    /// <summary>Il segnale sintetizzato di BlindPhone, di un quarto di secondo.</summary>
+    Signal,
+
+    /// <summary>Il file indicato in <see cref="AppSettings.RingtonePath"/>.</summary>
+    Custom,
+}
+
+/// <summary>
 /// Regolazione del percorso audio della conversazione.
 /// </summary>
 /// <remarks>
@@ -1499,22 +1525,52 @@ public sealed record AppSettings
     public AudioRouteSettings Ringer { get; init; } = new(null, null, 0.8f);
 
     /// <summary>
-    /// File audio da usare come suoneria al posto del segnale sintetizzato.
+    /// Quale suoneria suona, scelta nel pannello. Vuota, la decide
+    /// <see cref="EffectiveRingtone"/>.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Vuoto significa usare il segnale generato internamente, che resta il
-    /// comportamento predefinito: non richiede file da installare né da mantenere
-    /// allineati fra le postazioni.
+    /// <b>Vuota e non con un valore di partenza</b>, e non è una svista. Prima di
+    /// questa voce la suoneria era un file in <see cref="RingtonePath"/> o, senza file,
+    /// il segnale sintetizzato. Un valore di partenza varrebbe anche per chi aveva
+    /// scelto un file, e gli toglierebbe la sua suoneria all'aggiornamento; vuota,
+    /// invece, si guarda il percorso: chi ha un file lo tiene, chi non l'ha passa alla
+    /// suoneria predefinita. La voce si scrive al primo salvataggio dal pannello.
+    /// </para>
+    /// </remarks>
+    public RingtoneChoice? Ringtone { get; init; }
+
+    /// <summary>
+    /// File audio da usare come suoneria quando la scelta è
+    /// <see cref="RingtoneChoice.Custom"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Resta salvato anche quando si sceglie un'altra suoneria, così chi torna alla
+    /// personalizzata ritrova il suo file.
     /// </para>
     /// <para>
     /// Se il file indicato non esiste più — spostato, rinominato, su una unità di
-    /// rete non raggiungibile — si torna al segnale sintetizzato invece di restare
+    /// rete non raggiungibile — suona la suoneria predefinita invece di restare
     /// muti. Una suoneria che non suona è il guasto peggiore possibile su un posto
     /// operatore, e va evitato anche a costo di ignorare la preferenza espressa.
     /// </para>
     /// </remarks>
     public string? RingtonePath { get; init; }
+
+    /// <summary>La suoneria installata che suona quando nessuno ne ha scelta un'altra.</summary>
+    public const RingtoneChoice DefaultRingtone = RingtoneChoice.Bundled3;
+
+    /// <summary>
+    /// La suoneria che suona davvero: quella scelta, oppure, se nessuno l'ha mai
+    /// scelta dal pannello, il file indicato o la suoneria predefinita.
+    /// </summary>
+    /// <remarks>
+    /// Un metodo e non una proprietà: una proprietà finirebbe in <c>settings.json</c>
+    /// accanto alla scelta, e le due potrebbero dire cose diverse.
+    /// </remarks>
+    public RingtoneChoice EffectiveRingtone()
+        => Ringtone ?? (string.IsNullOrWhiteSpace(RingtonePath) ? DefaultRingtone : RingtoneChoice.Custom);
 
     /// <summary>Dispositivo e volume degli annunci vocali.</summary>
     public AudioRouteSettings Announcements { get; init; } = new(null, null);

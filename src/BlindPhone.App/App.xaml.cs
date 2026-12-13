@@ -1481,46 +1481,24 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Applica la suoneria scelta dall'operatore, se il file esiste ancora.
+    /// Applica la suoneria scelta dall'operatore: una di quelle installate, il segnale
+    /// breve o il suo file.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Un percorso non più valido non deve lasciare muta la suoneria: si ricade sul
-    /// segnale sintetizzato e lo si registra. Su un posto operatore una chiamata che
-    /// entra senza farsi sentire è il guasto peggiore possibile.
+    /// Quale suono, e che cosa succede se non si legge, lo decide
+    /// <see cref="Suonerie.Carica"/>: una suoneria che non suona è il guasto peggiore
+    /// possibile su un posto operatore, e ogni ricaduta finisce su un suono che c'è.
     /// </para>
     /// <para>
-    /// <b>Un percorso di rete viene rifiutato</b>, e il controllo sta qui e non solo
-    /// dove la configurazione viene letta. Aprire <c>\\host\share\suoneria.wav</c> fa
-    /// partire un'autenticazione verso <c>host</c>, che riceve un tentativo di accesso
-    /// con l'identità dell'operatore; il valore può essere arrivato da un pacchetto
-    /// distribuito, ma anche da <c>settings.json</c> modificato a mano, e questo è
-    /// l'unico punto che vede tutte le provenienze.
+    /// <b>Il file si legge qui, una volta, e si tiene in memoria</b>: vedi
+    /// <see cref="SuonoInMemoria"/>. Si richiama a ogni salvataggio, anche quando la
+    /// scelta non cambia, così un file sostituito sul disco con lo stesso nome vale
+    /// dal salvataggio successivo.
     /// </para>
     /// </remarks>
     internal static void ApplyRingtone(ToneEarconPlayer player, AppSettings settings, ILogger logger)
-    {
-        var path = settings.RingtonePath;
-
-        if (string.IsNullOrWhiteSpace(path)) return;
-
-        if (!ProtectedLocation.IsLocalPath(path))
-        {
-            logger.LogWarning(
-                "Suoneria {Path} ignorata: non e' un percorso locale. Si usa il segnale predefinito", path);
-            return;
-        }
-
-        if (!File.Exists(path))
-        {
-            logger.LogWarning(
-                "Suoneria personalizzata non trovata in {Path}: si usa il segnale predefinito", path);
-            return;
-        }
-
-        player.CustomSounds[EarconKind.IncomingCall] = path;
-        logger.LogInformation("Suoneria personalizzata attiva: {Path}", path);
-    }
+        => player.SetCustomSound(EarconKind.IncomingCall, Suonerie.Carica(settings, logger));
 
     /// <summary>Traduce le impostazioni di regolazione audio nei parametri del motore.</summary>
     internal static AudioTuningOptions BuildAudioTuning(AppSettings settings) => new()

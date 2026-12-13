@@ -38,6 +38,18 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
     private MMDeviceNotificationClient? _notifiche;
     private readonly Lock _gate = new();
 
+    /// <summary>
+    /// Il dispositivo scelto dall'operatore per ogni via, <c>null</c> per il
+    /// predefinito di comunicazione di Windows.
+    /// </summary>
+    /// <remarks>
+    /// <b>È la scelta, e un guasto non la cancella.</b> Prima un dispositivo che
+    /// spariva anche per un attimo — gli altoparlanti di un monitor in standby, una
+    /// cuffia Bluetooth sospesa — azzerava l'assegnazione, e la via restava sul
+    /// predefinito fino al riavvio: la suoneria usciva da un'altra parte per il resto
+    /// della giornata. Adesso il guasto va in <see cref="_unavailable"/>, e la scelta
+    /// torna a valere appena il dispositivo torna.
+    /// </remarks>
     private readonly Dictionary<AudioRoute, string?> _assignedDeviceIds = new()
     {
         [AudioRoute.Microphone] = null,
@@ -45,6 +57,17 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
         [AudioRoute.Ringer] = null,
         [AudioRoute.Announcements] = null,
     };
+
+    /// <summary>
+    /// Le vie il cui dispositivo scelto non risponde: finché ci sono, suonano sul
+    /// predefinito.
+    /// </summary>
+    /// <remarks>
+    /// Ci si entra a un guasto, annunciandolo una volta sola; se ne esce quando Windows
+    /// dà il dispositivo di nuovo attivo, o quando un segnale riesce di nuovo a
+    /// suonarci. Si legge e si scrive dentro <c>_gate</c>.
+    /// </remarks>
+    private readonly HashSet<AudioRoute> _unavailable = [];
 
     private readonly Dictionary<AudioRoute, float> _volumes = new()
     {
@@ -75,6 +98,7 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
 
             _notifiche.DeviceStateChanged += OnDeviceStateChanged;
             _notifiche.DeviceRemoved += OnDeviceRemoved;
+            _notifiche.DeviceAdded += OnDeviceAdded;
         }
         catch (Exception ex)
         {
@@ -130,17 +154,31 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Riassegnare lo stesso dispositivo non toglie il guasto: le impostazioni si
+    /// riapplicano a ogni salvataggio, anche di tutt'altro, e un dispositivo ancora
+    /// assente verrebbe riannunciato come scollegato al primo segnale successivo.
+    /// </remarks>
     public void AssignDevice(AudioRoute route, string? deviceId)
     {
-        lock (_gate) _assignedDeviceIds[route] = deviceId;
+        lock (_gate)
+        {
+            if (_assignedDeviceIds[route] != deviceId) _unavailable.Remove(route);
+            _assignedDeviceIds[route] = deviceId;
+        }
+
         _log.LogInformation("Via audio {Route} assegnata al dispositivo {DeviceId}", route, deviceId ?? "predefinito");
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Il dispositivo che la via usa adesso: quello scelto, oppure il predefinito
+    /// mentre quello scelto non risponde. È ciò che apre la conversazione all'inizio di
+    /// ogni chiamata.
+    /// </remarks>
     public AudioDeviceInfo? GetAssignedDevice(AudioRoute route)
     {
-        string? id;
-        lock (_gate) id = _assignedDeviceIds[route];
+        var id = GetEffectiveDeviceId(route);
 
         var flow = route == AudioRoute.Microphone ? DataFlow.Capture : DataFlow.Render;
 
@@ -251,6 +289,10 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Il file si legge tutto in memoria prima di suonare, con la stessa lettura della
+    /// suoneria personalizzata: vedi <see cref="SuonoInMemoria"/>.
+    /// </remarks>
     public async Task PlayAsync(AudioRoute route, string filePath, float pan, CancellationToken cancellationToken)
     {
         if (!File.Exists(filePath))
@@ -259,29 +301,57 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
             return;
         }
 
+        SuonoInMemoria suono;
+
         try
         {
-            await using var reader = new AudioFileReader(filePath);
-            var sample = ApplyGain(new PanningSampleProvider(reader.ToMono()) { Pan = Math.Clamp(pan, -1f, 1f) }, route);
-
-            // Il volume e' gia' dentro ApplyGain: si passa dal percorso che non lo
-            // riapplica, altrimenti un file alla suoneria all'ottanta per cento
-            // suonerebbe al sessantaquattro.
-            await PlayOnRouteAsync(route, sample, cancellationToken).ConfigureAwait(false);
+            suono = SuonoInMemoria.Carica(filePath);
         }
         catch (Exception ex)
         {
             _log.LogError(ex, "Riproduzione del file {Path} non riuscita", filePath);
+            return;
         }
+
+        await PlaySoundAsync(route, suono, pan, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Riproduce un suono già in memoria su una via audio, attendendone la fine.
+    /// </summary>
+    /// <param name="route">Via audio di destinazione.</param>
+    /// <param name="suono">Suono da riprodurre, monofonico.</param>
+    /// <param name="pan">Posizione stereo, da -1 (sinistra) a 1 (destra).</param>
+    /// <param name="cancellationToken">Annullarlo ferma il suono subito.</param>
+    /// <returns><c>true</c> se un dispositivo ha suonato, o se la riproduzione è stata fermata di proposito.</returns>
+    /// <remarks>
+    /// Volume della via e attenuazione per gli annunci critici, come per i file: il
+    /// volume e' gia' dentro <see cref="ApplyGain"/>, e si passa dal percorso che non lo
+    /// riapplica, altrimenti un file alla suoneria all'ottanta per cento suonerebbe al
+    /// sessantaquattro.
+    /// </remarks>
+    public Task<bool> PlaySoundAsync(
+        AudioRoute route,
+        SuonoInMemoria suono,
+        float pan,
+        CancellationToken cancellationToken)
+        => PlayWithFallbackAsync(
+            route,
+            () => ApplyGain(new PanningSampleProvider(suono.NuovoLettore()) { Pan = Math.Clamp(pan, -1f, 1f) }, route),
+            cancellationToken);
 
     /// <summary>
     /// Riproduce un flusso di campioni su una via audio, al volume della via,
     /// attendendone la fine.
     /// </summary>
     /// <param name="route">Via audio di destinazione.</param>
-    /// <param name="sample">Sorgente dei campioni.</param>
-    /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <param name="source">
+    /// Costruisce la sorgente dei campioni. È una funzione e non una sorgente perché,
+    /// se il dispositivo scelto non risponde, il suono si ripete dall'inizio sul
+    /// predefinito.
+    /// </param>
+    /// <param name="cancellationToken">Annullarlo ferma il suono subito.</param>
+    /// <returns><c>true</c> se un dispositivo ha suonato, o se la riproduzione è stata fermata di proposito.</returns>
     /// <remarks>
     /// <para>
     /// <b>Il volume della via vale anche qui, e prima non valeva.</b> Lo applicava solo
@@ -295,11 +365,14 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
     /// sui soli file, dove serve a non coprire la voce con una suoneria lunga.
     /// </para>
     /// </remarks>
-    public Task PlaySampleAsync(
+    public Task<bool> PlaySampleAsync(
         AudioRoute route,
-        ISampleProvider sample,
+        Func<ISampleProvider> source,
         CancellationToken cancellationToken)
-        => PlayOnRouteAsync(route, new VolumeSampleProvider(sample) { Volume = GetVolume(route) }, cancellationToken);
+        => PlayWithFallbackAsync(
+            route,
+            () => new VolumeSampleProvider(source()) { Volume = GetVolume(route) },
+            cancellationToken);
 
     /// <inheritdoc />
     public bool HasDedicatedDevice => GetEffectiveDeviceId(AudioRoute.Announcements) is not null;
@@ -315,33 +388,135 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
     /// Il canale si raddoppia su entrambe le uscite, come per la conversazione: una voce
     /// su un solo lato di una cuffia stereo si scambia per un guasto.
     /// </para>
+    /// <para>
+    /// <b>La voce non si ripete qui sul predefinito</b>, come fanno i segnali: lo fa chi
+    /// parla, che sa dove ripeterla. Un dispositivo che non si apre mette la via fra
+    /// quelle guaste, e da lì <see cref="HasDedicatedDevice"/> è falso finché Windows
+    /// non lo dà di nuovo attivo.
+    /// </para>
     /// </remarks>
-    public Task<bool> PlaySpeechAsync(byte[] pcm, int sampleRate, CancellationToken cancellationToken)
+    public async Task<bool> PlaySpeechAsync(byte[] pcm, int sampleRate, CancellationToken cancellationToken)
     {
-        if (pcm.Length < 2 || sampleRate <= 0) return Task.FromResult(true);
+        if (pcm.Length < 2 || sampleRate <= 0) return true;
 
         var mono = new RawSourceWaveStream(new MemoryStream(pcm, writable: false), new WaveFormat(sampleRate, 16, 1));
         var stereo = new MonoToStereoSampleProvider(mono.ToSampleProvider());
 
-        return PlayOnRouteAsync(AudioRoute.Announcements, stereo, cancellationToken);
+        var deviceId = GetEffectiveDeviceId(AudioRoute.Announcements);
+        var esito = await PlayOnDeviceAsync(AudioRoute.Announcements, deviceId, stereo, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (esito == EsitoRiproduzione.AperturaFallita && deviceId is not null)
+        {
+            MarkUnavailable(AudioRoute.Announcements);
+        }
+
+        return esito is EsitoRiproduzione.Suonata or EsitoRiproduzione.Fermata;
+    }
+
+    /// <summary>Come è andato un suono su un dispositivo.</summary>
+    private enum EsitoRiproduzione
+    {
+        /// <summary>Suonato fino in fondo.</summary>
+        Suonata,
+
+        /// <summary>Fermato di proposito, annullando la riproduzione.</summary>
+        Fermata,
+
+        /// <summary>Il dispositivo non si è aperto.</summary>
+        AperturaFallita,
+
+        /// <summary>Il dispositivo si è aperto e si è interrotto a metà.</summary>
+        InterrottaDalDispositivo,
     }
 
     /// <summary>
-    /// Riproduce i campioni così come arrivano sul dispositivo della via.
+    /// Suona sul dispositivo scelto per la via; se non risponde, ripete subito il
+    /// suono dall'inizio sul predefinito.
     /// </summary>
-    /// <returns>
-    /// <c>true</c> se la riproduzione è arrivata in fondo o è stata interrotta di
-    /// proposito; <c>false</c> se il dispositivo non ha suonato.
-    /// </returns>
-    private async Task<bool> PlayOnRouteAsync(
+    /// <remarks>
+    /// <para>
+    /// <b>Un segnale perso è un'informazione persa</b>, e per la suoneria è una
+    /// chiamata che arriva senza farsi sentire. Prima il guasto spostava la via sul
+    /// predefinito ma lo squillo in cui succedeva non si ripeteva: si sentiva dal
+    /// successivo.
+    /// </para>
+    /// <para>
+    /// Un dispositivo già segnato come guasto si riprova solo se Windows lo dà attivo:
+    /// può essersi trattato di un errore passeggero, come un altro programma che lo
+    /// teneva in uso esclusivo. Uno davvero assente si salta senza perdere tempo.
+    /// </para>
+    /// </remarks>
+    private async Task<bool> PlayWithFallbackAsync(
         AudioRoute route,
+        Func<ISampleProvider> source,
+        CancellationToken cancellationToken)
+    {
+        string? scelto;
+        bool guasto;
+
+        lock (_gate)
+        {
+            scelto = _assignedDeviceIds[route];
+            guasto = _unavailable.Contains(route);
+        }
+
+        if (scelto is not null && (!guasto || IsDeviceActive(scelto)))
+        {
+            var esito = await PlayOnDeviceAsync(route, scelto, source(), cancellationToken).ConfigureAwait(false);
+
+            switch (esito)
+            {
+                case EsitoRiproduzione.Suonata:
+                    MarkAvailable(route, scelto);
+                    return true;
+
+                case EsitoRiproduzione.Fermata:
+                    return true;
+            }
+
+            MarkUnavailable(route);
+
+            if (cancellationToken.IsCancellationRequested) return true;
+
+            _log.LogInformation("Via audio {Route}: il suono si ripete sul dispositivo predefinito", route);
+        }
+
+        var predefinito = await PlayOnDeviceAsync(route, null, source(), cancellationToken).ConfigureAwait(false);
+        return predefinito is EsitoRiproduzione.Suonata or EsitoRiproduzione.Fermata;
+    }
+
+    /// <summary>
+    /// Solo per le prove: chiamata prima di aprire un dispositivo, con la via e
+    /// l'identificativo (<c>null</c> per il predefinito). Un'eccezione qui vale come un
+    /// dispositivo che non si apre.
+    /// </summary>
+    internal Action<AudioRoute, string?>? DeviceOpening { get; set; }
+
+    /// <summary>
+    /// Solo per le prove: risponde al posto di Windows se un dispositivo è attivo.
+    /// </summary>
+    internal Func<string, bool>? DeviceActiveProbe { get; set; }
+
+    /// <summary>
+    /// Riproduce i campioni così come arrivano, su un dispositivo preciso.
+    /// </summary>
+    /// <param name="route">Via, per il registro.</param>
+    /// <param name="deviceId">Dispositivo, oppure <c>null</c> per il predefinito di comunicazione.</param>
+    /// <param name="sample">Campioni da suonare.</param>
+    /// <param name="cancellationToken">Annullarlo ferma il suono subito.</param>
+    private async Task<EsitoRiproduzione> PlayOnDeviceAsync(
+        AudioRoute route,
+        string? deviceId,
         ISampleProvider sample,
         CancellationToken cancellationToken)
     {
-        var deviceId = GetEffectiveDeviceId(route);
+        if (cancellationToken.IsCancellationRequested) return EsitoRiproduzione.Fermata;
 
         try
         {
+            DeviceOpening?.Invoke(route, deviceId);
+
             using var device = deviceId is null
                 ? _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Communications)
                 : _enumerator.GetDevice(deviceId);
@@ -349,9 +524,7 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
             using var output = new WasapiOut(device, AudioClientShareMode.Shared, useEventSync: true, latency: 100);
 
             // Un errore che ferma la riproduzione a meta' — il dispositivo staccato
-            // mentre suona — arriva qui e non come eccezione: si riporta come mancata
-            // riproduzione, e chi suonava una frase la puo' ripetere altrove. Lo
-            // spostamento sulla riserva lo fa gia' l'avviso di sistema sul dispositivo.
+            // mentre suona — arriva qui e non come eccezione.
             var completion = new TaskCompletionSource<bool>();
             output.PlaybackStopped += (_, e) =>
             {
@@ -379,22 +552,41 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
                 try { output.Stop(); } catch { /* gia' fermo */ }
             });
 
-            return await completion.Task.ConfigureAwait(false);
+            var finita = await completion.Task.ConfigureAwait(false);
+
+            if (cancellationToken.IsCancellationRequested) return EsitoRiproduzione.Fermata;
+            return finita ? EsitoRiproduzione.Suonata : EsitoRiproduzione.InterrottaDalDispositivo;
         }
         catch (Exception ex)
         {
-            // Un dispositivo scomparso durante la riproduzione e' il caso tipico:
-            // si segnala la migrazione e si riprova sul predefinito, perche' un
-            // earcon perso e' un'informazione persa.
-            _log.LogWarning(ex, "Riproduzione sulla via {Route} non riuscita", route);
-            HandleDeviceFailure(route);
-            return false;
+            _log.LogWarning(
+                ex, "Riproduzione sulla via {Route} non riuscita sul dispositivo {Device}",
+                route, deviceId ?? "predefinito");
+
+            return EsitoRiproduzione.AperturaFallita;
         }
     }
 
+    /// <summary>Il dispositivo che una via usa adesso: <c>null</c> per il predefinito.</summary>
     private string? GetEffectiveDeviceId(AudioRoute route)
     {
-        lock (_gate) return _assignedDeviceIds[route];
+        lock (_gate) return _unavailable.Contains(route) ? null : _assignedDeviceIds[route];
+    }
+
+    /// <summary>Se Windows dà un dispositivo come attivo.</summary>
+    private bool IsDeviceActive(string deviceId)
+    {
+        if (DeviceActiveProbe is { } prova) return prova(deviceId);
+
+        try
+        {
+            using var device = _enumerator.GetDevice(deviceId);
+            return device.State == DeviceState.Active;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private ISampleProvider ApplyGain(ISampleProvider source, AudioRoute route)
@@ -402,9 +594,6 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
         float volume;
         lock (_gate) volume = _volumes[route];
 
-        // L'attenuazione per gli annunci critici si applica solo alla via della
-        // conversazione: attenuare anche la suoneria renderebbe meno udibile
-        // proprio l'evento che si sta annunciando.
         // L'ATTENUAZIONE VALE ANCHE PER LA SUONERIA, E NON SOLO PER LA CONVERSAZIONE.
         //
         // Nasce da una segnalazione: «gli annunci cessano da quando squilla la chiamata».
@@ -416,6 +605,9 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
         // Attenuare la sola conversazione risolveva meta' del problema: quella meta'
         // era l'unica che esisteva quando l'attenuazione e' stata scritta, perche' la
         // suoneria di allora durava due decimi di secondo.
+        //
+        // Si decide all'inizio di ogni squillo e vale per tutto lo squillo: uno che parte
+        // entro l'attenuazione suona piu' basso per intero, quello dopo suona pieno.
         if (DateTimeOffset.Now < _duckUntil
             && route is AudioRoute.Conversation or AudioRoute.Ringer)
         {
@@ -435,26 +627,56 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
     /// <inheritdoc />
     void IAudioDucker.Duck(float attenuationDb, TimeSpan duration) => DuckConversation(attenuationDb, duration);
 
-    private void HandleDeviceFailure(AudioRoute route)
+    /// <summary>
+    /// Il dispositivo scelto per una via non risponde: da qui suona il predefinito.
+    /// </summary>
+    /// <remarks>
+    /// Si annuncia una volta sola, al primo guasto: le notizie successive dello stesso
+    /// dispositivo assente non dicono niente di nuovo. Una via senza dispositivo scelto
+    /// non ha dove spostarsi, e non si annuncia: «audio sul predefinito» detto mentre
+    /// è proprio il predefinito a non rispondere sarebbe falso.
+    /// </remarks>
+    private void MarkUnavailable(AudioRoute route)
     {
+        string? id;
+
+        lock (_gate)
+        {
+            id = _assignedDeviceIds[route];
+            if (id is null || !_unavailable.Add(route)) return;
+        }
+
         string? previousName = null;
 
         try
         {
-            var previousId = GetEffectiveDeviceId(route);
-            if (previousId is not null) previousName = _enumerator.GetDevice(previousId).FriendlyName;
+            previousName = _enumerator.GetDevice(id).FriendlyName;
         }
         catch (Exception)
         {
             // Il dispositivo non esiste piu': e' esattamente il caso in gestione.
         }
 
-        lock (_gate) _assignedDeviceIds[route] = null;
-
         var fallbackName = TryGetDefaultDeviceName() ?? "dispositivo predefinito";
 
         DeviceChanged?.Invoke(this, new AudioDeviceChangedEventArgs(
             route, previousName, fallbackName, WasUnplugged: true));
+    }
+
+    /// <summary>Il dispositivo scelto per una via risponde di nuovo.</summary>
+    /// <remarks>
+    /// Non si annuncia: il ritorno non cambia niente per chi sta lavorando, e un monitor
+    /// che si risveglia dallo standby più volte al giorno lo direbbe ogni volta. Resta
+    /// nel registro, accanto alla riga del guasto.
+    /// </remarks>
+    private void MarkAvailable(AudioRoute route, string deviceId)
+    {
+        lock (_gate)
+        {
+            if (_assignedDeviceIds[route] != deviceId || !_unavailable.Remove(route)) return;
+        }
+
+        _log.LogInformation("Via audio {Route}: il dispositivo {DeviceId} risponde di nuovo", route, deviceId);
     }
 
     private string? TryGetDefaultDeviceName()
@@ -474,28 +696,41 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// Un dispositivo ha cambiato stato: se e' uno di quelli in uso e non e' piu'
-    /// attivo, l'audio migra sulla riserva.
+    /// Un dispositivo ha cambiato stato: se è uno di quelli scelti e non è più attivo,
+    /// la via suona sul predefinito; se torna attivo, la via torna su di lui.
     /// </summary>
     /// <remarks>
-    /// Gli altri avvisi disponibili — dispositivo aggiunto, dispositivo predefinito
-    /// cambiato, proprieta' modificata — non vengono sottoscritti, come non venivano
-    /// gestiti prima: un dispositivo che compare non cambia nulla per chi sta
-    /// parlando, e il predefinito di sistema non e' quello che il posto operatore usa.
+    /// Il dispositivo predefinito cambiato e le proprietà modificate non si sottoscrivono:
+    /// il predefinito di sistema non è quello che il posto operatore ha scelto.
     /// </remarks>
     private void OnDeviceStateChanged(object? sender, DeviceStateChangedEventArgs e)
-        => DispositivoNonPiuUtilizzabile(e.DeviceId, e.NewState);
+        => DeviceStateChangedFor(e.DeviceId, e.NewState);
 
     private void OnDeviceRemoved(object? sender, DeviceNotificationEventArgs e)
-        => DispositivoNonPiuUtilizzabile(e.DeviceId, DeviceState.NotPresent);
+        => DeviceStateChangedFor(e.DeviceId, DeviceState.NotPresent);
 
-    private void DispositivoNonPiuUtilizzabile(string deviceId, DeviceState stato)
+    /// <summary>
+    /// Un dispositivo appena installato può essere quello scelto, tornato dopo essere
+    /// stato tolto del tutto: conta come tornato attivo, se lo è.
+    /// </summary>
+    private void OnDeviceAdded(object? sender, DeviceNotificationEventArgs e)
     {
-        if (stato == DeviceState.Active) return;
+        if (IsDeviceActive(e.DeviceId)) DeviceStateChangedFor(e.DeviceId, DeviceState.Active);
+    }
 
+    /// <summary>Applica alle vie il nuovo stato di un dispositivo.</summary>
+    /// <remarks><b>internal e non private</b>: le prove lo usano al posto di Windows.</remarks>
+    internal void DeviceStateChangedFor(string deviceId, DeviceState stato)
+    {
         foreach (var route in Enum.GetValues<AudioRoute>())
         {
-            if (GetEffectiveDeviceId(route) == deviceId) HandleDeviceFailure(route);
+            string? scelto;
+            lock (_gate) scelto = _assignedDeviceIds[route];
+
+            if (scelto != deviceId) continue;
+
+            if (stato == DeviceState.Active) MarkAvailable(route, deviceId);
+            else MarkUnavailable(route);
         }
     }
 
@@ -508,6 +743,7 @@ public sealed class NAudioEngine : IAudioEngine, IAudioDucker, IAnnouncementAudi
             {
                 _notifiche.DeviceStateChanged -= OnDeviceStateChanged;
                 _notifiche.DeviceRemoved -= OnDeviceRemoved;
+                _notifiche.DeviceAdded -= OnDeviceAdded;
                 _notifiche.Dispose();
                 _notifiche = null;
             }

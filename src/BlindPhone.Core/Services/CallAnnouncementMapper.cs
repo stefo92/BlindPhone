@@ -209,12 +209,16 @@ public sealed class CallAnnouncementMapper
             // Il trasferimento restituito dal centralino squilla come una chiamata
             // qualunque, ma la voce lo dice per quello che e': un chiamante che
             // l'operatore aveva gia' passato e che il collega non ha preso.
+            //
+            // SENZA SEGNALE: GLI SQUILLI LI SUONA TUTTI LA SUONERIA, IL PRIMO COMPRESO.
+            // Il segnale portato dall'annuncio era il primo squillo, ed era il solo che
+            // la risposta non fermava. Vedi CallSessionManager.SyncRinger.
             (CallState.Idle, CallTrigger.IncomingCall) => Announcement.Critical(
                 call.IsTransferRebound
                     ? AnnouncementTexts.IncomingTransferRebound(party, call.QueueName, _grouping)
                     : AnnouncementTexts.IncomingCall(party, call.QueueName, _grouping),
                 now,
-                EarconKind.IncomingCall,
+                EarconKind.None,
                 coalesceKey: null,
                 braille: call.IsTransferRebound ? BrailleRebound(party) : BrailleIncoming(party)),
 

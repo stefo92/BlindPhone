@@ -89,6 +89,32 @@ public sealed class CallSessionManager : IAsyncDisposable
     private string? _ringerCallId;
 
     /// <summary>
+    /// Tiene in fila le decisioni sulla suoneria, dalla lettura dello stato fino al
+    /// comando al riproduttore. Vedi <see cref="SyncRinger"/>.
+    /// </summary>
+    private readonly Lock _ringerGate = new();
+
+    /// <summary>
+    /// Chiamate entranti già arrivate dal motore e non ancora annunciate, perché si sta
+    /// cercando il chiamante in rubrica. Squillano già: vedi <see cref="OnIncomingCall"/>.
+    /// </summary>
+    /// <remarks>Si legge e si scrive dentro <c>_gate</c>.</remarks>
+    private readonly Dictionary<string, IncomingInFlight> _incomingInFlight = [];
+
+    /// <summary>
+    /// Quanto si aspetta la rubrica prima di annunciare una chiamata entrante col solo
+    /// numero.
+    /// </summary>
+    /// <remarks>
+    /// Di solito la rubrica risponde in pochi millisecondi. Può tardare quando la
+    /// sincronizzazione con il gestionale sta riscrivendo una fonte, e allora tiene il
+    /// suo lucchetto per tutta la scrittura: senza un limite l'annuncio arrivava con
+    /// qualche secondo di ritardo. Il numero si annuncia comunque, come quando la
+    /// rubrica non risponde affatto.
+    /// </remarks>
+    private static readonly TimeSpan IncomingLookupLimit = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>
     /// Cadenza del tono di libero italiano: un secondo di tono, quattro di silenzio.
     /// </summary>
     /// <remarks>
@@ -1466,10 +1492,32 @@ public sealed class CallSessionManager : IAsyncDisposable
     // Eventi dal motore telefonico
     // -----------------------------------------------------------------------
 
+    /// <summary>Una chiamata entrante arrivata dal motore telefonico.</summary>
+    /// <remarks>
+    /// <para>
+    /// <b>La chiamata squilla prima di sapere chi è.</b> La ricerca in rubrica di solito
+    /// dura pochi millisecondi, ma la rubrica ha un solo lucchetto e la sincronizzazione
+    /// con il gestionale lo tiene finché riscrive una fonte: in quei momenti il primo
+    /// squillo arrivava in ritardo. Adesso la suoneria parte all'arrivo, e l'annuncio
+    /// arriva quando la rubrica ha risposto, al massimo dopo
+    /// <see cref="IncomingLookupLimit"/>.
+    /// </para>
+    /// <para>
+    /// <b>Un CANCEL che arriva mentre si cerca non va perso.</b> Prima la chiamata non
+    /// esisteva ancora per il resto del programma: l'evento veniva scartato come
+    /// «chiamata sconosciuta», poi la chiamata veniva registrata in squillo e la
+    /// suoneria non si fermava più. Adesso la chiusura aspetta che la chiamata sia
+    /// registrata e poi si applica: la suoneria si ferma subito, l'annuncio dice che la
+    /// chiamata è persa e il registro chiamate la conta.
+    /// </para>
+    /// </remarks>
     private async void OnIncomingCall(object? sender, IncomingCallEventArgs e)
     {
         try
         {
+            lock (_gate) _incomingInFlight[e.CallId] = new IncomingInFlight();
+            SyncRinger();
+
             // Il trasferimento restituito dal centralino porta la notizia nel nome:
             // «Rebound Transfer Call: Mario Rossi». Si toglie il prefisso PRIMA della
             // rubrica, cosi' il nome che resta e' quello del chiamante e, se dopo il
@@ -1484,8 +1532,11 @@ public sealed class CallSessionManager : IAsyncDisposable
                     e.CallId);
             }
 
-            var party = await ResolveIncomingPartyAsync(remote, CancellationToken.None)
-                .ConfigureAwait(false);
+            CallParty party;
+            using (var limite = new CancellationTokenSource(IncomingLookupLimit))
+            {
+                party = await ResolveIncomingPartyAsync(remote, limite.Token).ConfigureAwait(false);
+            }
 
             var call = new Call(e.CallId, CallDirection.Inbound, party, e.At);
             call.AttachIdentifiers(e.SipCallId);
@@ -1495,6 +1546,23 @@ public sealed class CallSessionManager : IAsyncDisposable
             lock (_gate) _calls[e.CallId] = call;
 
             ApplyTrigger(e.CallId, CallTrigger.IncomingCall);
+
+            // Fino a qui una chiusura del centralino e' rimasta in attesa: vedi
+            // DeferForIncomingInFlight. Adesso la chiamata esiste e la si puo' chiudere.
+            CallProgressEventArgs? chiusa;
+            lock (_gate)
+            {
+                chiusa = _incomingInFlight.Remove(e.CallId, out var arrivo) ? arrivo.EarlyEnd : null;
+            }
+
+            if (chiusa is not null)
+            {
+                _log.LogInformation(
+                    "Chiamata {CallId}: chiusa dal centralino ({Trigger}) mentre si cercava il chiamante in rubrica",
+                    e.CallId, chiusa.Trigger);
+
+                OnCallProgress(this, chiusa);
+            }
         }
         catch (Exception ex)
         {
@@ -1503,10 +1571,66 @@ public sealed class CallSessionManager : IAsyncDisposable
             // corso per un errore nella risoluzione di un nome in rubrica.
             _log.LogError(ex, "Errore nella gestione della chiamata entrante {CallId}", e.CallId);
         }
+        finally
+        {
+            // Dopo un errore la chiamata non diventera' mai una chiamata in squillo: la
+            // suoneria partita all'arrivo va fermata qui, o non la ferma piu' nessuno.
+            bool rimasta;
+            lock (_gate) rimasta = _incomingInFlight.Remove(e.CallId);
+            if (rimasta) SyncRinger();
+        }
+    }
+
+    /// <summary>
+    /// Trattiene la chiusura di una chiamata entrante che non è ancora stata registrata.
+    /// </summary>
+    /// <returns><c>true</c> se l'evento è stato trattenuto o scartato qui.</returns>
+    /// <remarks>
+    /// Vale finché <see cref="OnIncomingCall"/> non ha finito, anche nell'istante fra
+    /// la registrazione e la fine: una chiusura che passasse dalla strada normale in
+    /// quell'istante troverebbe la chiamata ancora a riposo, dove la tabella delle
+    /// transizioni non la ammette, e andrebbe persa.
+    /// </remarks>
+    private bool DeferForIncomingInFlight(CallProgressEventArgs e)
+    {
+        lock (_gate)
+        {
+            if (!_incomingInFlight.TryGetValue(e.CallId, out var arrivo)) return false;
+
+            var chiude = CallStateMachine.TryGetTarget(CallState.Alerting, e.Trigger, out var esito)
+                         && CallStateMachine.IsTerminal(esito);
+
+            if (!chiude)
+            {
+                // Una chiamata gia' registrata segue la strada normale; una che non lo
+                // e' ancora non ha niente a cui applicare l'evento.
+                if (_calls.ContainsKey(e.CallId)) return false;
+
+                _log.LogDebug(
+                    "Evento {Trigger} per la chiamata entrante {CallId} non ancora annunciata: ignorato",
+                    e.Trigger, e.CallId);
+                return true;
+            }
+
+            arrivo.EarlyEnd ??= e;
+        }
+
+        // La suoneria si ferma adesso, non quando la rubrica avra' risposto.
+        SyncRinger();
+        return true;
+    }
+
+    /// <summary>Una chiamata entrante che sta squillando ma non è ancora annunciata.</summary>
+    private sealed class IncomingInFlight
+    {
+        /// <summary>La chiusura arrivata dal centralino nel frattempo, se è arrivata.</summary>
+        public CallProgressEventArgs? EarlyEnd { get; set; }
     }
 
     private void OnCallProgress(object? sender, CallProgressEventArgs e)
     {
+        if (DeferForIncomingInFlight(e)) return;
+
         var call = GetCall(e.CallId);
 
         if (call is null && ForeignCallFilter?.Invoke(e.CallId) == true)
@@ -1745,54 +1869,116 @@ public sealed class CallSessionManager : IAsyncDisposable
     /// chiamata che arriva mentre l'operatore parla squilla negli altoparlanti, non
     /// nell'orecchio impegnato.
     /// </para>
+    /// <para>
+    /// <b>Tutti gli squilli partono da qui, il primo compreso.</b> Prima il primo lo
+    /// suonava l'annuncio di arrivo, e la ripetizione partiva quattro secondi dopo
+    /// l'inizio di quello. Con una suoneria personalizzata più lunga di quattro secondi
+    /// i primi due squilli si sovrapponevano, la prima pausa era più corta delle altre,
+    /// e alla risposta il primo squillo non si fermava: non era della ripetizione, e
+    /// non lo poteva interrompere nessuno. Adesso ogni squillo è della ripetizione, si
+    /// ferma appena la chiamata smette di squillare, e il successivo parte quattro
+    /// secondi dopo la fine del precedente.
+    /// </para>
+    /// <para>
+    /// <b>Dalla lettura dello stato al comando, tutto in fila.</b> Prima si leggeva
+    /// quale chiamata squillava fuori dal lucchetto, si decideva dentro e si suonava
+    /// fuori. Due transizioni quasi insieme — il CANCEL di una chiamata e l'arrivo della
+    /// successiva — potevano incrociarsi: la prima, con una lettura ormai vecchia,
+    /// fermava la suoneria appena avviata per la seconda, che squillava una volta sola.
+    /// </para>
     /// </remarks>
     private void SyncRinger()
     {
-        var ringing = RingingCall;
-        bool avvia = false, ferma = false;
-        string? fermata = null;
-
-        lock (_gate)
+        lock (_ringerGate)
         {
-            if (ringing is not null)
-            {
-                // Riavviarla a ogni transizione spezzerebbe la cadenza: si parte solo
-                // se non sta gia' suonando per questa chiamata.
-                if (_ringerCallId != ringing.Id)
-                {
-                    _ringerCallId = ringing.Id;
-                    avvia = true;
-                }
-            }
-            else if (_ringerCallId is not null)
-            {
-                fermata = _ringerCallId;
-                _ringerCallId = null;
-                ferma = true;
-            }
-        }
+            string? squilla, prima;
 
-        // Il primo squillo l'ha gia' suonato l'annuncio di arrivo, che porta con se'
-        // lo stesso earcon: la ripetizione parte dopo la pausa, altrimenti il segnale
-        // si sovrapporrebbe a se stesso.
-        //
-        // Le due righe di registro dicono cosa ha sentito l'operatore, che e' un'altra
-        // domanda rispetto a cosa e' successo sulla rete: una suoneria che si ferma
-        // mentre la chiamata e' ancora in piedi, o che continua dopo la fine, sono due
-        // difetti diversi e nessuno dei due si vede nella traccia SIP.
-        if (avvia)
-        {
-            _log.LogInformation("Suoneria avviata per la chiamata {CallId}", ringing!.Id);
+            lock (_gate)
+            {
+                squilla = RingingCallIdLocked();
+                prima = _ringerCallId;
+
+                // Riavviarla a ogni transizione spezzerebbe la cadenza: si agisce solo
+                // quando cambia la chiamata per cui suona.
+                if (squilla == prima) return;
+
+                _ringerCallId = squilla;
+            }
+
+            // Le righe di registro dicono cosa ha sentito l'operatore, che e' un'altra
+            // domanda rispetto a cosa e' successo sulla rete: una suoneria che si ferma
+            // mentre la chiamata e' ancora in piedi, o che continua dopo la fine, sono
+            // due difetti diversi e nessuno dei due si vede nella traccia SIP.
+            if (squilla is null)
+            {
+                _log.LogInformation(
+                    "Suoneria fermata: la chiamata {CallId} non e' piu' in squillo ({Stato})",
+                    prima, StatoPerIlRegistro(prima!));
+
+                _earcons?.StopRepeating(EarconKind.IncomingCall);
+                return;
+            }
+
+            if (prima is null)
+            {
+                _log.LogInformation("Suoneria avviata per la chiamata {CallId}", squilla);
+                _earcons?.StartRepeating(EarconKind.IncomingCall, RingerSilence);
+                return;
+            }
+
+            // Passa da una chiamata all'altra: la prima ha avuto risposta, o e' stata
+            // chiusa, e la seconda squilla ancora. Lo squillo in corso si ferma —
+            // apparteneva alla chiamata finita — e la seconda riprende dopo la pausa
+            // di sempre, come se la cadenza continuasse.
+            _log.LogInformation(
+                "Suoneria: la chiamata {Prima} non squilla piu' ({Stato}), continua per la chiamata {CallId}",
+                prima, StatoPerIlRegistro(prima), squilla);
+
             _earcons?.StartRepeating(EarconKind.IncomingCall, RingerSilence, RingerSilence);
         }
-        else if (ferma)
-        {
-            _log.LogInformation(
-                "Suoneria fermata: la chiamata {CallId} non e' piu' in squillo ({Stato})",
-                fermata, GetCall(fermata!)?.State.ToString() ?? "chiamata rimossa");
+    }
 
-            _earcons?.StopRepeating(EarconKind.IncomingCall);
+    /// <summary>La chiamata per cui deve suonare la suoneria, se ce n'è una.</summary>
+    /// <remarks>
+    /// <para>Da chiamare dentro <c>_gate</c>.</para>
+    /// <para>
+    /// Prima le chiamate già annunciate e in squillo, poi quelle appena arrivate e
+    /// ancora senza nome (vedi <see cref="OnIncomingCall"/>). Una chiamata che il
+    /// centralino ha già chiuso mentre si cercava il nome non squilla più, anche
+    /// nell'istante in cui risulta ancora in squillo prima di essere chiusa.
+    /// </para>
+    /// </remarks>
+    private string? RingingCallIdLocked()
+    {
+        foreach (var call in _calls.Values)
+        {
+            if (call.State != CallState.Alerting) continue;
+            if (_incomingInFlight.TryGetValue(call.Id, out var arrivo) && arrivo.EarlyEnd is not null) continue;
+
+            return call.Id;
         }
+
+        // Registrata ma non ancora in squillo e' l'istante fra la registrazione e la
+        // transizione: e' la stessa chiamata, e la suoneria non deve interrompersi.
+        foreach (var (id, arrivo) in _incomingInFlight)
+        {
+            if (arrivo.EarlyEnd is not null) continue;
+            if (!_calls.TryGetValue(id, out var call) || call.State == CallState.Idle) return id;
+        }
+
+        return null;
+    }
+
+    /// <summary>Lo stato di una chiamata come lo scrivono le righe della suoneria.</summary>
+    private string StatoPerIlRegistro(string callId)
+    {
+        var call = GetCall(callId);
+        if (call is not null) return call.State.ToString();
+
+        bool appenaArrivata;
+        lock (_gate) appenaArrivata = _incomingInFlight.ContainsKey(callId);
+
+        return appenaArrivata ? "chiusa prima dell'annuncio" : "chiamata rimossa";
     }
 
     /// <summary>Ultimo stato di registrazione già annunciato.</summary>
@@ -1958,6 +2144,16 @@ public sealed class CallSessionManager : IAsyncDisposable
                 Department = contact.Department,
             };
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Non e' un guasto: la rubrica era occupata, di solito da una
+            // sincronizzazione. Va scritto, perche' davanti a «ha detto solo il
+            // numero» e' la riga che distingue questo caso da un contatto assente.
+            _log.LogInformation(
+                "Rubrica senza risposta entro {Limite} ms per il chiamante {Number}: si annuncia il numero",
+                IncomingLookupLimit.TotalMilliseconds, party.Number);
+            return party;
+        }
         catch (Exception ex)
         {
             // La rubrica non deve mai impedire di annunciare una chiamata: se la
@@ -2039,6 +2235,8 @@ public sealed class CallSessionManager : IAsyncDisposable
 
         // Un tono che sopravvive alla chiusura del gestore continuerebbe a suonare
         // per sempre: sono gli earcon ripetuti del prodotto e vanno spenti a mano.
+        lock (_gate) _incomingInFlight.Clear();
+
         _earcons?.StopRepeating(EarconKind.RemoteRinging);
         _earcons?.StopRepeating(EarconKind.IncomingCall);
 

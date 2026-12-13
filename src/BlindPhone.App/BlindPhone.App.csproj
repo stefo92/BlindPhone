@@ -157,6 +157,22 @@
     lib\nvda\LEGGIMI.md spiega perche' la licenza e' compatibile con quella del
     progetto.
   -->
+  <!--
+    LE SUONERIE VIAGGIANO CON IL PROGRAMMA.
+
+    Stanno in assets\ringtone e arrivano nella cartella Suonerie accanto
+    all'eseguibile, da cui le legge Suonerie.cs. Come per la libreria di NVDA, basta
+    che arrivino nella cartella di pubblicazione: il pacchetto di installazione la
+    porta tutta. Senza condizione: una suoneria che manca all'installazione si
+    scoprirebbe alla prima chiamata, e la compilazione deve fallire prima.
+  -->
+  <ItemGroup>
+    <None Include="..\..\assets\ringtone\ringtone*.wav">
+      <Link>Suonerie\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
   <ItemGroup>
     <None Include="..\..\lib\nvda\LICENSE-nvdaControllerClient-LGPL-2.1.txt"
           Condition="Exists('..\..\lib\nvda\$(ArchitetturaClientNvda)') and Exists('..\..\lib\nvda\LICENSE-nvdaControllerClient-LGPL-2.1.txt')">

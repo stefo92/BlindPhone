@@ -196,13 +196,10 @@ public sealed class LiveSettingsApplier : IDisposable
         segnali.Volume = accessibilita.EarconVolume;
         segnali.UseSpatialPanning = accessibilita.EarconSpatialPanning;
 
-        if (!string.Equals(previous.RingtonePath, next.RingtonePath, StringComparison.Ordinal))
-        {
-            // Tolta prima di riapplicarla: un percorso svuotato, o non piu' valido,
-            // deve riportare al segnale sintetizzato e non lasciare quella vecchia.
-            segnali.CustomSounds.Remove(EarconKind.IncomingCall);
-            App.ApplyRingtone(segnali, next, _log);
-        }
+        // A ogni salvataggio, anche con lo stesso percorso: la suoneria si tiene in
+        // memoria, e un file sostituito sul disco senza cambiargli nome va riletto.
+        // Vedi App.ApplyRingtone.
+        App.ApplyRingtone(segnali, next, _log);
 
         var annunci = _services.GetRequiredService<AnnouncementOptions>();
         var nuoviAnnunci = App.BuildAnnouncementOptions(next);

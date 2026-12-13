@@ -1482,9 +1482,29 @@
                         <TextBlock Text="Suono della suoneria" FontWeight="Bold" Margin="0,16,0,4" />
 
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Opacity="0.85"
-                                   Text="Se non scegli nessun file, BlindPhone usa il proprio segnale sintetizzato. Puoi caricare un file WAV o MP3 al suo posto. Se il file viene spostato o cancellato si torna automaticamente al segnale predefinito, cosi' la suoneria non resta mai muta." />
+                                   Text="Scegli una delle tre suonerie di BlindPhone, il segnale breve di BlindPhone oppure un tuo file audio. Se il file viene spostato, cancellato o non si legge, suona la Suoneria 3, cosi' la suoneria non resta mai muta." />
 
-                        <Grid>
+                        <!--
+                            UN ELENCO E NON UN CAMPO VUOTO.
+
+                            Prima la suoneria era un percorso: vuoto voleva dire il segnale
+                            sintetizzato, e chi voleva un altro suono doveva procurarsi un file.
+                            L'elenco dice tutte le scelte, e il percorso serve solo a quella
+                            personalizzata: per questo si abilita solo con lei.
+                        -->
+                        <Label Target="{Binding ElementName=RingtoneList}" Content="Suo_neria" />
+                        <ComboBox x:Name="RingtoneList" FontSize="16" MinHeight="36"
+                                  AutomationProperties.Name="Suoneria delle chiamate in arrivo"
+                                  AutomationProperties.HelpText="Le suonerie da 1 a 3 sono installate con BlindPhone e durano uno o due secondi. Il segnale di BlindPhone dura un quarto di secondo. Con Personalizzata scegli tu il file, con il pulsante Scegli. Ascolta la suoneria la fa sentire sul dispositivo della suoneria."
+                                  SelectionChanged="OnRingtoneChoiceChanged">
+                            <ComboBoxItem Tag="Bundled1" Content="Suoneria 1" />
+                            <ComboBoxItem Tag="Bundled2" Content="Suoneria 2" />
+                            <ComboBoxItem Tag="Bundled3" Content="Suoneria 3, la predefinita" />
+                            <ComboBoxItem Tag="Signal" Content="Segnale breve di BlindPhone" />
+                            <ComboBoxItem Tag="Custom" Content="Personalizzata, da un tuo file" />
+                        </ComboBox>
+
+                        <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -1492,26 +1512,24 @@
                             </Grid.ColumnDefinitions>
 
                             <Label Grid.Column="0" Target="{Binding ElementName=RingtonePath}"
-                                   Content="File della suo_neria" VerticalAlignment="Center" />
+                                   Content="_File della suoneria personalizzata" VerticalAlignment="Center" />
 
                             <TextBox Grid.Column="1" x:Name="RingtonePath" Margin="8,0,0,0"
-                                     AutomationProperties.Name="Percorso del file della suoneria"
-                                     AutomationProperties.HelpText="Lascia vuoto per usare il segnale sintetizzato di BlindPhone. Puoi digitare il percorso oppure usare il pulsante Scegli." />
+                                     AutomationProperties.Name="Percorso del file della suoneria personalizzata"
+                                     AutomationProperties.HelpText="Si usa solo con la suoneria Personalizzata. Puoi digitare il percorso oppure usare il pulsante Scegli."
+                                     TextChanged="OnRingtonePathChanged" />
 
                             <Button Grid.Column="2" x:Name="BrowseRingtoneButton" Content="Scegl_i..."
                                     Margin="8,0,0,0"
-                                    AutomationProperties.Name="Scegli il file audio da usare come suoneria"
+                                    AutomationProperties.Name="Scegli il file audio da usare come suoneria personalizzata"
                                     Click="OnBrowseRingtoneClick" />
                         </Grid>
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <Button x:Name="TestRingtoneButton" Content="Ascol_ta la suoneria"
                                     Margin="0,0,8,0"
-                                    AutomationProperties.Name="Riproduce la suoneria scelta sul dispositivo della conversazione"
+                                    AutomationProperties.Name="Riproduce la suoneria scelta sul dispositivo della suoneria"
                                     Click="OnTestRingtoneClick" />
-                            <Button x:Name="ClearRingtoneButton" Content="Torna al segnale prede_finito"
-                                    AutomationProperties.Name="Rimuove il file scelto e torna al segnale sintetizzato"
-                                    Click="OnClearRingtoneClick" />
                         </StackPanel>
 
                         <TextBlock x:Name="RingtoneHint"

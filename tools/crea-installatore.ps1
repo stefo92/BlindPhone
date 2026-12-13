@@ -362,6 +362,30 @@ $sospettiCartella = $fileP | Where-Object {
 
 $sospetti = @($sospetti) + @($sospettiCartella) | Sort-Object FullName -Unique
 
+# LE SUONERIE DEL PROGRAMMA SONO WAV, E PASSANO SOLO SE SONO PROPRIO LORO.
+#
+# Un .wav nella pubblicazione di solito e' la registrazione di una chiamata, e resta
+# vietato. Fanno eccezione i file della cartella Suonerie identici, byte per byte, a
+# quelli di assets\ringtone nel repository: li copia li' BlindPhone.App.csproj. Un
+# file con lo stesso nome ma un contenuto diverso, o un .wav in qualunque altra
+# cartella, resta un sospetto e ferma il pacchetto. Un filtro solo, senza
+# Where-Object annidati, per la ragione detta sopra.
+$cartellaSuonerieRepo = Join-Path $radice 'assets\ringtone'
+$suoneriePermesse = @{}
+if (Test-Path $cartellaSuonerieRepo) {
+    foreach ($suoneria in Get-ChildItem $cartellaSuonerieRepo -File -Filter '*.wav') {
+        $suoneriePermesse[$suoneria.Name.ToLowerInvariant()] = (Get-FileHash $suoneria.FullName -Algorithm SHA256).Hash
+    }
+}
+
+$sospetti = @($sospetti | Where-Object {
+    $parti = $_.FullName.Substring($percorsoPubblicazione.Length).TrimStart('\', '/') -split '[\\/]'
+    $nome = $_.Name.ToLowerInvariant()
+    $eUnaSuoneria = $parti.Count -eq 2 -and $parti[0] -ieq 'Suonerie' -and $suoneriePermesse.ContainsKey($nome) -and
+        (Get-FileHash $_.FullName -Algorithm SHA256).Hash -eq $suoneriePermesse[$nome]
+    -not $eUnaSuoneria
+})
+
 if ($sospetti) {
     $elenco = ($sospetti | ForEach-Object { "  " + $_.FullName }) -join "`n"
     throw "Dati personali nella cartella di pubblicazione: il pacchetto non verra' costruito.`n$elenco"
