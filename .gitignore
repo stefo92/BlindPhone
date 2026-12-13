@@ -8,19 +8,19 @@ artifacts/
 *.user
 
 # ---------------------------------------------------------------------------
-# Pacchetti di installazione
+# Pacchetti di installazione, note di versione e firme
 #
-# Restano sul disco - sono la via di ritorno a una versione gia' provata - ma
-# fuori dalla cronologia: sono 63 MB l'uno, undici versioni, e un repository
-# che li porta dentro diventa impraticabile da clonare. Le note di versione
-# invece entrano: sono testo, e sono il documento che accompagna il pacchetto.
+# dist\ e' la cartella in cui tools\crea-installatore.ps1 scrive il pacchetto,
+# la sua firma e la nota delle novita'. Resta sul disco - i pacchetti sono la
+# via di ritorno a una versione gia' provata - ma fuori dalla cronologia: un
+# pacchetto pesa 63 MB, e un repository che li porta dentro diventa
+# impraticabile da clonare. Note e firme di ogni versione pubblicata stanno
+# nella sua GitHub Release, con il tag uguale alla versione: e' da li' che si
+# recupera la nota precedente, da cui parte quella nuova (docs\INSTALLAZIONE.md,
+# sezione 10). Accanto al pacchetto c'e' anche la banca dati di debug di WiX,
+# che porta dentro i percorsi della macchina su cui e' stato costruito.
 # ---------------------------------------------------------------------------
-dist/*.msi
-
-# La banca dati di debug prodotta da WiX accanto al pacchetto: e' un risultato
-# della compilazione, non una fonte, e porta dentro i percorsi della macchina su
-# cui e' stato costruito. Dodici file da 580 KB erano entrati nel primo commit.
-dist/*.wixpdb
+dist/
 
 # ---------------------------------------------------------------------------
 # DATI PERSONALI: QUESTA SEZIONE NON E' UNA COMODITA'
