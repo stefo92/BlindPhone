@@ -1,0 +1,165 @@
+<!--
+    CONTATTO DELLA RUBRICA PERSONALE: NUOVO O DA MODIFICARE.
+
+    La stessa finestra per le due cose, e il titolo dice quale: «Nuovo contatto»
+    oppure «Modifica contatto: Mario Rossi» (docs/ANALISI-RUBRICA-PERSONALE.md, §4.2).
+
+    NON MODALE E SENZA PROPRIETARIA, come la rubrica (D3). Compilare un contatto non e'
+    una domanda a cui si risponde in un attimo: con una finestra modale la postazione
+    sarebbe disabilitata, e una chiamata che arriva a meta' compilazione non si
+    potrebbe prendere con F2. Si apre con FinestreNonModali, entra nel giro di ALT+F6 e
+    ci si torna dopo la chiamata con quello che si era scritto. ShowInTaskbar la tiene
+    in ALT+TAB: vedi il commento in testa a ContactsWindow.xaml.
+
+    UN CAMPO PER RIGA, CON L'ETICHETTA ACCANTO. Tab percorre i campi nell'ordine in cui
+    sono scritti, e ogni etichetta ha il suo tasto di accesso: chi sa di dover
+    correggere il cellulare ci va con Alt L senza passare per gli altri nove.
+
+    Tasti di accesso: N nome, C cognome, D descrizione, I interno, T telefono,
+    L cellulare, E ente, R reparto, M email, P pronuncia, O note, S salva, A annulla.
+-->
+<Window x:Class="BlindPhone.App.PersonalContactWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Nuovo contatto"
+        Width="620"
+        SizeToContent="Height"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True"
+        Background="{DynamicResource SurfaceBrush}"
+        PreviewKeyDown="OnWindowPreviewKeyDown">
+
+    <!--
+        I due stili partono da quelli del tema (Temi/Stili.xaml) con BasedOn. Uno stile con
+        chiave senza BasedOn prende il posto di quello del tema invece di aggiungersi: i
+        campi tornerebbero bianchi con il bordo di Windows e le etichette nere, anche con
+        il tema scuro, e il fuoco perderebbe il suo contorno.
+    -->
+    <Window.Resources>
+        <Style x:Key="Etichetta" TargetType="Label" BasedOn="{StaticResource {x:Type Label}}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,4,12,4" />
+        </Style>
+
+        <Style x:Key="Campo" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="FontSize" Value="{StaticResource FontBody}" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Margin" Value="0,4,0,4" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Label Grid.Row="0" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=FirstNameBox}" Content="_Nome" />
+        <TextBox Grid.Row="0" Grid.Column="1" x:Name="FirstNameBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Nome"
+                 AutomationProperties.HelpText="Serve almeno uno fra nome, cognome e descrizione." />
+
+        <Label Grid.Row="1" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=LastNameBox}" Content="_Cognome" />
+        <TextBox Grid.Row="1" Grid.Column="1" x:Name="LastNameBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Cognome" />
+
+        <Label Grid.Row="2" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=DescriptionBox}" Content="_Descrizione" />
+        <TextBox Grid.Row="2" Grid.Column="1" x:Name="DescriptionBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Descrizione"
+                 AutomationProperties.HelpText="Per le voci che non sono una persona, per esempio Farmacia comunale. Senza nome e cognome e' il nome della voce." />
+
+        <Label Grid.Row="3" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=ExtensionBox}" Content="_Interno" />
+        <TextBox Grid.Row="3" Grid.Column="1" x:Name="ExtensionBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Interno"
+                 AutomationProperties.HelpText="Serve almeno un numero fra interno, telefono e cellulare. Cifre, spazi, trattini, punti, barre e parentesi; il piu' solo all'inizio." />
+
+        <Label Grid.Row="4" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=WorkBox}" Content="_Telefono" />
+        <TextBox Grid.Row="4" Grid.Column="1" x:Name="WorkBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Telefono"
+                 AutomationProperties.HelpText="Cifre, spazi, trattini, punti, barre e parentesi; il piu' solo all'inizio." />
+
+        <Label Grid.Row="5" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=MobileBox}" Content="Ce_llulare" />
+        <TextBox Grid.Row="5" Grid.Column="1" x:Name="MobileBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Cellulare"
+                 AutomationProperties.HelpText="Cifre, spazi, trattini, punti, barre e parentesi; il piu' solo all'inizio." />
+
+        <Label Grid.Row="6" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=OrganizationBox}" Content="_Ente o azienda" />
+        <TextBox Grid.Row="6" Grid.Column="1" x:Name="OrganizationBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Ente o azienda" />
+
+        <Label Grid.Row="7" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=DepartmentBox}" Content="_Reparto" />
+        <TextBox Grid.Row="7" Grid.Column="1" x:Name="DepartmentBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Reparto" />
+
+        <Label Grid.Row="8" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=EmailBox}" Content="E_mail" />
+        <TextBox Grid.Row="8" Grid.Column="1" x:Name="EmailBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Email" />
+
+        <Label Grid.Row="9" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=PhoneticBox}" Content="_Pronuncia" />
+        <TextBox Grid.Row="9" Grid.Column="1" x:Name="PhoneticBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Pronuncia"
+                 AutomationProperties.HelpText="Come la voce deve leggere il nome, se lo legge male. Si sente all'arrivo delle chiamate da questo contatto. Vuoto, legge il nome com'e' scritto." />
+
+        <!--
+            Le note stanno su una riga sola: Invio salva il contatto anche da qui, come
+            da ogni altro campo. Un campo a piu' righe si prenderebbe l'Invio, e chi ha
+            imparato che Invio salva si troverebbe un a capo nelle note.
+        -->
+        <Label Grid.Row="10" Grid.Column="0" Style="{StaticResource Etichetta}"
+               Target="{Binding ElementName=NotesBox}" Content="N_ote" />
+        <TextBox Grid.Row="10" Grid.Column="1" x:Name="NotesBox" Style="{StaticResource Campo}"
+                 AutomationProperties.Name="Note"
+                 AutomationProperties.HelpText="Entrano nella ricerca della rubrica." />
+
+        <!--
+            L'esito del controllo dei campi. Resta a schermo per chi lo rilegge col
+            cursore virtuale; la voce lo pronuncia comunque, e il cursore va sul campo
+            da correggere.
+        -->
+        <TextBlock Grid.Row="11" Grid.Column="0" Grid.ColumnSpan="2"
+                   x:Name="StatusText"
+                   Margin="0,10,0,0"
+                   TextWrapping="Wrap"
+                   Text=""
+                   AutomationProperties.Name="Esito"
+                   AutomationProperties.LiveSetting="Polite" />
+
+        <StackPanel Grid.Row="12" Grid.Column="0" Grid.ColumnSpan="2"
+                    Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="SaveButton" Content="_Salva" MinWidth="120" Margin="0,0,8,0"
+                    IsDefault="True"
+                    AutomationProperties.Name="Salva il contatto nella rubrica personale"
+                    Click="OnSaveClick" />
+            <Button x:Name="CancelButton" Content="_Annulla" MinWidth="120" IsCancel="True"
+                    AutomationProperties.Name="Chiudi senza salvare"
+                    Click="OnCancelClick" />
+        </StackPanel>
+    </Grid>
+</Window>

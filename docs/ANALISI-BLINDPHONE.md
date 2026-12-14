@@ -849,7 +849,9 @@ vCard (.vcf), Microsoft Exchange/Microsoft 365 via Graph, Google Contacts, Outlo
 | `F9` | Usa come destinazione del trasferimento in corso |
 | `Ctrl+D` | Dettagli completi del contatto letti integralmente |
 | `Ctrl+F` | Aggiungi/rimuovi dai preferiti |
-| `F2` | Modifica contatto (solo contatti locali) |
+| `Ctrl+N` | Nuovo contatto della rubrica personale |
+| `Ctrl+E` | Modifica contatto (solo contatti della rubrica personale). Non `F2`, che è *Rispondi*: vedi docs/ANALISI-RUBRICA-PERSONALE.md, §4.4 |
+| `Canc` | Elimina contatto (solo contatti della rubrica personale), dopo una conferma |
 
 ---
 

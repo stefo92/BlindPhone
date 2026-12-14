@@ -24,6 +24,11 @@ namespace BlindPhone.Core.Tests;
 /// modo di sapere che la chiamata è ancora lì. La suoneria deve quindi durare quanto
 /// lo stato di squillo, e finire con esso a qualunque esito.
 /// </para>
+/// <para>
+/// I chiamanti sono numeri esterni, che suonano con <see cref="EarconKind.IncomingCall"/>:
+/// qui si prova quanto dura la suoneria, non quale suona. La scelta fra le due la
+/// provano <see cref="SuoneriaDegliInterniTests"/>.
+/// </para>
 /// </remarks>
 public sealed class SuoneriaEntranteTests
 {
@@ -54,7 +59,7 @@ public sealed class SuoneriaEntranteTests
     {
         var h = new Harness();
 
-        h.Engine.SimulateIncoming("7122");
+        h.Engine.SimulateIncoming("0612347122");
 
         Assert.Contains(EarconKind.IncomingCall, h.Earcons.Started);
         Assert.Contains(EarconKind.IncomingCall, h.Earcons.Repeating);
@@ -64,7 +69,7 @@ public sealed class SuoneriaEntranteTests
     public async Task AllaRisposta_LaSuoneriaSiFerma()
     {
         var h = new Harness();
-        h.Engine.SimulateIncoming("7122");
+        h.Engine.SimulateIncoming("0612347122");
 
         await h.Calls.AnswerAsync();
 
@@ -77,7 +82,7 @@ public sealed class SuoneriaEntranteTests
     public void SeIlChiamanteRinuncia_LaSuoneriaSiFerma()
     {
         var h = new Harness();
-        var callId = h.Engine.SimulateIncoming("7122");
+        var callId = h.Engine.SimulateIncoming("0612347122");
 
         // E' il caso reale: il centralino manda CANCEL quando scade il proprio tempo
         // di squillo, ed e' lui a decidere quando la postazione smette di squillare.
@@ -90,7 +95,7 @@ public sealed class SuoneriaEntranteTests
     public async Task SeLOperatoreRifiuta_LaSuoneriaSiFerma()
     {
         var h = new Harness();
-        h.Engine.SimulateIncoming("7122");
+        h.Engine.SimulateIncoming("0612347122");
 
         await h.Calls.HangUpAsync();
 
@@ -101,7 +106,7 @@ public sealed class SuoneriaEntranteTests
     public void SeLaTransazioneCade_LaSuoneriaSiFerma()
     {
         var h = new Harness();
-        var callId = h.Engine.SimulateIncoming("7122");
+        var callId = h.Engine.SimulateIncoming("0612347122");
 
         // Rete di sicurezza: se lo stack SIP lascia scadere la transazione entrante
         // nessun 200 OK partirebbe piu', e una suoneria che continua inviterebbe a
@@ -115,8 +120,8 @@ public sealed class SuoneriaEntranteTests
     public async Task LaSecondaChiamataInSquillo_ContinuaASuonareDopoLaPrima()
     {
         var h = new Harness();
-        var prima = h.Engine.SimulateIncoming("7122");
-        h.Engine.SimulateIncoming("7123");
+        var prima = h.Engine.SimulateIncoming("0612347122");
+        h.Engine.SimulateIncoming("0612347123");
 
         // Rispondendo alla prima resta la seconda in squillo: e' li' che una suoneria
         // fermata "perche' una chiamata e' stata risposta" lascerebbe l'operatore
@@ -131,7 +136,7 @@ public sealed class SuoneriaEntranteTests
     public void LaSuoneriaNonRipartePerEventiCheNonCambianoLoSquillo()
     {
         var h = new Harness();
-        var callId = h.Engine.SimulateIncoming("7122");
+        var callId = h.Engine.SimulateIncoming("0612347122");
 
         // Un evento fuori sequenza non deve far ricominciare la suoneria da capo: la
         // cadenza si spezzerebbe a ogni ritrasmissione della rete.

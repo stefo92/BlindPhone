@@ -826,6 +826,11 @@ public partial class App : Application
             chiaveArchivi,
             sp.GetRequiredService<ILogger<SqliteContactRepository>>()));
 
+        // La rubrica personale sta nello stesso archivio (D1 di
+        // docs/ANALISI-RUBRICA-PERSONALE.md): e' lo stesso oggetto, visto da chi la scrive.
+        services.AddSingleton<IPersonalContactBook>(sp =>
+            (IPersonalContactBook)sp.GetRequiredService<IContactRepository>());
+
         // RIALLINEAMENTO DALLA RUBRICA DEL GESTIONALE.
         //
         // L'archivio locale resta quello sopra anche con il collegamento attivo: il
@@ -993,7 +998,12 @@ public partial class App : Application
             sp.GetRequiredService<IClock>(),
             sp.GetRequiredService<ILogger<CallSessionManager>>(),
             sp.GetRequiredService<IEarconPlayer>(),
-            sp.GetRequiredService<ConferenceOptions>()));
+            sp.GetRequiredService<ConferenceOptions>())
+        {
+            // La soglia degli interni decide la suoneria e la parola «interno»
+            // dell'annuncio; il salvataggio del pannello la aggiorna dal vivo.
+            MaxInternalNumberLength = sp.GetRequiredService<SettingsService>().Current.Calls.MaxInternalNumberLength,
+        });
 
         // Il nome del tasto di trasferimento che compare negli annunci viene dal
         // profilo attivo: se restasse fissato al predefinito, chi rimappa il tasto si
@@ -1228,6 +1238,8 @@ public partial class App : Application
         // solo un risultato vecchio da cancellare.
         services.AddTransient<SettingsWindow>();
         services.AddTransient<ContactsWindow>();
+        services.AddTransient<PersonalContactWindow>();
+        services.AddTransient<Func<PersonalContactWindow>>(sp => sp.GetRequiredService<PersonalContactWindow>);
         services.AddTransient<CallHistoryWindow>();
 
         return services.BuildServiceProvider();
@@ -1481,14 +1493,16 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Applica la suoneria scelta dall'operatore: una di quelle installate, il segnale
-    /// breve o il suo file.
+    /// Applica le due suonerie scelte dall'operatore, delle chiamate esterne e degli
+    /// interni: una di quelle installate, il segnale breve o un suo file.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Quale suono, e che cosa succede se non si legge, lo decide
-    /// <see cref="Suonerie.Carica"/>: una suoneria che non suona è il guasto peggiore
-    /// possibile su un posto operatore, e ogni ricaduta finisce su un suono che c'è.
+    /// Quale suono, e che cosa succede se non si legge, lo decidono
+    /// <see cref="Suonerie.Carica(AppSettings, ILogger)"/> e
+    /// <see cref="Suonerie.CaricaInterni"/>: una suoneria che non suona è il guasto
+    /// peggiore possibile su un posto operatore, e ogni ricaduta finisce su un suono che
+    /// c'è.
     /// </para>
     /// <para>
     /// <b>Il file si legge qui, una volta, e si tiene in memoria</b>: vedi
@@ -1498,7 +1512,10 @@ public partial class App : Application
     /// </para>
     /// </remarks>
     internal static void ApplyRingtone(ToneEarconPlayer player, AppSettings settings, ILogger logger)
-        => player.SetCustomSound(EarconKind.IncomingCall, Suonerie.Carica(settings, logger));
+    {
+        player.SetCustomSound(EarconKind.IncomingCall, Suonerie.Carica(settings, logger));
+        player.SetCustomSound(EarconKind.IncomingInternalCall, Suonerie.CaricaInterni(settings, logger));
+    }
 
     /// <summary>Traduce le impostazioni di regolazione audio nei parametri del motore.</summary>
     internal static AudioTuningOptions BuildAudioTuning(AppSettings settings) => new()

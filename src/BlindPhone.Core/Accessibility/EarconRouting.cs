@@ -35,7 +35,7 @@ public static class EarconRouting
     {
         // La suoneria: dal dispositivo della suoneria, che tipicamente e' un
         // altoparlante lontano dall'orecchio impegnato.
-        EarconKind.IncomingCall => AudioRoute.Ringer,
+        EarconKind.IncomingCall or EarconKind.IncomingInternalCall => AudioRoute.Ringer,
 
         // Coda e allarmi di sistema: arrivano senza che l'operatore abbia fatto
         // nulla, e spesso mentre sta parlando.

@@ -403,6 +403,15 @@ public sealed class HotkeyProfile
         profile.Set(new HotkeyBinding(
             HotkeyCommand.CopyCallerNumber, "C", HotkeyModifiers.Alt, HotkeyScope.Local));
 
+        // NUOVO CONTATTO SU CONTROL N, e solo locale.
+        //
+        // E' la combinazione di «nuovo» in ogni programma Windows, ed era libera. Non
+        // Alt N, che e' il tasto di accesso del campo «Numero o nome». Nessuna globale:
+        // registrata presso Windows toglierebbe Control N agli altri programmi, dove
+        // apre un documento nuovo (docs/ANALISI-RUBRICA-PERSONALE.md, D4).
+        profile.Set(new HotkeyBinding(
+            HotkeyCommand.AddPersonalContact, "N", HotkeyModifiers.Control, HotkeyScope.Local));
+
         // Stato dell'interno che si sta per chiamare o a cui si sta per passare la
         // chiamata: "I" come informazione sull'interno.
         profile.Set(new HotkeyBinding(

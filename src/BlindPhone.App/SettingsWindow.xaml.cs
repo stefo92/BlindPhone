@@ -1061,9 +1061,7 @@ public partial class SettingsWindow : Window
         UpdateMicProcessingHint();
         UpdateMicGainHint();
 
-        RingtonePath.Text = settings.RingtonePath ?? string.Empty;
-        SelectByTag(RingtoneList, settings.EffectiveRingtone().ToString());
-        UpdateRingtoneHint();
+        LoadRingtones(settings);
 
         JitterBuffer.Text = settings.Audio.JitterBufferMs.ToString(CultureInfo.InvariantCulture);
         DeviceLatency.Text = settings.Audio.DeviceLatencyMs.ToString(CultureInfo.InvariantCulture);
@@ -2623,43 +2621,142 @@ public partial class SettingsWindow : Window
     // Suoneria
     // -----------------------------------------------------------------------
 
-    /// <summary>La suoneria scelta nell'elenco.</summary>
-    private RingtoneChoice SelectedRingtone()
-        => ParseEnum(SelectedTag(RingtoneList), AppSettings.DefaultRingtone);
+    /// <summary>
+    /// I controlli di una delle due suonerie, delle chiamate esterne o degli interni.
+    /// </summary>
+    /// <param name="Elenco">L'elenco delle scelte.</param>
+    /// <param name="Percorso">Il file della personalizzata.</param>
+    /// <param name="Scegli">Il pulsante che sceglie il file.</param>
+    /// <param name="Ascolta">Il pulsante che la fa sentire.</param>
+    /// <param name="Stato">Il commento che dice che cosa suonerà.</param>
+    /// <param name="Predefinita">Quella che suona quando il file non suona.</param>
+    /// <param name="Chiamate">Per quali chiamate suona, come lo dicono le frasi: «le chiamate esterne».</param>
+    /// <param name="Personalizzata">Come le frasi chiamano la sua personalizzata.</param>
+    /// <param name="PulsanteAscolta">Il nome del pulsante Ascolta, come lo citano le frasi.</param>
+    /// <remarks>
+    /// Le due suonerie si comportano allo stesso modo, e il codice è uno solo: due copie
+    /// divergerebbero al primo ritocco, e l'operatore troverebbe due gruppi uguali che
+    /// rispondono in modo diverso.
+    /// </remarks>
+    private sealed record GruppoSuoneria(
+        ComboBox? Elenco,
+        TextBox? Percorso,
+        Button? Scegli,
+        Button? Ascolta,
+        TextBlock? Stato,
+        RingtoneChoice Predefinita,
+        string Chiamate,
+        string Personalizzata,
+        string PulsanteAscolta)
+    {
+        /// <summary>Il nome della suoneria che suona quando il file non suona.</summary>
+        public string NomeDellaPredefinita => Suonerie.Di(Predefinita)!.Nome;
+    }
 
-    private void OnRingtoneChoiceChanged(object sender, SelectionChangedEventArgs e) => UpdateRingtoneHint();
+    /// <summary>La suoneria delle chiamate esterne.</summary>
+    /// <remarks>Una proprietà e non un campo: a finestra in costruzione i controlli arrivano uno alla volta.</remarks>
+    private GruppoSuoneria SuoneriaEsterne => new(
+        RingtoneList, RingtonePath, BrowseRingtoneButton, TestRingtoneButton, RingtoneHint,
+        AppSettings.DefaultRingtone,
+        "le chiamate esterne",
+        "Suoneria personalizzata",
+        "Ascolta la suoneria");
 
-    private void OnRingtonePathChanged(object sender, TextChangedEventArgs e) => UpdateRingtoneHint();
+    /// <summary>La suoneria delle chiamate degli interni.</summary>
+    private GruppoSuoneria SuoneriaInterni => new(
+        InternalRingtoneList, InternalRingtonePath, BrowseInternalRingtoneButton, TestInternalRingtoneButton,
+        InternalRingtoneHint,
+        AppSettings.DefaultInternalRingtone,
+        "le chiamate degli interni",
+        "Suoneria personalizzata degli interni",
+        "Ascolta la suoneria degli interni");
 
-    private void OnBrowseRingtoneClick(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Se all'apertura gli interni seguivano le chiamate esterne, e con quale scelta e
+    /// quale file.
+    /// </summary>
+    /// <remarks>
+    /// Serve alla frase che lo dice, finché l'operatore non cambia la scelta: vedi
+    /// <see cref="AppSettings.InternalRingtoneFollowsExternal"/>.
+    /// </remarks>
+    private (RingtoneChoice Scelta, string Percorso)? _interniSeguivanoGliEsterni;
+
+    /// <summary>La suoneria scelta nell'elenco delle chiamate esterne.</summary>
+    private RingtoneChoice SelectedRingtone() => Scelta(SuoneriaEsterne);
+
+    /// <summary>La suoneria scelta nell'elenco degli interni.</summary>
+    private RingtoneChoice SelectedInternalRingtone() => Scelta(SuoneriaInterni);
+
+    private static RingtoneChoice Scelta(GruppoSuoneria gruppo)
+        => ParseEnum(SelectedTag(gruppo.Elenco!), gruppo.Predefinita);
+
+    /// <summary>Carica le due suonerie nel pannello.</summary>
+    private void LoadRingtones(AppSettings settings)
+    {
+        RingtonePath.Text = settings.RingtonePath ?? string.Empty;
+        SelectByTag(RingtoneList, settings.EffectiveRingtone().ToString());
+
+        // Gli interni si aprono su quello che suona davvero: sulle postazioni che
+        // seguono gli esterni, la loro scelta e il loro file. Salvando, si scrive
+        // cosi' com'e', quindi non cambia niente finche' l'operatore non cambia
+        // l'elenco.
+        InternalRingtonePath.Text = settings.EffectiveInternalRingtonePath() ?? string.Empty;
+        SelectByTag(InternalRingtoneList, settings.EffectiveInternalRingtone().ToString());
+
+        _interniSeguivanoGliEsterni = settings.InternalRingtoneFollowsExternal()
+            ? (settings.EffectiveInternalRingtone(), InternalRingtonePath.Text.Trim())
+            : null;
+
+        UpdateRingtoneHint(SuoneriaEsterne);
+        UpdateRingtoneHint(SuoneriaInterni);
+    }
+
+    private void OnRingtoneChoiceChanged(object sender, SelectionChangedEventArgs e) => UpdateRingtoneHint(SuoneriaEsterne);
+
+    private void OnRingtonePathChanged(object sender, TextChangedEventArgs e) => UpdateRingtoneHint(SuoneriaEsterne);
+
+    private void OnInternalRingtoneChoiceChanged(object sender, SelectionChangedEventArgs e) => UpdateRingtoneHint(SuoneriaInterni);
+
+    private void OnInternalRingtonePathChanged(object sender, TextChangedEventArgs e) => UpdateRingtoneHint(SuoneriaInterni);
+
+    private void OnBrowseRingtoneClick(object sender, RoutedEventArgs e) => ChooseRingtoneFile(SuoneriaEsterne);
+
+    private void OnBrowseInternalRingtoneClick(object sender, RoutedEventArgs e) => ChooseRingtoneFile(SuoneriaInterni);
+
+    private void OnTestRingtoneClick(object sender, RoutedEventArgs e) => TestRingtone(SuoneriaEsterne);
+
+    private void OnTestInternalRingtoneClick(object sender, RoutedEventArgs e) => TestRingtone(SuoneriaInterni);
+
+    private void ChooseRingtoneFile(GruppoSuoneria gruppo)
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Scegli il file della suoneria personalizzata",
+            Title = $"Scegli il file della {gruppo.Personalizzata.ToLowerInvariant()}",
             Filter = "File audio (*.wav;*.mp3;*.wma;*.aiff)|*.wav;*.mp3;*.wma;*.aiff|Tutti i file|*.*",
             CheckFileExists = true,
         };
 
         if (dialog.ShowDialog(this) != true) return;
 
-        RingtonePath.Text = dialog.FileName;
-        SelectByTag(RingtoneList, nameof(RingtoneChoice.Custom));
-        UpdateRingtoneHint();
+        gruppo.Percorso!.Text = dialog.FileName;
+        SelectByTag(gruppo.Elenco!, nameof(RingtoneChoice.Custom));
+        UpdateRingtoneHint(gruppo);
 
         // Si legge adesso, come la leggera' la postazione al salvataggio: un file che
         // non si legge come audio va detto qui, non scoperto alla prima chiamata.
         var nome = Path.GetFileName(dialog.FileName);
-        var suono = ReadRingtone(dialog.FileName);
+        var suono = ReadRingtone(dialog.FileName, gruppo);
         if (suono is null) return;
 
-        Report($"Suoneria personalizzata scelta: {nome}, {DescribeRingtone(suono)}. Premi Ascolta la suoneria per provarla");
+        Report($"{gruppo.Personalizzata} scelta: {nome}, {DescribeRingtone(suono)}. "
+               + $"Premi {gruppo.PulsanteAscolta} per provarla");
     }
 
     /// <summary>
     /// Legge il file della suoneria come lo leggerà la postazione, e dice che cosa non va.
     /// </summary>
     /// <returns>Il suono, oppure <c>null</c> se il file non si legge come audio.</returns>
-    private SuonoInMemoria? ReadRingtone(string path)
+    private SuonoInMemoria? ReadRingtone(string path, GruppoSuoneria gruppo)
     {
         try
         {
@@ -2668,8 +2765,8 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             _log.LogWarning(ex, "Suoneria {Path} non leggibile come audio", path);
-            Report($"Il file {Path.GetFileName(path)} non si legge come audio: salvandolo, le chiamate "
-                   + $"suoneranno con la {Suonerie.NomeDellaPredefinita}. Prova con un file WAV");
+            Report($"Il file {Path.GetFileName(path)} non si legge come audio: salvandolo, {gruppo.Chiamate} "
+                   + $"suoneranno con la {gruppo.NomeDellaPredefinita}. Prova con un file WAV");
             return null;
         }
     }
@@ -2702,21 +2799,22 @@ public partial class SettingsWindow : Window
     /// </para>
     /// <para>
     /// <b>Suona come suonerà</b>: le suonerie installate con lo stesso livello che
-    /// avranno alla chiamata, e il segnale breve con il suo generatore.
+    /// avranno alla chiamata, e il segnale breve con il suo generatore. Le due suonerie
+    /// escono dallo stesso dispositivo, quindi si provano allo stesso modo.
     /// </para>
     /// </remarks>
-    private async void OnTestRingtoneClick(object sender, RoutedEventArgs e)
+    private async void TestRingtone(GruppoSuoneria gruppo)
     {
-        var scelta = SelectedRingtone();
+        var scelta = Scelta(gruppo);
         SuonoInMemoria? suono = null;
 
         if (scelta == RingtoneChoice.Custom)
         {
-            var path = RingtonePath.Text.Trim();
+            var path = gruppo.Percorso!.Text.Trim();
 
             if (string.IsNullOrWhiteSpace(path))
             {
-                Report("Nessun file scelto per la suoneria personalizzata. Usa il pulsante Scegli");
+                Report($"Nessun file scelto per la {gruppo.Personalizzata.ToLowerInvariant()}. Usa il pulsante Scegli");
                 return;
             }
 
@@ -2735,7 +2833,7 @@ public partial class SettingsWindow : Window
             // Prima si legge, come la leggera' la postazione: prima la prova diceva
             // «riprodotta» anche quando il file non si apriva, perche' l'errore restava
             // dentro il motore audio.
-            suono = ReadRingtone(path);
+            suono = ReadRingtone(path, gruppo);
             if (suono is null) return;
         }
         else if (Suonerie.Di(scelta) is { } proposta)
@@ -2755,7 +2853,7 @@ public partial class SettingsWindow : Window
 
         try
         {
-            TestRingtoneButton.IsEnabled = false;
+            gruppo.Ascolta!.IsEnabled = false;
             Report(suono is null
                 ? "Riproduzione del segnale breve di BlindPhone"
                 : $"Riproduzione della suoneria in corso, {DescribeRingtone(suono)}");
@@ -2784,7 +2882,7 @@ public partial class SettingsWindow : Window
         }
         finally
         {
-            TestRingtoneButton.IsEnabled = true;
+            gruppo.Ascolta!.IsEnabled = true;
         }
     }
 
@@ -2792,32 +2890,52 @@ public partial class SettingsWindow : Window
     /// Dice che cosa suonerà, e abilita il percorso del file solo per la suoneria
     /// personalizzata.
     /// </summary>
-    private void UpdateRingtoneHint()
+    private void UpdateRingtoneHint(GruppoSuoneria gruppo)
     {
         // A finestra in costruzione l'elenco cambia prima che il commento esista.
-        if (RingtoneHint is null || RingtonePath is null || BrowseRingtoneButton is null) return;
+        if (gruppo is not { Elenco: not null, Stato: not null, Percorso: not null, Scegli: not null }) return;
 
-        var scelta = SelectedRingtone();
+        var scelta = Scelta(gruppo);
         var personalizzata = scelta == RingtoneChoice.Custom;
 
-        RingtonePath.IsEnabled = personalizzata;
-        BrowseRingtoneButton.IsEnabled = personalizzata;
+        gruppo.Percorso.IsEnabled = personalizzata;
+        gruppo.Scegli.IsEnabled = personalizzata;
+
+        gruppo.Stato.Text = SeguonoGliEsterni(gruppo) + StatoDellaSuoneria(gruppo, scelta, personalizzata);
+    }
+
+    /// <summary>
+    /// La frase delle postazioni in cui gli interni suonano come le chiamate esterne,
+    /// finché l'operatore non cambia la loro scelta.
+    /// </summary>
+    private string SeguonoGliEsterni(GruppoSuoneria gruppo)
+    {
+        if (gruppo.Elenco != InternalRingtoneList || _interniSeguivanoGliEsterni is not { } apertura) return string.Empty;
+        if (Scelta(gruppo) != apertura.Scelta || gruppo.Percorso!.Text.Trim() != apertura.Percorso) return string.Empty;
+
+        return "Finora gli interni hanno suonato come le chiamate esterne, e l'elenco parte da quella scelta. "
+               + "Scegline un'altra per distinguerli. ";
+    }
+
+    private static string StatoDellaSuoneria(GruppoSuoneria gruppo, RingtoneChoice scelta, bool personalizzata)
+    {
+        // «Alle chiamate esterne», «alle chiamate degli interni».
+        var alle = "Al" + gruppo.Chiamate;
+        var alleMinuscolo = "al" + gruppo.Chiamate;
 
         if (!personalizzata)
         {
-            RingtoneHint.Text = scelta == RingtoneChoice.Signal
-                ? "Alle chiamate suona il segnale breve di BlindPhone, di un quarto di secondo."
-                : $"Alle chiamate suona la {Suonerie.Di(scelta)!.Nome}.";
-            return;
+            return scelta == RingtoneChoice.Signal
+                ? $"{alle} suona il segnale breve di BlindPhone, di un quarto di secondo."
+                : $"{alle} suona la {Suonerie.Di(scelta)!.Nome}.";
         }
 
-        var path = RingtonePath.Text.Trim();
-        var predefinita = Suonerie.NomeDellaPredefinita;
+        var path = gruppo.Percorso!.Text.Trim();
+        var predefinita = gruppo.NomeDellaPredefinita;
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            RingtoneHint.Text = $"Nessun file scelto: premi Scegli. Finche' manca, suona la {predefinita}.";
-            return;
+            return $"Nessun file scelto: premi Scegli. Finche' manca, {alleMinuscolo} suona la {predefinita}.";
         }
 
         // Un percorso di rete non viene usato: aprirlo manderebbe un'autenticazione
@@ -2825,16 +2943,31 @@ public partial class SettingsWindow : Window
         // scoprirlo al primo squillo mancato e' il modo peggiore.
         if (!ProtectedLocation.IsLocalPath(path))
         {
-            RingtoneHint.Text =
-                "Attenzione: e' un percorso di rete e non verra' usato. Copia il file sul disco della "
-                + "postazione e scegli quello: aprirlo dalla rete fa partire un'autenticazione verso "
-                + $"il server che lo ospita. Finche' resta cosi', suona la {predefinita}.";
-            return;
+            return "Attenzione: e' un percorso di rete e non verra' usato. Copia il file sul disco della "
+                   + "postazione e scegli quello: aprirlo dalla rete fa partire un'autenticazione verso "
+                   + $"il server che lo ospita. Finche' resta cosi', {alleMinuscolo} suona la {predefinita}.";
         }
 
-        RingtoneHint.Text = File.Exists(path)
+        return File.Exists(path)
             ? $"File scelto: {Path.GetFileName(path)}."
-            : $"Attenzione: il file indicato non esiste. Alla prossima chiamata suonera' la {predefinita}.";
+            : $"Attenzione: il file indicato non esiste. Finche' manca, {alleMinuscolo} suona la {predefinita}.";
+    }
+
+    private void OnMaxInternalLengthChanged(object sender, TextChangedEventArgs e) => UpdateInternalThresholdHint();
+
+    /// <summary>
+    /// Dice, sotto la suoneria degli interni, quali numeri sono interni, con la soglia
+    /// scritta adesso nella scheda Chiamate, anche se non ancora salvata.
+    /// </summary>
+    private void UpdateInternalThresholdHint()
+    {
+        if (InternalThresholdHint is null || MaxInternalLength is null) return;
+
+        var soglia = ParseInt(MaxInternalLength.Text, InternalNumbers.DefaultMaxLength);
+        var cifre = soglia == 1 ? "una cifra" : $"{soglia} cifre";
+
+        InternalThresholdHint.Text =
+            $"Sono interni i numeri fino a {cifre}, senza il piu' davanti. La soglia si cambia nella scheda Chiamate.";
     }
 
     // -----------------------------------------------------------------------
@@ -3893,6 +4026,8 @@ public partial class SettingsWindow : Window
             },
             Ringtone = SelectedRingtone(),
             RingtonePath = NullIfEmpty(RingtonePath.Text),
+            InternalRingtone = SelectedInternalRingtone(),
+            InternalRingtonePath = NullIfEmpty(InternalRingtonePath.Text),
             MicrophoneProcessing = new MicrophoneProcessing
             {
                 AutoGain = MicAutoGain.IsChecked == true,
@@ -5497,6 +5632,7 @@ public partial class SettingsWindow : Window
         (MapDepartment, "Reparto"),
         (MapBuilding, "Padiglione"),
         (MapFloor, "Piano"),
+        (MapNotes, "Note"),
     ];
 
     /// <summary>
@@ -5618,14 +5754,22 @@ public partial class SettingsWindow : Window
     private void AggiornaPassi()
     {
         // Durante InitializeComponent gli elementi non ci sono ancora; questo e'
-        // l'ultimo dei passi nella scheda, quindi se c'e' lui ci sono tutti.
-        if (ReplaceExisting is null) return;
+        // l'ultimo dei passi nella scheda, quindi se c'e' lui ci sono tutti. La casella
+        // della rubrica personale gli sta subito sotto.
+        if (ReplaceExisting is null || AddToPersonalBook is null) return;
 
         var conFile = SelectedContactsMode() == ContactsMode.LocalFile;
         var conColonne = CurrentImport is ImportKind.Csv or ImportKind.Backup or ImportKind.SqlServer
                          && MapNumber.Items.Count > 0;
 
         FileStep.Visibility = conFile ? Visibility.Visible : Visibility.Collapsed;
+
+        // La rubrica personale si riempie solo da un file: CSV o rubrica cifrata. Da un
+        // server o da una directory arriva la rubrica dell'ente, che si riallinea.
+        AddToPersonalBook.Visibility = conFile && CurrentImport is ImportKind.Csv or ImportKind.Encrypted
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        ReplaceExisting.IsEnabled = !ImportsIntoPersonalBook;
         MappingStep.Visibility = conColonne ? Visibility.Visible : Visibility.Collapsed;
         CsvNoHeader.Visibility = conColonne && CurrentImport == ImportKind.Csv
             ? Visibility.Visible
@@ -5644,11 +5788,50 @@ public partial class SettingsWindow : Window
             ReplaceExisting, $"Sostituisci i contatti gia' importati {stessa} invece di duplicarli");
     }
 
+    /// <summary>Se il file analizzato ha le colonne di un'esportazione di BlindPhone.</summary>
+    /// <remarks>
+    /// Con queste colonne l'abbinamento a schermo si completa con quelle che lo schermo
+    /// non mostra: vedi <see cref="ContactCsvExport.CompleteMapping"/>.
+    /// </remarks>
+    private bool _isBlindPhoneExport;
+
+    /// <summary>Se l'importazione va nella rubrica personale.</summary>
+    private bool ImportsIntoPersonalBook
+        => AddToPersonalBook.Visibility == Visibility.Visible && AddToPersonalBook.IsChecked == true;
+
+    private void OnAddToPersonalBookChanged(object sender, RoutedEventArgs e)
+    {
+        // Durante InitializeComponent la casella arriva prima di quella accanto.
+        if (ReplaceExisting is null) return;
+
+        ReplaceExisting.IsEnabled = !ImportsIntoPersonalBook;
+    }
+
+    /// <summary>
+    /// Spunta o toglie la casella della rubrica personale secondo il file appena aperto,
+    /// e restituisce che cosa aggiungere a quello che si dice.
+    /// </summary>
+    /// <param name="salvataggioPersonale">Se il file è un salvataggio della rubrica personale.</param>
+    /// <remarks>
+    /// Va in tutte e due le direzioni: un file dell'ente analizzato dopo un salvataggio
+    /// personale non deve finire nella rubrica personale per una spunta rimasta.
+    /// </remarks>
+    private string AllineaLaRubricaPersonale(bool salvataggioPersonale)
+    {
+        AddToPersonalBook.IsChecked = salvataggioPersonale;
+
+        return salvataggioPersonale
+            ? ". E' un salvataggio della rubrica personale: le voci entreranno come contatti personali"
+            : string.Empty;
+    }
+
     /// <summary>
     /// Toglie colonne e anteprima di una provenienza che non è più quella scelta.
     /// </summary>
     private void SvuotaAbbinamento()
     {
+        _isBlindPhoneExport = false;
+
         _fillingMapping = true;
         try { foreach (var (combo, _) in MappingCombos) combo.Items.Clear(); }
         finally { _fillingMapping = false; }
@@ -5706,6 +5889,7 @@ public partial class SettingsWindow : Window
         }
 
         CurrentImport = ImportKind.Csv;
+        _isBlindPhoneExport = false;
 
         try
         {
@@ -5745,6 +5929,11 @@ public partial class SettingsWindow : Window
                 ApplyMappingFor(layout.Columns);
             }
 
+            _isBlindPhoneExport = !senzaTitoli && ContactCsvExport.IsExportLayout(layout.Columns);
+
+            var personale = AllineaLaRubricaPersonale(
+                _isBlindPhoneExport && ContactCsvExport.IsPersonalBookExport(() => File.OpenRead(path)));
+
             var source = BuildCsvSource(path);
             LiveRegion.Update(
                 CsvFormatText,
@@ -5763,7 +5952,7 @@ public partial class SettingsWindow : Window
                 ? $"File analizzato: {layout.Columns.Count} colonne, senza riga dei titoli. "
                   + "Abbina le colonne per posizione: ognuna porta un esempio preso dalla prima riga"
                 : $"File analizzato: {layout.Columns.Count} colonne, {recognized} abbinate automaticamente"
-                  + $"{ShortCodeColumnNotice()}. Controlla l'anteprima prima di importare");
+                  + $"{ShortCodeColumnNotice()}{personale}. Controlla l'anteprima prima di importare");
         }
         catch (Exception ex)
         {
@@ -6016,6 +6205,7 @@ public partial class SettingsWindow : Window
             Department = SelectedTag(MapDepartment),
             Building = SelectedTag(MapBuilding),
             Floor = SelectedTag(MapFloor),
+            Notes = SelectedTag(MapNotes),
 
             // Non vengono da caselle a schermo: le porta il profilo riconosciuto, e
             // vanno salvate perche' senza l'identificativo stabile ogni
@@ -6970,6 +7160,7 @@ public partial class SettingsWindow : Window
             SelectByTag(MapDepartment, mapping.Department);
             SelectByTag(MapBuilding, mapping.Building);
             SelectByTag(MapFloor, mapping.Floor);
+            SelectByTag(MapNotes, mapping.Notes);
         }
         finally
         {
@@ -7051,6 +7242,7 @@ public partial class SettingsWindow : Window
         Department = SelectedTag(MapDepartment),
         Building = SelectedTag(MapBuilding),
         Floor = SelectedTag(MapFloor),
+        Notes = SelectedTag(MapNotes),
 
         EntryKey = _structuralMapping.EntryKey,
         ShortCodeFlag = _structuralMapping.ShortCodeFlag,
@@ -7059,7 +7251,9 @@ public partial class SettingsWindow : Window
     };
 
     private CsvContactSource BuildCsvSource(string path)
-        => new(path, BuildMappingFromUi(), logger: _csvLogger,
+        => new(path,
+               _isBlindPhoneExport ? ContactCsvExport.CompleteMapping(BuildMappingFromUi()) : BuildMappingFromUi(),
+               logger: _csvLogger,
                hasHeaderRecord: CsvNoHeader.IsChecked != true);
 
     /// <summary>
@@ -7305,6 +7499,21 @@ public partial class SettingsWindow : Window
                 return;
             }
 
+            if (ImportsIntoPersonalBook && _contacts is IPersonalContactBook rubricaPersonale)
+            {
+                // Nella rubrica personale, senza doppioni e senza sostituire niente: i
+                // personali si cancellano solo uno per uno (D11).
+                var esito = await rubricaPersonale.AddPersonalAsync(contacts, timeout.Token).ConfigureAwait(true);
+                var totale = await _contacts.CountAsync(timeout.Token).ConfigureAwait(true);
+
+                Report(PersonalContacts.ImportOutcome(esito.Added, esito.AlreadyPresent, totale));
+
+                if (CurrentImport == ImportKind.Encrypted) ForgetEncryptedContacts();
+
+                await RefreshContactCountAsync().ConfigureAwait(true);
+                return;
+            }
+
             var written = await _contactsSync
                 .WriteAsync(sorgente, contacts, ReplaceExisting.IsChecked == true, timeout.Token)
                 .ConfigureAwait(true);
@@ -7524,10 +7733,13 @@ public partial class SettingsWindow : Window
         _encryptedCsv = csv;
         _encryptedPath = path;
 
+        var personale = AllineaLaRubricaPersonale(
+            ContactCsvExport.IsPersonalBookExport(() => new MemoryStream(csv, writable: false)));
+
         var sorgente = ContactExport.EncryptedSource(csv, path, _csvLogger);
         await RefreshPreviewAsync((righe, token) => sorgente.PreviewAsync(righe, token)).ConfigureAwait(true);
 
-        Report("Rubrica cifrata aperta. Controlla l'anteprima prima di importare");
+        Report($"Rubrica cifrata aperta{personale}. Controlla l'anteprima prima di importare");
     }
 
     /// <summary>Azzera e dimentica il contenuto in chiaro della rubrica cifrata aperta.</summary>
@@ -7589,7 +7801,9 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var scelta = new ExportContactsWindow(totale, _announcer) { Owner = this };
+        var personali = await ContaPersonaliAsync().ConfigureAwait(true);
+
+        var scelta = new ExportContactsWindow(totale, _announcer, personali) { Owner = this };
 
         if (scelta.ShowDialog() != true)
         {
@@ -7598,12 +7812,13 @@ public partial class SettingsWindow : Window
         }
 
         var cifrata = scelta.Encrypted;
+        var soloPersonali = scelta.OnlyPersonal;
 
         if (!cifrata)
         {
             var conferma = MessageBox.Show(
                 this,
-                $"Stai per esportare {totale} voci con nomi e numeri.\n\n"
+                $"Stai per esportare {scelta.SelectedCount} voci con nomi e numeri.\n\n"
                 + "Il file non e' protetto: chi lo apre legge tutto.\n\nProcedere?",
                 "Esporta la rubrica in chiaro",
                 MessageBoxButton.YesNo,
@@ -7622,7 +7837,9 @@ public partial class SettingsWindow : Window
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = cifrata ? "Salva la rubrica cifrata" : "Salva la rubrica in chiaro",
-            FileName = $"Rubrica BlindPhone {DateTime.Now:yyyy-MM-dd}{estensione}",
+            FileName = soloPersonali
+                ? $"Rubrica personale BlindPhone {DateTime.Now:yyyy-MM-dd}{estensione}"
+                : $"Rubrica BlindPhone {DateTime.Now:yyyy-MM-dd}{estensione}",
             DefaultExt = estensione,
             AddExtension = true,
             OverwritePrompt = true,
@@ -7664,12 +7881,13 @@ public partial class SettingsWindow : Window
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 
             var esito = await Task.Run(
-                () => ContactExport.ExportAsync(_contacts, percorso, scelta.Password, timeout.Token),
+                () => ContactExport.ExportAsync(_contacts, percorso, scelta.Password, timeout.Token, soloPersonali),
                 timeout.Token).ConfigureAwait(true);
 
             _log.LogInformation(
-                "Rubrica esportata: {Voci} voci, {Forma}, file {File}",
+                "Rubrica esportata: {Voci} voci{Quali}, {Forma}, file {File}",
                 esito.Count,
+                soloPersonali ? " della rubrica personale" : string.Empty,
                 esito.Encrypted ? "cifrata" : "in chiaro",
                 Path.GetFileName(percorso));
 
@@ -7738,6 +7956,8 @@ public partial class SettingsWindow : Window
         // possibilita' di trasferire per nome: la conferma e' obbligatoria, e la
         // finestra dice quanti contatti sta per eliminare.
         var total = await _contacts.CountAsync(CancellationToken.None).ConfigureAwait(true);
+        var personali = await ContaPersonaliAsync().ConfigureAwait(true);
+        var daEliminare = total - personali;
 
         if (total == 0)
         {
@@ -7745,9 +7965,29 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // I CONTATTI PERSONALI RESTANO (D12 di docs/ANALISI-RUBRICA-PERSONALE.md). La
+        // rubrica dell'ente torna con il riallineamento, quella personale non la
+        // ricarica nessuno: si cancellano uno per uno dalla rubrica.
+        if (daEliminare <= 0)
+        {
+            Report(personali == 1
+                ? "In rubrica c'e' solo un contatto personale, che non si elimina da qui: si elimina dalla rubrica"
+                : $"In rubrica ci sono solo i {personali} contatti personali, che non si eliminano da qui: "
+                  + "si eliminano uno per uno dalla rubrica");
+            return;
+        }
+
+        var restano = personali switch
+        {
+            0 => string.Empty,
+            1 => "Il contatto della rubrica personale resta.\n\n",
+            _ => $"I {personali} contatti della rubrica personale restano.\n\n",
+        };
+
         var answer = MessageBox.Show(
             this,
-            $"Stai per eliminare {total} contatti dalla rubrica locale.\n\n"
+            $"Stai per eliminare {daEliminare} contatti dalla rubrica locale.\n\n"
+            + restano
             + "I contatti del centralino verranno ricaricati al prossimo avvio, "
             + "quelli importati da file no.\n\nProcedere?",
             "Svuota la rubrica",
@@ -7761,9 +8001,32 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        var removed = await _contacts.ClearAsync(null, CancellationToken.None).ConfigureAwait(true);
-        Report($"Rimossi {removed} contatti");
+        var removed = _contacts is IPersonalContactBook rubricaPersonale
+            ? await rubricaPersonale.ClearAllButPersonalAsync(CancellationToken.None).ConfigureAwait(true)
+            : await _contacts.ClearAsync(null, CancellationToken.None).ConfigureAwait(true);
+
+        Report(personali > 0
+            ? $"Rimossi {removed} contatti. La rubrica personale e' rimasta"
+            : $"Rimossi {removed} contatti");
         await RefreshContactCountAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Quanti contatti ha la rubrica personale; zero se l'archivio non la conosce o non risponde.
+    /// </summary>
+    private async Task<int> ContaPersonaliAsync()
+    {
+        if (_contacts is not IPersonalContactBook rubricaPersonale) return 0;
+
+        try
+        {
+            return await rubricaPersonale.CountPersonalAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Conteggio dei contatti personali non riuscito");
+            return 0;
+        }
     }
 
     private async Task RefreshContactCountAsync()
@@ -7771,10 +8034,16 @@ public partial class SettingsWindow : Window
         try
         {
             var total = await _contacts.CountAsync(CancellationToken.None).ConfigureAwait(true);
+            var personali = total == 0 ? 0 : await ContaPersonaliAsync().ConfigureAwait(true);
 
             LiveRegion.Update(ContactCountText, total == 0
                 ? "Rubrica vuota"
-                : $"In rubrica: {total} contatti");
+                : personali switch
+                {
+                    0 => $"In rubrica: {total} contatti",
+                    1 => $"In rubrica: {total} contatti, di cui uno personale",
+                    _ => $"In rubrica: {total} contatti, di cui {personali} personali",
+                });
         }
         catch (Exception ex)
         {

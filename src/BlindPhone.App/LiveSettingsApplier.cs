@@ -227,6 +227,11 @@ public sealed class LiveSettingsApplier : IDisposable
         trasferimento.ConfirmExternalDestinations = nuovoTrasferimento.ConfirmExternalDestinations;
         trasferimento.WarnOnUnavailableDestination = nuovoTrasferimento.WarnOnUnavailableDestination;
         trasferimento.MaxInternalNumberLength = nuovoTrasferimento.MaxInternalNumberLength;
+
+        // La stessa soglia decide quale suoneria suona e se l'annuncio dice «interno»:
+        // vale dalla chiamata successiva, come per il trasferimento.
+        _services.GetRequiredService<CallSessionManager>().MaxInternalNumberLength =
+            next.Calls.MaxInternalNumberLength;
         trasferimento.DigitGrouping = nuovoTrasferimento.DigitGrouping;
 
         // Attesa su occupato: vale dal cliente successivo. Quelli gia' in attesa restano

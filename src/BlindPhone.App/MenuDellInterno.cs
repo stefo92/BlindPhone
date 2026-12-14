@@ -47,16 +47,25 @@ internal static class MenuDellInterno
     /// <param name="scrivi">Cosa fare per scrivergli.</param>
     /// <param name="tastoChiama">Tasto che fa la stessa cosa di «Chiama» in quell'elenco, da mostrare accanto alla voce.</param>
     /// <param name="tastoScrivi">Tasto dei messaggi, letto al momento: l'operatore può averlo cambiato.</param>
+    /// <param name="nomeDelMenu">Il nome del menu per lo screen reader.</param>
+    /// <param name="altreVoci">
+    /// Voci in più per la riga selezionata, dopo un separatore; lette a ogni apertura.
+    /// Le usa la rubrica per i contatti personali (docs/ANALISI-RUBRICA-PERSONALE.md,
+    /// §4.4.1): «Chiama» e «Invia messaggio» restano prime e con le stesse lettere in
+    /// ogni elenco, e quello che è proprio di un elenco si aggiunge in fondo.
+    /// </param>
     public static void Collega(
         Control elenco,
         Func<Interno?> scelto,
         Func<Interno, Task> chiama,
         Action<Interno> scrivi,
         string? tastoChiama,
-        Func<string?> tastoScrivi)
+        Func<string?> tastoScrivi,
+        string nomeDelMenu = "Azioni sull'interno",
+        Func<IReadOnlyList<VoceDelMenu>>? altreVoci = null)
     {
         var menu = new ContextMenu();
-        AutomationProperties.SetName(menu, "Azioni sull'interno");
+        AutomationProperties.SetName(menu, nomeDelMenu);
         elenco.ContextMenu = menu;
 
         elenco.ContextMenuOpening += (_, e) =>
@@ -76,6 +85,15 @@ internal static class MenuDellInterno
                 scrivi(interno);
                 return Task.CompletedTask;
             }));
+
+            if (altreVoci?.Invoke() is not { Count: > 0 } altre) return;
+
+            menu.Items.Add(new Separator());
+
+            foreach (var voce in altre)
+            {
+                menu.Items.Add(Voce(voce.Intestazione, voce.Tasto, voce.Azione));
+            }
         };
     }
 
@@ -95,5 +113,12 @@ internal static class MenuDellInterno
     }
 
     /// <summary>Raddoppia i trattini bassi di un nome, che nell'intestazione indicherebbero un tasto di accesso.</summary>
-    private static string Letterale(string testo) => testo.Replace("_", "__", StringComparison.Ordinal);
+    /// <param name="testo">Il testo, per esempio un nome.</param>
+    public static string Letterale(string testo) => testo.Replace("_", "__", StringComparison.Ordinal);
 }
+
+/// <summary>Una voce in più del menu di un elenco di interni.</summary>
+/// <param name="Intestazione">Il testo, con il tasto di accesso segnato dal trattino basso.</param>
+/// <param name="Tasto">Il tasto che fa la stessa cosa, da mostrare accanto, o <c>null</c>.</param>
+/// <param name="Azione">Che cosa fa.</param>
+internal sealed record VoceDelMenu(string Intestazione, string? Tasto, Func<Task> Azione);

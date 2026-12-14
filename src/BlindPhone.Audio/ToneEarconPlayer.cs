@@ -189,9 +189,11 @@ public sealed class ToneEarconPlayer : IEarconPlayer, IAsyncDisposable
     /// </remarks>
     private void NonRiprodotto(EarconKind kind, AudioRoute route, Exception? ex)
     {
-        if (kind == EarconKind.IncomingCall)
+        if (kind is EarconKind.IncomingCall or EarconKind.IncomingInternalCall)
         {
-            _log.LogInformation(ex, "Squillo non riprodotto sulla via {Route}: nessun dispositivo ha suonato", route);
+            _log.LogInformation(
+                ex, "Squillo {Quale} non riprodotto sulla via {Route}: nessun dispositivo ha suonato",
+                kind == EarconKind.IncomingInternalCall ? "degli interni" : "delle chiamate esterne", route);
             return;
         }
 
@@ -223,7 +225,9 @@ public sealed class ToneEarconPlayer : IEarconPlayer, IAsyncDisposable
         EarconKind.QueueEmptied => Sequence(pan, (660, 120)),
         EarconKind.QueueWaitThresholdExceeded => Sequence(pan, (990, 60), (0, 40), (990, 60)),
 
-        EarconKind.IncomingCall => Sequence(pan, (784, 100), (1046, 140)),
+        // Il segnale breve e' lo stesso per le due suonerie: chi lo sceglie per tutte e
+        // due non vuole distinguerle, e chi le vuole distinguere ne sceglie un'altra.
+        EarconKind.IncomingCall or EarconKind.IncomingInternalCall => Sequence(pan, (784, 100), (1046, 140)),
 
         // Tono di libero italiano: 425 Hz per un secondo, poi quattro di silenzio.
         // La pausa non sta qui ma nell'intervallo di StartRepeating, cosi' la

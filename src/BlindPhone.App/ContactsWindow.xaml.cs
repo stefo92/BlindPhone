@@ -64,6 +64,16 @@ public sealed record ContactRow(
     /// </remarks>
     public string SpokenRelatedTo => SpeechFormatter.SpacedDigits(RelatedTo);
 
+    /// <summary>
+    /// Da quale rubrica viene la voce: «personale» o «ente» (D8 di
+    /// docs/ANALISI-RUBRICA-PERSONALE.md).
+    /// </summary>
+    /// <remarks>
+    /// E' l'ultima colonna: chi scorre i campi con le frecce la incontra solo se ci va.
+    /// Dice se la voce si puo' modificare, che e' l'unica differenza che conta qui.
+    /// </remarks>
+    public string Book => Contact.IsPersonal ? "personale" : "ente";
+
     /// <summary>Rappresentazione testuale breve della riga.</summary>
     /// <remarks>
     /// Non è un dettaglio estetico. Quando lo screen reader non trova un nome
@@ -111,6 +121,8 @@ public partial class ContactsWindow : Window
     private readonly PresenceMonitorService _presence;
     private readonly FinestreDeiMessaggi _chats;
     private readonly ILogger<ContactsWindow> _log;
+    private readonly IPersonalContactBook _book;
+    private readonly Func<PersonalContactWindow> _nuovaFinestraDelContatto;
 
     private readonly ObservableCollection<ContactRow> _results = [];
     private readonly DispatcherTimer _searchTimer;
@@ -126,6 +138,8 @@ public partial class ContactsWindow : Window
     /// <param name="presence">Stato degli interni: libero, occupato, fuori servizio.</param>
     /// <param name="chats">Finestre dei messaggi, per scrivere al contatto selezionato.</param>
     /// <param name="logger">Log diagnostico.</param>
+    /// <param name="book">Rubrica personale, per contare, modificare ed eliminare le sue voci.</param>
+    /// <param name="nuovaFinestraDelContatto">Crea la finestra di un contatto personale.</param>
     public ContactsWindow(
         IContactRepository contacts,
         CallSessionManager calls,
@@ -134,7 +148,9 @@ public partial class ContactsWindow : Window
         HotkeyProfile hotkeys,
         PresenceMonitorService presence,
         FinestreDeiMessaggi chats,
-        ILogger<ContactsWindow> logger)
+        ILogger<ContactsWindow> logger,
+        IPersonalContactBook book,
+        Func<PersonalContactWindow> nuovaFinestraDelContatto)
     {
         _chats = chats;
         _contacts = contacts;
@@ -144,6 +160,8 @@ public partial class ContactsWindow : Window
         _hotkeys = hotkeys;
         _presence = presence;
         _log = logger;
+        _book = book;
+        _nuovaFinestraDelContatto = nuovaFinestraDelContatto;
 
         // Lo stato di un interno cambia mentre l'operatore sta guardando l'elenco:
         // un elenco che mostra lo stato di dieci minuti prima e' peggio di uno che
@@ -173,7 +191,11 @@ public partial class ContactsWindow : Window
             _ => CallSelectedAsync(),
             interno => _chats.Show(interno.Number, interno.Name),
             "Invio",
-            () => "Alt+M");
+            () => "Alt+M",
+            // Nella rubrica non tutte le voci sono interni. Le voci della rubrica
+            // personale ci sono solo sulle sue righe, dopo le due di sempre (§4.4.1).
+            "Azioni sul contatto",
+            VociDellaRubricaPersonale);
 
         _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         _searchTimer.Tick += async (_, _) =>
@@ -205,6 +227,19 @@ public partial class ContactsWindow : Window
     /// </remarks>
     private void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Prima di ogni altro tasto: mentre squilla, il tasto di Rispondi risponde
+        // anche da qui, anche se l'operatore l'ha messo su Control E o su Canc (D14).
+        if (RispostaDaUnAltraFinestra.Prova(e, _hotkeys, _calls)) return;
+
+        // Control N da qualunque punto della finestra, campo di ricerca compreso: e' la'
+        // che si scopre che un numero non c'e', ed e' da li' che lo si aggiunge.
+        if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            NewContact();
+            return;
+        }
+
         if (e.Key != Key.F1) return;
 
         e.Handled = true;
@@ -234,14 +269,13 @@ public partial class ContactsWindow : Window
         SearchBox.SelectAll();
 
         var total = await SafeCountAsync().ConfigureAwait(true);
+        var personali = total == 0 ? 0 : await SafeCountPersonalAsync().ConfigureAwait(true);
 
         // L'annuncio di apertura dice due cose: quanti contatti ci sono, e cosa
         // fare adesso. Senza la seconda, l'operatore che apre la rubrica per la
         // prima volta non sa se deve digitare o navigare.
         _announcer.Announce(Announcement.CommandResponse(
-            total == 0
-                ? "Rubrica vuota. Importa un file dalle impostazioni"
-                : $"Rubrica, {total} contatti. Digita per cercare, freccia giu' per scendere nei risultati",
+            PersonalContacts.ContactsOpening(total, personali),
             DateTimeOffset.Now));
 
         // Una colonna Stato sempre vuota sembra un guasto. Detto una volta
@@ -277,7 +311,7 @@ public partial class ContactsWindow : Window
         _searchTimer.Start();
     }
 
-    private async Task RunSearchAsync()
+    private async Task RunSearchAsync(bool annuncia = true)
     {
         var query = SearchBox.Text.Trim();
 
@@ -312,7 +346,7 @@ public partial class ContactsWindow : Window
                 _results.Add(ToRow(contact));
             }
 
-            AnnounceResultCount(found.Count, query);
+            AnnounceResultCount(found.Count, query, annuncia);
 
             // Si dichiara quali interni interessano adesso: senza API del centralino
             // lo stato arriva per sottoscrizione SIP, e ogni interno guardato ne costa
@@ -349,7 +383,7 @@ public partial class ContactsWindow : Window
     /// non lo si dice. Quando c'è un solo risultato lo si nomina direttamente: è il
     /// caso più frequente e risparmia all'operatore un passaggio.
     /// </remarks>
-    private void AnnounceResultCount(int found, string query)
+    private void AnnounceResultCount(int found, string query, bool annuncia)
     {
         string message;
 
@@ -373,6 +407,16 @@ public partial class ContactsWindow : Window
         // Doppio canale, con scopi diversi: la regione dinamica lascia il testo a
         // schermo perche' l'operatore possa rileggerlo col cursore virtuale,
         // l'annuncio lo pronuncia subito anche se il focus e' altrove.
+        //
+        // Dopo un salvataggio o un'eliminazione la ricerca si ripete in silenzio: il
+        // testo cambia a schermo, ma a voce resta l'esito di quello che si e' appena
+        // fatto, che il conteggio dei risultati coprirebbe.
+        if (!annuncia)
+        {
+            ResultCountText.Text = message;
+            return;
+        }
+
         LiveRegion.Update(ResultCountText, message);
         _announcer.Announce(Announcement.CommandResponse(message, DateTimeOffset.Now));
     }
@@ -507,6 +551,19 @@ public partial class ContactsWindow : Window
                 _ = CallSelectedAsync();
                 break;
 
+            // I due tasti della rubrica personale sono fissi della finestra, come
+            // Invio, F9 e Control D. Non F2 per modificare: in BlindPhone F2 risponde
+            // (docs/ANALISI-RUBRICA-PERSONALE.md, §4.4).
+            case Key.E when Keyboard.Modifiers == ModifierKeys.Control:
+                e.Handled = true;
+                EditSelected();
+                break;
+
+            case Key.Delete when Keyboard.Modifiers == ModifierKeys.None:
+                e.Handled = true;
+                _ = DeleteSelectedAsync();
+                break;
+
             case Key.F9:
                 e.Handled = true;
                 _ = UseAsTransferDestinationAsync();
@@ -556,6 +613,12 @@ public partial class ContactsWindow : Window
     {
         var contact = SelectedContact();
         DetailText.Text = contact?.FullSpeechDescription ?? string.Empty;
+
+        // Modifica ed Elimina sono per chi usa il mouse, e agiscono solo sulle voci
+        // personali: spenti sulle altre, non promettono quello che non fanno.
+        var personale = contact?.IsPersonal == true;
+        EditButton.IsEnabled = personale;
+        DeleteButton.IsEnabled = personale;
     }
 
     // -----------------------------------------------------------------------
@@ -747,12 +810,253 @@ public partial class ContactsWindow : Window
         if (DescribePresence(contact) is { Length: > 0 } stato) parts.Add(stato);
 
         if (contact.DoNotTransfer) parts.Add("non riceve trasferimenti diretti");
+        if (contact.IsPersonal) parts.Add("rubrica personale");
         if (contact.IsVip) parts.Add("contatto VIP");
 
         _announcer.Announce(Announcement.CommandResponse(string.Join(". ", parts), DateTimeOffset.Now));
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    // -----------------------------------------------------------------------
+    // Rubrica personale
+    // -----------------------------------------------------------------------
+
+    private void OnNewContactClick(object sender, RoutedEventArgs e) => NewContact();
+
+    private void OnEditClick(object sender, RoutedEventArgs e) => EditSelected();
+
+    private async void OnDeleteClick(object sender, RoutedEventArgs e) => await DeleteSelectedAsync().ConfigureAwait(true);
+
+    /// <summary>
+    /// Le voci del menu contestuale per la riga selezionata, se è della rubrica personale.
+    /// </summary>
+    /// <remarks>
+    /// Sulle righe dell'ente non ci sono, nemmeno spente: il menu resta quello che
+    /// l'operatore conosce dagli altri elenchi (§4.4.1). Le voci nominano il contatto,
+    /// tranne Aggiungi che ne crea uno nuovo: sentire il nome è il modo, per chi non
+    /// vede, di accorgersi che la selezione era rimasta su un'altra riga.
+    /// </remarks>
+    private IReadOnlyList<VoceDelMenu> VociDellaRubricaPersonale()
+    {
+        if (SelectedContact() is not { IsPersonal: true } contatto) return [];
+
+        var nome = MenuDellInterno.Letterale(contatto.EffectiveDisplayName);
+
+        return
+        [
+            new("_Aggiungi un contatto alla rubrica personale", "Ctrl+N", () =>
+            {
+                NewContact();
+                return Task.CompletedTask;
+            }),
+            new($"M_odifica {nome}", "Ctrl+E", () =>
+            {
+                EditSelected();
+                return Task.CompletedTask;
+            }),
+            new($"_Elimina {nome} dalla rubrica personale", "Canc", DeleteSelectedAsync),
+        ];
+    }
+
+    /// <summary>
+    /// Apre la finestra <i>Nuovo contatto</i>, con il testo della ricerca se è un numero.
+    /// </summary>
+    /// <remarks>
+    /// Si cerca un numero, non c'è, e lo si aggiunge: il numero cercato è già scritto.
+    /// Un nome cercato invece non si porta, perché la ricerca è spesso un pezzo di nome.
+    /// </remarks>
+    private void NewContact()
+    {
+        var cercato = SearchBox.Text.Trim();
+        var numero = PersonalContacts.IsValidNumber(cercato) ? cercato : null;
+
+        ApriLaFinestraDelContatto(null, numero);
+    }
+
+    private void EditSelected()
+    {
+        if (SelectedContact() is not { } contatto)
+        {
+            _announcer.Announce(Announcement.CommandResponse("Nessun contatto selezionato", DateTimeOffset.Now));
+            _announcer.PlayEarcon(EarconKind.CommandRejected);
+            return;
+        }
+
+        if (!contatto.IsPersonal)
+        {
+            AnnunciaVoceDellEnte();
+            return;
+        }
+
+        ApriLaFinestraDelContatto(contatto, null);
+    }
+
+    private void ApriLaFinestraDelContatto(Contact? esistente, string? numero)
+    {
+        try
+        {
+            PersonalContactWindow.Apri(
+                _nuovaFinestraDelContatto,
+                esistente,
+                numero,
+                this,
+                salvato => _ = MostraIlContattoAsync(salvato));
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Apertura della finestra del contatto personale non riuscita");
+            _announcer.Announce(Announcement.CommandResponse(
+                "Impossibile aprire la finestra del contatto", DateTimeOffset.Now));
+        }
+    }
+
+    /// <summary>
+    /// Una voce dell'ente non si modifica né si cancella da qui, e lo si dice con la strada giusta.
+    /// </summary>
+    /// <remarks>
+    /// Le voci dell'ente le riscrive il prossimo riallineamento: una correzione a mano
+    /// sparirebbe senza preavviso, e una cancellazione tornerebbe indietro.
+    /// </remarks>
+    private void AnnunciaVoceDellEnte()
+    {
+        _announcer.Announce(Announcement.CommandResponse(
+            "Questo contatto arriva dalla rubrica dell'ente e non si modifica qui. "
+            + "Control N ne crea uno personale",
+            DateTimeOffset.Now));
+        _announcer.PlayEarcon(EarconKind.CommandRejected);
+    }
+
+    /// <summary>
+    /// Elimina il contatto personale selezionato, dopo la conferma.
+    /// </summary>
+    /// <remarks>
+    /// La conferma ha No come risposta predefinita: Canc è un tasto che si preme per
+    /// sbaglio, anche nella tabella. Dopo, la ricerca si ripete e il cursore resta
+    /// sulla riga dov'era, o sull'ultima se era l'ultima.
+    /// </remarks>
+    private async Task DeleteSelectedAsync()
+    {
+        if (SelectedContact() is not { } contatto)
+        {
+            _announcer.Announce(Announcement.CommandResponse("Nessun contatto selezionato", DateTimeOffset.Now));
+            _announcer.PlayEarcon(EarconKind.CommandRejected);
+            return;
+        }
+
+        if (!contatto.IsPersonal)
+        {
+            AnnunciaVoceDellEnte();
+            return;
+        }
+
+        var riga = Math.Max(0, ResultsGrid.SelectedIndex);
+
+        var risposta = MessageBox.Show(
+            this,
+            $"Eliminare {contatto.EffectiveDisplayName} dalla rubrica personale?",
+            "Elimina contatto",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.No);
+
+        if (risposta != MessageBoxResult.Yes)
+        {
+            _announcer.Announce(Announcement.CommandResponse("Eliminazione annullata", DateTimeOffset.Now));
+            FocusResult(riga);
+            return;
+        }
+
+        try
+        {
+            var eliminato = await _book.DeletePersonalAsync(contatto.Id, CancellationToken.None).ConfigureAwait(true);
+
+            _announcer.Announce(Announcement.CommandResponse(
+                eliminato
+                    ? $"Contatto eliminato dalla rubrica personale: {contatto.SpeechName}"
+                    : "Il contatto non c'era piu': forse era gia' stato eliminato",
+                DateTimeOffset.Now));
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Eliminazione del contatto personale non riuscita");
+            _announcer.Announce(Announcement.CommandResponse("Eliminazione non riuscita", DateTimeOffset.Now));
+            _announcer.PlayEarcon(EarconKind.CommandRejected);
+            return;
+        }
+
+        _searchTimer.Stop();
+        await RunSearchAsync(annuncia: false).ConfigureAwait(true);
+
+        if (_results.Count > 0)
+        {
+            FocusResult(Math.Min(riga, _results.Count - 1));
+        }
+        else
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+        }
+    }
+
+    /// <summary>
+    /// Dopo un salvataggio: ripete la ricerca e porta il cursore sul contatto salvato.
+    /// </summary>
+    /// <remarks>
+    /// Se la ricerca in corso non lo trova — un contatto nuovo aggiunto da una ricerca
+    /// vuota, o un nome cambiato — si cerca il suo nome: l'operatore deve ritrovarsi
+    /// sulla voce appena scritta, non su un elenco che non la contiene.
+    /// </remarks>
+    private async Task MostraIlContattoAsync(Contact salvato)
+    {
+        try
+        {
+            _searchTimer.Stop();
+            await RunSearchAsync(annuncia: false).ConfigureAwait(true);
+
+            var indice = IndiceDi(salvato.Id);
+
+            if (indice < 0 && (salvato.NameOrDescription ?? salvato.PrimaryNumber) is { Length: > 0 } testo)
+            {
+                SearchBox.Text = testo;
+                _searchTimer.Stop();
+                await RunSearchAsync(annuncia: false).ConfigureAwait(true);
+                indice = IndiceDi(salvato.Id);
+            }
+
+            if (indice < 0) return;
+
+            ResultsGrid.SelectedIndex = indice;
+            FocusResult(indice);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Ritorno sul contatto salvato non riuscito");
+        }
+    }
+
+    private int IndiceDi(Guid id)
+    {
+        for (var i = 0; i < _results.Count; i++)
+        {
+            if (_results[i].Contact.Id == id) return i;
+        }
+
+        return -1;
+    }
+
+    private async Task<int> SafeCountPersonalAsync()
+    {
+        try
+        {
+            return await _book.CountPersonalAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Conteggio dei contatti personali non riuscito");
+            return 0;
+        }
+    }
 
     private async Task<int> SafeCountAsync()
     {

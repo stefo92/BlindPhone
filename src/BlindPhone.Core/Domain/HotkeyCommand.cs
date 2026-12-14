@@ -314,6 +314,23 @@ public enum HotkeyCommand
     /// è superata una, senza rifare il giro.
     /// </remarks>
     PreviousWindow,
+
+    /// <summary>
+    /// Apre la finestra per aggiungere un contatto alla rubrica personale.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Il numero ci arriva già scritto: quello del campo di composizione, se è un numero,
+    /// altrimenti quello della chiamata in corso o dell'ultima ricevuta, con la stessa
+    /// regola di <see cref="CopyCallerNumber"/> (docs/ANALISI-RUBRICA-PERSONALE.md, §4.3).
+    /// </para>
+    /// <para>
+    /// In fondo all'elenco per la stessa ragione di <see cref="CopyCallerNumber"/>: i
+    /// profili e le statistiche conservano i comandi per nome, ma un valore numerico
+    /// conservato da qualche parte non deve cambiare significato.
+    /// </para>
+    /// </remarks>
+    AddPersonalContact,
 }
 
 /// <summary>Categoria di appartenenza di un comando, usata per raggruppare l'elenco.</summary>

@@ -29,27 +29,70 @@ public partial class ExportContactsWindow : Window
     /// <summary>Crea la finestra.</summary>
     /// <param name="count">Voci presenti in rubrica.</param>
     /// <param name="announcer">Pipeline di annuncio.</param>
-    public ExportContactsWindow(int count, IAnnouncer announcer)
+    /// <param name="personalCount">
+    /// Quante delle voci sono della rubrica personale. La scelta fra tutta la rubrica e
+    /// i soli personali si mostra quando ci sono tutte e due le cose: con zero personali
+    /// non c'e' niente da scegliere, e con soli personali le due scelte danno lo stesso
+    /// file.
+    /// </param>
+    public ExportContactsWindow(int count, IAnnouncer announcer, int personalCount = 0)
     {
         InitializeComponent();
 
         _announcer = announcer;
+        _count = count;
+        _personalCount = personalCount;
 
-        SummaryText.Text = $"In rubrica ci sono {count} voci. Il file conterra' nomi, numeri, reparti e note: scegli come proteggerlo.";
+        var conScelta = personalCount > 0 && personalCount < count;
+
+        if (conScelta)
+        {
+            ScopeGroup.Visibility = Visibility.Visible;
+            AllOption.Content = $"_Tutta la rubrica, {count} voci";
+            PersonalOption.Content = personalCount == 1
+                ? "_Solo i contatti personali, una voce"
+                : $"_Solo i contatti personali, {personalCount} voci";
+        }
+
+        UpdateSummary();
 
         _generated = ContactFilePassword.Generate();
         PasswordText.Text = _generated;
 
         Loaded += (_, _) =>
         {
-            EncryptedOption.Focus();
+            if (conScelta) AllOption.Focus();
+            else EncryptedOption.Focus();
+
             UpdateEffect();
 
             _announcer.Announce(Announcement.CommandResponse(
-                $"Esportazione della rubrica, {count} voci. Proposto il file cifrato di BlindPhone, "
-                + "con una password generata. Frecce per scegliere la forma, Tab per la password, poi Invio",
+                conScelta
+                    ? $"Esportazione della rubrica, {count} voci, di cui {personalCount} personali. "
+                      + "Frecce per scegliere se esportare tutta la rubrica o solo i contatti personali, "
+                      + "Tab per la forma del file e la password, poi Invio"
+                    : $"Esportazione della rubrica, {count} voci. Proposto il file cifrato di BlindPhone, "
+                      + "con una password generata. Frecce per scegliere la forma, Tab per la password, poi Invio",
                 DateTimeOffset.Now));
         };
+    }
+
+    private readonly int _count;
+    private readonly int _personalCount;
+
+    /// <summary>Se l'operatore ha scelto di esportare solo i contatti personali.</summary>
+    public bool OnlyPersonal => ScopeGroup.Visibility == Visibility.Visible && PersonalOption.IsChecked == true;
+
+    /// <summary>Quante voci finiranno nel file, con la scelta fatta.</summary>
+    public int SelectedCount => OnlyPersonal ? _personalCount : _count;
+
+    private void UpdateSummary()
+    {
+        if (SummaryText is null) return;
+
+        SummaryText.Text = OnlyPersonal
+            ? $"Il file conterra' i {SelectedCount} contatti della rubrica personale, con nomi, numeri, reparti e note: scegli come proteggerlo."
+            : $"In rubrica ci sono {SelectedCount} voci. Il file conterra' nomi, numeri, reparti e note: scegli come proteggerlo.";
     }
 
     /// <summary>Se l'operatore ha scelto il file cifrato.</summary>
@@ -61,7 +104,11 @@ public partial class ExportContactsWindow : Window
     /// <summary>Se la password è quella generata da BlindPhone, e non una scritta a mano.</summary>
     public bool PasswordGenerated { get; private set; }
 
-    private void OnOptionChanged(object sender, RoutedEventArgs e) => UpdateEffect();
+    private void OnOptionChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateSummary();
+        UpdateEffect();
+    }
 
     /// <summary>Accende la password solo per il file cifrato, e dice che cosa comporta la scelta.</summary>
     private void UpdateEffect()

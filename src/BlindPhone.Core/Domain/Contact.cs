@@ -212,6 +212,26 @@ public sealed record Contact
     /// <summary>Sorgente da cui il contatto proviene.</summary>
     public string Source { get; init; } = "Locale";
 
+    /// <summary>
+    /// La provenienza dei contatti che l'operatore scrive di suo pugno.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Non si confonde con le altre, che hanno tutte un prefisso: «CSV: …», «Rubrica
+    /// cifrata: …», «SQL Server: …», «Directory LDAP: …», «Contatti di Outlook». Il
+    /// riallineamento e l'importazione svuotano solo la propria provenienza, quindi
+    /// queste voci sopravvivono a tutti e due (docs/ANALISI-RUBRICA-PERSONALE.md, §4.1).
+    /// </para>
+    /// <para>
+    /// <b>Si modificano e si cancellano solo loro.</b> Le altre le riscrive il prossimo
+    /// riallineamento, e una correzione fatta a mano sparirebbe senza preavviso.
+    /// </para>
+    /// </remarks>
+    public const string PersonalSource = "Rubrica personale";
+
+    /// <summary>Se il contatto è della rubrica personale, cioè scritto dall'operatore.</summary>
+    public bool IsPersonal => string.Equals(Source, PersonalSource, StringComparison.Ordinal);
+
     /// <summary>Istante dell'ultimo aggiornamento.</summary>
     public DateTimeOffset UpdatedAt { get; init; }
 
