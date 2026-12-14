@@ -306,7 +306,10 @@ public static class DiagnosticReport
 
         if (snapshot.ArchiveWasReset)
         {
-            Voce(text, "ATTENZIONE", "un archivio e' ripartito vuoto: la chiave non lo apriva piu'");
+            // La rubrica dell'ente torna con il riallineamento, quella personale no: chi
+            // assiste deve sapere di chiedere l'ultimo salvataggio della rubrica personale.
+            Voce(text, "ATTENZIONE", "un archivio e' ripartito vuoto: la chiave non lo apriva piu'. "
+                + "La rubrica personale va reimportata dal suo ultimo salvataggio");
         }
 
         Sezione(text, "Registro diagnostico");

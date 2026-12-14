@@ -218,12 +218,26 @@ public abstract class TabularContactSource : IContactSource
             RelatedTo = Leggi(_mapping.RelatedTo),
             Building = Leggi(_mapping.Building),
             Floor = Leggi(_mapping.Floor),
-            Notes = scartati.Count == 0 ? null : string.Join("; ", scartati),
+            Notes = UnisciLeNote(Leggi(_mapping.Notes), scartati),
             Numbers = numeri,
             Kind = tipo,
             Source = numeroBreve ? ShortCodeSourceName : Name,
             UpdatedAt = ReadUpdatedAt(Leggi(_mapping.UpdatedAt)),
         };
+    }
+
+    /// <summary>
+    /// Le note della voce: prima quella della sorgente, poi i valori scartati dai campi dei numeri.
+    /// </summary>
+    /// <param name="nota">La colonna delle note, se abbinata.</param>
+    /// <param name="scartati">I valori dei campi dei numeri che non erano numeri.</param>
+    internal static string? UnisciLeNote(string? nota, IReadOnlyList<string> scartati)
+    {
+        var parti = new List<string>(scartati.Count + 1);
+        if (!string.IsNullOrWhiteSpace(nota)) parti.Add(nota.Trim());
+        parti.AddRange(scartati);
+
+        return parti.Count == 0 ? null : string.Join("; ", parti);
     }
 
     /// <summary>

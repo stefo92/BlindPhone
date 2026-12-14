@@ -456,6 +456,7 @@ public sealed class ContactsSyncService : IDisposable
             Department = settings.Mapping.Department,
             Building = settings.Mapping.Building,
             Floor = settings.Mapping.Floor,
+            Notes = settings.Mapping.Notes,
 
             EntryKey = settings.Mapping.EntryKey,
             ShortCodeFlag = settings.Mapping.ShortCodeFlag,

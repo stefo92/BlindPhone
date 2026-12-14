@@ -189,7 +189,14 @@ public sealed record DialingRules
     /// <c>false</c> se non è un numero di telefono: un indirizzo SIP, un nome, un codice di
     /// servizio con asterisco o cancelletto.
     /// </returns>
-    private static bool TryCompact(string value, out string compact)
+    /// <summary>
+    /// Toglie i separatori da un numero scritto a mano, e dice se è un numero.
+    /// </summary>
+    /// <param name="value">Il numero come è scritto: cifre, spazi, trattini, punti, barre, parentesi e il più in testa.</param>
+    /// <param name="compact">Le sole cifre, con il più se c'era.</param>
+    /// <returns><c>false</c> se c'è un carattere che in un numero non sta, o se non ci sono cifre.</returns>
+    /// <remarks>La usa anche la finestra dei contatti personali, per accettare un numero com'è scritto.</remarks>
+    public static bool TryCompact(string value, out string compact)
     {
         var testo = value.Trim();
         var sb = new StringBuilder(testo.Length);
@@ -216,7 +223,8 @@ public sealed record DialingRules
     /// Forma nazionale: <c>+39</c> e <c>0039</c> si tolgono, gli altri prefissi
     /// internazionali si scrivono con <c>00</c>.
     /// </summary>
-    private static string Canonical(string compact)
+    /// <param name="compact">Un numero già compattato da <see cref="TryCompact"/>.</param>
+    public static string Canonical(string compact)
     {
         if (compact.StartsWith("+39", StringComparison.Ordinal)) return compact[3..];
         if (compact.StartsWith("0039", StringComparison.Ordinal)) return compact[4..];

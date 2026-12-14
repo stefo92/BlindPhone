@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using BlindPhone.Core.Abstractions;
+using BlindPhone.Core.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace BlindPhone.Contacts;
@@ -26,6 +27,7 @@ public static class ContactExport
     /// Password della rubrica cifrata, oppure <c>null</c> per il CSV in chiaro.
     /// </param>
     /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <param name="onlyPersonal">Se esportare solo i contatti della rubrica personale.</param>
     /// <returns>Quante voci sono state scritte, e in che forma.</returns>
     /// <remarks>
     /// <b>Con la password il CSV in chiaro non tocca mai il disco.</b> Si compone e si
@@ -36,12 +38,18 @@ public static class ContactExport
         IContactRepository contacts,
         string path,
         string? password,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool onlyPersonal = false)
     {
         ArgumentNullException.ThrowIfNull(contacts);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        var voci = await contacts.GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var tutte = await contacts.GetAllAsync(cancellationToken).ConfigureAwait(false);
+
+        // Solo i contatti personali e' il salvataggio della propria rubrica (D10 di
+        // docs/ANALISI-RUBRICA-PERSONALE.md): la rubrica dell'ente torna con il
+        // riallineamento, quella personale solo da un file come questo.
+        IReadOnlyList<Contact> voci = onlyPersonal ? [.. tutte.Where(c => c.IsPersonal)] : tutte;
         var csv = ContactCsvExport.ToBytes(voci);
 
         if (password is null)

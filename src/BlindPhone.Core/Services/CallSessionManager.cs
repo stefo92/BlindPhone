@@ -89,6 +89,12 @@ public sealed class CallSessionManager : IAsyncDisposable
     private string? _ringerCallId;
 
     /// <summary>
+    /// Quale delle due suonerie sta suonando, per fermare quella giusta.
+    /// </summary>
+    /// <remarks>Si legge e si scrive dentro <c>_ringerGate</c>.</remarks>
+    private EarconKind _ringerKind = EarconKind.IncomingCall;
+
+    /// <summary>
     /// Tiene in fila le decisioni sulla suoneria, dalla lettura dello stato fino al
     /// comando al riproduttore. Vedi <see cref="SyncRinger"/>.
     /// </summary>
@@ -134,6 +140,30 @@ public sealed class CallSessionManager : IAsyncDisposable
     /// il file dell'operatore o l'earcon sintetizzato — e la pausa si somma a quella.
     /// </remarks>
     private static readonly TimeSpan RingerSilence = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Quante cifre al massimo ha un interno: la soglia della scheda Chiamate.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Decide, all'arrivo di ogni chiamata, quale suoneria suona e se l'annuncio dice
+    /// «interno» o «numero», con la regola di tutto il programma
+    /// (<see cref="InternalNumbers"/>). Prima l'annuncio usava cinque cifre fisse, e
+    /// con la soglia a 3 un numero di quattro cifre era «interno» all'annuncio ed
+    /// «esterno» al trasferimento.
+    /// </para>
+    /// <para>
+    /// Si legge a ogni chiamata: un valore salvato nel pannello vale dalla chiamata
+    /// successiva, senza riavviare.
+    /// </para>
+    /// </remarks>
+    public int MaxInternalNumberLength
+    {
+        get => Volatile.Read(ref _maxInternalNumberLength);
+        set => Volatile.Write(ref _maxInternalNumberLength, value);
+    }
+
+    private int _maxInternalNumberLength = InternalNumbers.DefaultMaxLength;
 
     /// <summary>Crea il gestore delle chiamate.</summary>
     /// <param name="telephony">Motore telefonico.</param>
@@ -1515,14 +1545,19 @@ public sealed class CallSessionManager : IAsyncDisposable
     {
         try
         {
-            lock (_gate) _incomingInFlight[e.CallId] = new IncomingInFlight();
+            // Interno o esterno si decide qui, con la soglia di adesso, e una volta
+            // sola: la suoneria parte subito con quella giusta, senza aspettare la
+            // rubrica, e l'annuncio dira' «interno» per lo stesso motivo.
+            var interno = InternalNumbers.IsInternal(e.RemoteParty.Number, MaxInternalNumberLength);
+
+            lock (_gate) _incomingInFlight[e.CallId] = new IncomingInFlight(interno);
             SyncRinger();
 
             // Il trasferimento restituito dal centralino porta la notizia nel nome:
             // «Rebound Transfer Call: Mario Rossi». Si toglie il prefisso PRIMA della
             // rubrica, cosi' il nome che resta e' quello del chiamante e, se dopo il
             // prefisso non c'e' niente, lo trova la rubrica dal numero.
-            var remote = e.RemoteParty;
+            var remote = e.RemoteParty with { IsInternal = interno };
             var rebound = TransferRebound.TryStrip(remote.DisplayName, out var nomeDelChiamante);
             if (rebound)
             {
@@ -1621,8 +1656,12 @@ public sealed class CallSessionManager : IAsyncDisposable
     }
 
     /// <summary>Una chiamata entrante che sta squillando ma non è ancora annunciata.</summary>
-    private sealed class IncomingInFlight
+    /// <param name="isInternal">Se chiama un interno: decide la suoneria prima che la chiamata sia registrata.</param>
+    private sealed class IncomingInFlight(bool isInternal)
     {
+        /// <summary>Se chiama un interno.</summary>
+        public bool IsInternal { get; } = isInternal;
+
         /// <summary>La chiusura arrivata dal centralino nel frattempo, se è arrivata.</summary>
         public CallProgressEventArgs? EarlyEnd { get; set; }
     }
@@ -1892,6 +1931,7 @@ public sealed class CallSessionManager : IAsyncDisposable
         lock (_ringerGate)
         {
             string? squilla, prima;
+            var suoneria = EarconKind.IncomingCall;
 
             lock (_gate)
             {
@@ -1903,7 +1943,12 @@ public sealed class CallSessionManager : IAsyncDisposable
                 if (squilla == prima) return;
 
                 _ringerCallId = squilla;
+                if (squilla is not null) suoneria = RingerKindLocked(squilla);
             }
+
+            // Si ferma quella che suonava, che puo' essere l'altra.
+            var suonava = _ringerKind;
+            _ringerKind = suoneria;
 
             // Le righe di registro dicono cosa ha sentito l'operatore, che e' un'altra
             // domanda rispetto a cosa e' successo sulla rete: una suoneria che si ferma
@@ -1915,14 +1960,15 @@ public sealed class CallSessionManager : IAsyncDisposable
                     "Suoneria fermata: la chiamata {CallId} non e' piu' in squillo ({Stato})",
                     prima, StatoPerIlRegistro(prima!));
 
-                _earcons?.StopRepeating(EarconKind.IncomingCall);
+                _earcons?.StopRepeating(suonava);
                 return;
             }
 
             if (prima is null)
             {
-                _log.LogInformation("Suoneria avviata per la chiamata {CallId}", squilla);
-                _earcons?.StartRepeating(EarconKind.IncomingCall, RingerSilence);
+                _log.LogInformation(
+                    "Suoneria {Quale} avviata per la chiamata {CallId}", QualeSuoneria(suoneria), squilla);
+                _earcons?.StartRepeating(suoneria, RingerSilence);
                 return;
             }
 
@@ -1930,13 +1976,40 @@ public sealed class CallSessionManager : IAsyncDisposable
             // chiusa, e la seconda squilla ancora. Lo squillo in corso si ferma —
             // apparteneva alla chiamata finita — e la seconda riprende dopo la pausa
             // di sempre, come se la cadenza continuasse.
+            // Se la seconda e' dell'altro tipo cambia anche suono: lo squillo della
+            // prima si ferma comunque, e la ripetizione nuova parte con l'altra
+            // suoneria dopo la stessa pausa.
             _log.LogInformation(
-                "Suoneria: la chiamata {Prima} non squilla piu' ({Stato}), continua per la chiamata {CallId}",
-                prima, StatoPerIlRegistro(prima), squilla);
+                "Suoneria: la chiamata {Prima} non squilla piu' ({Stato}), continua {Quale} per la chiamata {CallId}",
+                prima, StatoPerIlRegistro(prima), QualeSuoneria(suoneria), squilla);
 
-            _earcons?.StartRepeating(EarconKind.IncomingCall, RingerSilence, RingerSilence);
+            if (suonava != suoneria) _earcons?.StopRepeating(suonava);
+            _earcons?.StartRepeating(suoneria, RingerSilence, RingerSilence);
         }
     }
+
+    /// <summary>Quale suoneria suona per una chiamata in squillo.</summary>
+    /// <remarks>
+    /// <para>Da chiamare dentro <c>_gate</c>.</para>
+    /// <para>
+    /// Una chiamata appena arrivata porta con sé la decisione presa all'arrivo; una già
+    /// registrata la porta nel chiamante, che è stato segnato interno con la stessa
+    /// decisione. Le due strade danno lo stesso esito per la stessa chiamata, quindi il
+    /// suono non cambia nell'istante in cui la chiamata viene registrata.
+    /// </para>
+    /// </remarks>
+    private EarconKind RingerKindLocked(string callId)
+    {
+        var interno = _incomingInFlight.TryGetValue(callId, out var arrivo)
+            ? arrivo.IsInternal
+            : _calls.TryGetValue(callId, out var call) && call.RemoteParty.IsInternal;
+
+        return interno ? EarconKind.IncomingInternalCall : EarconKind.IncomingCall;
+    }
+
+    /// <summary>Come le righe del registro nominano una suoneria.</summary>
+    private static string QualeSuoneria(EarconKind kind)
+        => kind == EarconKind.IncomingInternalCall ? "degli interni" : "delle chiamate esterne";
 
     /// <summary>La chiamata per cui deve suonare la suoneria, se ce n'è una.</summary>
     /// <remarks>
@@ -2239,6 +2312,7 @@ public sealed class CallSessionManager : IAsyncDisposable
 
         _earcons?.StopRepeating(EarconKind.RemoteRinging);
         _earcons?.StopRepeating(EarconKind.IncomingCall);
+        _earcons?.StopRepeating(EarconKind.IncomingInternalCall);
 
         return ValueTask.CompletedTask;
     }

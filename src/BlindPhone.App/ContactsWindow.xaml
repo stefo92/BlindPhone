@@ -169,7 +169,7 @@
                   IsReadOnly="True"
                   CanUserAddRows="False"
                   AutomationProperties.Name="Tabella dei contatti trovati"
-                  AutomationProperties.HelpText="Frecce su e giu' per cambiare contatto, destra e sinistra per leggere i campi. Invio chiama. Control Invio elenca gli altri recapiti. F9 usa come destinazione del trasferimento. Control D legge la scheda completa. Freccia su dal primo contatto torna al campo di ricerca."
+                  AutomationProperties.HelpText="Frecce su e giu' per cambiare contatto, destra e sinistra per leggere i campi. Invio chiama. Control Invio elenca gli altri recapiti. F9 usa come destinazione del trasferimento. Control D legge la scheda completa. Control N aggiunge un contatto alla rubrica personale, Control E lo modifica, Canc lo elimina. Freccia su dal primo contatto torna al campo di ricerca."
                   CanUserSortColumns="False"
                   CanUserReorderColumns="False"
                   CanUserResizeRows="False"
@@ -215,6 +215,12 @@
                                     CellStyle="{StaticResource SpokenRelatedToCell}"
                                     ElementStyle="{StaticResource SpokenRelatedToText}" />
                 <DataGridTextColumn Header="Stato" Binding="{Binding Presence}" Width="110" />
+                <!--
+                    In fondo, perche' chi scorre i campi con le frecce la incontra solo se
+                    ci va: dice «personale» o «ente», cioe' se la voce si modifica da qui
+                    (D8 di docs/ANALISI-RUBRICA-PERSONALE.md).
+                -->
+                <DataGridTextColumn Header="Rubrica" Binding="{Binding Book}" Width="100" />
             </DataGrid.Columns>
         </DataGrid>
 
@@ -252,6 +258,21 @@
             <Button x:Name="MessageButton" Content="Invia _messaggio" Margin="0,0,8,0"
                     AutomationProperties.Name="Scrivi un messaggio al contatto selezionato"
                     Click="OnMessageClick" />
+            <!--
+                LA RUBRICA PERSONALE. Nuovo contatto c'e' sempre; Modifica ed Elimina si
+                accendono solo sulle voci personali. Sono per chi usa il mouse: da
+                tastiera ci sono Control N, Control E e Canc, e il menu contestuale.
+                Le lettere sono le stesse del menu: O di Modifica, E di Elimina.
+            -->
+            <Button x:Name="NewContactButton" Content="_Nuovo contatto" Margin="0,0,8,0"
+                    AutomationProperties.Name="Aggiungi un contatto alla rubrica personale"
+                    Click="OnNewContactClick" />
+            <Button x:Name="EditButton" Content="M_odifica" Margin="0,0,8,0" IsEnabled="False"
+                    AutomationProperties.Name="Modifica il contatto personale selezionato"
+                    Click="OnEditClick" />
+            <Button x:Name="DeleteButton" Content="_Elimina" Margin="0,0,8,0" IsEnabled="False"
+                    AutomationProperties.Name="Elimina il contatto personale selezionato"
+                    Click="OnDeleteClick" />
             <Button x:Name="CloseButton" Content="Chi_udi" IsCancel="True"
                     AutomationProperties.Name="Chiudi la rubrica"
                     Click="OnCloseClick" />

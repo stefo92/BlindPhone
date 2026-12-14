@@ -77,8 +77,11 @@ public static class ContactCsvExport
     /// <remarks>
     /// È quello che <see cref="CsvColumnMapping.Guess"/> ricava da <see cref="Headers"/>,
     /// scritto per esteso: la rubrica cifrata lo usa senza passare dal riconoscimento,
-    /// perché il formato è nostro e non c'è niente da indovinare. «Altri numeri», «Note»
-    /// e «Provenienza» non si rileggono.
+    /// perché il formato è nostro e non c'è niente da indovinare. «Altri numeri» e
+    /// «Provenienza» non si rileggono come campi; la provenienza dice solo se il file è
+    /// un salvataggio della rubrica personale (<see cref="IsPersonalBookExport"/>). Le
+    /// note tornano indietro dalla rubrica personale in poi (D2 di
+    /// docs/ANALISI-RUBRICA-PERSONALE.md).
     /// </remarks>
     public static CsvColumnMapping ReadMapping { get; } = new()
     {
@@ -98,7 +101,113 @@ public static class ContactCsvExport
         Email = "Email",
         PhoneticName = "Pronuncia",
         ShortCodeFlag = "Numero breve",
+        Notes = "Note",
     };
+
+    /// <summary>Il titolo della colonna con la provenienza di ogni voce.</summary>
+    public const string ProvenanceHeader = "Provenienza";
+
+    /// <summary>
+    /// Se le colonne sono quelle di un file esportato da BlindPhone.
+    /// </summary>
+    /// <param name="columns">I titoli delle colonne del file.</param>
+    /// <remarks>
+    /// Tutte devono esserci, in qualunque ordine e senza badare alle maiuscole: Excel
+    /// riordina le colonne a chi le sposta, e non per questo il file smette di essere
+    /// nostro.
+    /// </remarks>
+    public static bool IsExportLayout(IReadOnlyCollection<string> columns)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+
+        var presenti = columns.Select(c => c.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Headers.All(presenti.Contains);
+    }
+
+    /// <summary>
+    /// Completa l'abbinamento scelto a schermo con le colonne del formato che lo schermo non mostra.
+    /// </summary>
+    /// <param name="fromScreen">L'abbinamento delle caselle della scheda Rubrica.</param>
+    /// <remarks>
+    /// <para>
+    /// La procedura guidata chiede solo le colonne che la rubrica dell'ente dichiara:
+    /// numero, secondo numero, nome, reparto e poche altre. Un file esportato da
+    /// BlindPhone ne ha di più — cellulare, email, ente, pronuncia, note — e importato
+    /// come un CSV qualunque le perdeva. Per la rubrica personale è inaccettabile: il suo
+    /// salvataggio è proprio un file così (D11 di docs/ANALISI-RUBRICA-PERSONALE.md).
+    /// </para>
+    /// <para>
+    /// Le scelte a schermo vincono: si aggiunge solo quello che è rimasto senza colonna.
+    /// </para>
+    /// </remarks>
+    public static CsvColumnMapping CompleteMapping(CsvColumnMapping fromScreen)
+    {
+        ArgumentNullException.ThrowIfNull(fromScreen);
+
+        var formato = ReadMapping;
+
+        return fromScreen with
+        {
+            DisplayName = fromScreen.DisplayName ?? formato.DisplayName,
+            FirstName = fromScreen.FirstName ?? formato.FirstName,
+            LastName = fromScreen.LastName ?? formato.LastName,
+            MobilePhone = fromScreen.MobilePhone ?? formato.MobilePhone,
+            Email = fromScreen.Email ?? formato.Email,
+            Organization = fromScreen.Organization ?? formato.Organization,
+            JobTitle = fromScreen.JobTitle ?? formato.JobTitle,
+            PhoneticName = fromScreen.PhoneticName ?? formato.PhoneticName,
+            ShortCodeFlag = fromScreen.ShortCodeFlag ?? formato.ShortCodeFlag,
+            Notes = fromScreen.Notes ?? formato.Notes,
+        };
+    }
+
+    /// <summary>
+    /// Se il file è un salvataggio della rubrica personale: un'esportazione di BlindPhone
+    /// in cui ogni voce ha la provenienza della rubrica personale.
+    /// </summary>
+    /// <param name="open">Apre il contenuto del file, in chiaro.</param>
+    /// <remarks>
+    /// Serve a spuntare da sola la casella <i>Aggiungi alla rubrica personale</i>
+    /// dell'importazione. Un file vuoto, uno di un altro formato o uno con anche una
+    /// sola voce dell'ente non lo è: lì la casella la spunta l'operatore, se vuole.
+    /// </remarks>
+    public static bool IsPersonalBookExport(Func<Stream> open)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+
+        try
+        {
+            using var reader = new StreamReader(open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+            {
+                Delimiter = Delimiter,
+                HasHeaderRecord = true,
+                MissingFieldFound = null,
+                BadDataFound = null,
+            });
+
+            if (!csv.Read() || !csv.ReadHeader() || csv.HeaderRecord is not { } titoli) return false;
+            if (!IsExportLayout(titoli)) return false;
+
+            var colonna = Array.FindIndex(
+                titoli, t => string.Equals(t.Trim(), ProvenanceHeader, StringComparison.OrdinalIgnoreCase));
+
+            var righe = 0;
+
+            while (csv.Read())
+            {
+                var provenienza = csv.GetField(colonna)?.Trim();
+                if (!string.Equals(provenienza, Contact.PersonalSource, StringComparison.Ordinal)) return false;
+                righe++;
+            }
+
+            return righe > 0;
+        }
+        catch (Exception ex) when (ex is IOException or CsvHelperException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Scrive la rubrica in un flusso.</summary>
     /// <param name="contacts">Le voci da scrivere.</param>

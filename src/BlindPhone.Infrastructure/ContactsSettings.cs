@@ -181,6 +181,9 @@ public sealed record ContactsColumnMapping
     /// <summary>Colonna del piano.</summary>
     public string? Floor { get; init; }
 
+    /// <summary>Colonna delle note.</summary>
+    public string? Notes { get; init; }
+
     /// <summary>Colonna che identifica la voce nella sorgente, in modo stabile.</summary>
     public string? EntryKey { get; init; }
 

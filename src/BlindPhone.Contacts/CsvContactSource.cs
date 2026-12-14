@@ -58,6 +58,14 @@ public sealed record CsvColumnMapping
     /// <summary>Colonna del tipo di voce.</summary>
     public string? Category { get; init; }
 
+    /// <summary>Colonna delle note.</summary>
+    /// <remarks>
+    /// Serve alla rubrica personale (D2 di docs/ANALISI-RUBRICA-PERSONALE.md): le note
+    /// si esportano, e un salvataggio reimportato non deve perderle. Dove la sorgente
+    /// scarta valori che non sono numeri, la nota del file viene prima e quelli dopo.
+    /// </remarks>
+    public string? Notes { get; init; }
+
     /// <summary>Colonna dell'entità di riferimento.</summary>
     public string? RelatedTo { get; init; }
 
@@ -330,6 +338,7 @@ public sealed record CsvColumnMapping
             RelatedTo = Find("relativo", "riferimento", "afferenza", "related"),
             Building = Find("padiglione", "edificio", "building", "blocco", "sede"),
             Floor = Find("piano", "floor", "livello"),
+            Notes = Find("note", "notes", "annotazioni", "nota"),
         };
     }
 
@@ -794,6 +803,7 @@ public sealed class CsvContactSource : IContactSource
             RelatedTo = Read(csv, _mapping.RelatedTo),
             Building = Read(csv, _mapping.Building),
             Floor = Read(csv, _mapping.Floor),
+            Notes = Read(csv, _mapping.Notes),
             Numbers = numbers,
             Kind = kind,
             Source = shortCode ? ShortCodeSourceName : Name,

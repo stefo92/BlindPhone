@@ -102,6 +102,7 @@ public partial class CallHistoryWindow : Window
     private readonly IAnnouncer _announcer;
     private readonly HotkeyProfile _hotkeys;
     private readonly ILogger<CallHistoryWindow> _log;
+    private readonly Func<PersonalContactWindow> _nuovaFinestraDelContatto;
 
     private readonly ObservableCollection<CallHistoryRow> _missed = [];
     private readonly ObservableCollection<CallHistoryRow> _incoming = [];
@@ -114,13 +115,15 @@ public partial class CallHistoryWindow : Window
     /// <param name="announcer">Pipeline di annuncio.</param>
     /// <param name="hotkeys">Profilo di scorciatoie attivo, per la guida.</param>
     /// <param name="logger">Log diagnostico.</param>
+    /// <param name="nuovaFinestraDelContatto">Crea la finestra di un contatto personale, per Control N.</param>
     public CallHistoryWindow(
         ICallHistoryRepository history,
         CallSessionManager calls,
         TransferOrchestrator transfer,
         IAnnouncer announcer,
         HotkeyProfile hotkeys,
-        ILogger<CallHistoryWindow> logger)
+        ILogger<CallHistoryWindow> logger,
+        Func<PersonalContactWindow> nuovaFinestraDelContatto)
     {
         _history = history;
         _calls = calls;
@@ -128,6 +131,7 @@ public partial class CallHistoryWindow : Window
         _announcer = announcer;
         _hotkeys = hotkeys;
         _log = logger;
+        _nuovaFinestraDelContatto = nuovaFinestraDelContatto;
 
         InitializeComponent();
 
@@ -432,6 +436,35 @@ public partial class CallHistoryWindow : Window
         {
             e.Handled = true;
             await UseForTransferAsync(row).ConfigureAwait(true);
+            return;
+        }
+
+        // Control N salva il numero nella rubrica personale (D6 di
+        // docs/ANALISI-RUBRICA-PERSONALE.md). Non era chiesto, ma e' qui che stanno i
+        // numeri sconosciuti da salvare: chi ha chiamato ieri e va richiamato domani.
+        if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            e.Handled = true;
+            AddToPersonalContacts(row);
+        }
+    }
+
+    private void AddToPersonalContacts(CallHistoryRow row)
+    {
+        if (string.IsNullOrWhiteSpace(row.Number))
+        {
+            Announce("Questa chiamata non ha un numero da salvare");
+            return;
+        }
+
+        try
+        {
+            PersonalContactWindow.Apri(_nuovaFinestraDelContatto, null, row.Number, this, null);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Apertura della finestra del nuovo contatto non riuscita");
+            Announce("Impossibile aprire la finestra del nuovo contatto");
         }
     }
 

@@ -64,6 +64,7 @@ Ognuna è stata scritta prima dello sviluppo, con le decisioni prese con il comm
 | [Guadagno del microfono](ANALISI-GUADAGNO-MICROFONO.md) | Il cursore della scheda Audio che alza o abbassa la voce trasmessa | Sviluppatori, committente |
 | [Impostazioni da remoto](ANALISI-IMPOSTAZIONI-DA-REMOTO.md) | Come cambiare le impostazioni delle postazioni già installate senza sedersi davanti a ciascuna. Decisioni ancora da prendere | Sviluppatori, committente, tecnici dell'ente |
 | [Parcheggio delle chiamate](ANALISI-PARCHEGGIO-CHIAMATE.md) | Parcheggio su uno stallo del centralino, ripresa dalla stessa postazione o da un collega, ritorno della chiamata non ripresa | Sviluppatori, committente |
+| [Rubrica personale e suoneria degli interni](ANALISI-RUBRICA-PERSONALE.md) | Contatti propri dell'operatore, consultati insieme alla rubrica dell'ente, e una suoneria per gli interni diversa da quella degli esterni. Decisioni prese e sviluppate il 14 dicembre 2026 | Sviluppatori, committente |
 
 ## Analisi dei guasti
 
