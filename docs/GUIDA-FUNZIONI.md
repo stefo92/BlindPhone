@@ -897,8 +897,7 @@ degli interni*, Alt H, con le stesse cinque scelte, il suo campo del file, il su
 suona la Suoneria 1. Un interno è un numero con non più cifre della soglia della scheda
 Chiamate, *Un numero è considerato interno fino a quante cifre*, e senza il più
 davanti; la frase sotto l'elenco dice la soglia scritta in quel momento. La suoneria si
-sceglie all'arrivo della chiamata, dal numero, senza aspettare la rubrica; con due
-chiamate in squillo di tipo diverso, passando dall'una all'altra cambia anche suono.
+sceglie all'arrivo della chiamata, dal numero, senza aspettare la rubrica.
 
 Sulle postazioni aggiornate dove la suoneria era stata cambiata — la Suoneria 1 o 2, il
 segnale breve o un file — gli interni suonano come prima, cioè come le chiamate

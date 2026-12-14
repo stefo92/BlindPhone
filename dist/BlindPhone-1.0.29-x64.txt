@@ -17,7 +17,6 @@ La colonna Note di un CSV ora si rilegge, con la nuova casella Note nell'abbinam
 Gli interni possono suonare in modo diverso dalle chiamate esterne. In Impostazioni, scheda Audio, l'elenco Suoneria si chiama ora Suoneria delle chiamate esterne, sempre Alt N, e sotto c'e' Suoneria delle chiamate degli interni, Alt H, con le stesse cinque scelte, un tuo file compreso, e il suo pulsante Ascolta
 Di partenza le chiamate esterne suonano con la Suoneria 3 e gli interni con la Suoneria 1. Se per le esterne avevi scelto un'altra suoneria, il segnale breve o un tuo file, gli interni continuano a suonare cosi' finche' non cambi il nuovo elenco
 E' interno un numero che non supera la lunghezza scritta in Impostazioni, scheda Chiamate, che di partenza e' di 5 cifre: con interni di tre cifre portala a 3. La stessa soglia decide anche quando la voce dice interno all'arrivo di una chiamata, che prima contava sempre fino a 5 cifre
-Con due chiamate insieme, un interno e un esterno, la suoneria cambia suono quando passa dall'una all'altra
 Nella guida, F1, l'argomento La rubrica spiega la rubrica personale, e l'argomento Impostazioni e prima configurazione la suoneria degli interni
 Per l'assistenza: il registro diagnostico non scrive i nomi dei contatti personali salvati o eliminati, solo il loro identificativo, e il riepilogo diagnostico ricorda di reimportare la rubrica personale quando l'archivio e' ripartito vuoto
 

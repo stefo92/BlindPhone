@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Versione** | 1.5 — 14 dicembre 2026: sviluppate la suoneria degli interni (§5.6) e la rubrica personale (§4.8). Nella 1.1 F2 non modifica più un contatto, perché in tutto il programma vuol dire *Rispondi* (§4.4); la modifica passa a Control E e la nuova D14 propone che F2 risponda anche dalla rubrica. Le decisioni sulla suoneria passano da D14–D17 a D15–D18. Nella 1.2 il menu contestuale della rubrica con *Aggiungi*, *Modifica* ed *Elimina*, solo sulle righe della rubrica personale (§4.4.1). Nella 1.3 le decisioni prese (§8): riscritti §4.2 e §4.6 per D2, §5.3–§5.5 per D17 e D18, file, prove e stima. Nella 1.4 lo sviluppo della suoneria, con i tasti di accesso scelti e le differenze dall'analisi (§5.6). Nella 1.5 lo sviluppo della rubrica personale, con le differenze dall'analisi (§4.8) |
+| **Versione** | 1.6 — 14 dicembre 2026: rilasciate con la 1.0.29; V4 chiusa, perché sul centralino dell'utente le chiamate arrivano una alla volta, e la riga sulle due chiamate tolta dalle note di versione (§5.2). Nella 1.5 sviluppate la suoneria degli interni (§5.6) e la rubrica personale (§4.8). Nella 1.1 F2 non modifica più un contatto, perché in tutto il programma vuol dire *Rispondi* (§4.4); la modifica passa a Control E e la nuova D14 propone che F2 risponda anche dalla rubrica. Le decisioni sulla suoneria passano da D14–D17 a D15–D18. Nella 1.2 il menu contestuale della rubrica con *Aggiungi*, *Modifica* ed *Elimina*, solo sulle righe della rubrica personale (§4.4.1). Nella 1.3 le decisioni prese (§8): riscritti §4.2 e §4.6 per D2, §5.3–§5.5 per D17 e D18, file, prove e stima. Nella 1.4 lo sviluppo della suoneria, con i tasti di accesso scelti e le differenze dall'analisi (§5.6). Nella 1.5 lo sviluppo della rubrica personale, con le differenze dall'analisi (§4.8) |
 | **Ambito** | 1) la rubrica personale: finestra *Nuovo contatto*, aggiunta dal campo di composizione e dalla rubrica (F6), modifica ed eliminazione, convivenza con la rubrica condivisa, esportazione e importazione; 2) due suonerie, una per gli interni e una per gli esterni |
 | **Richiesta** | Messaggio di un utente, la cui moglie usa BlindPhone da casa al posto del centralino da tavolo (§2), con le indicazioni del committente del 14 dicembre 2026 |
 | **Base di codice** | Ramo `suoneria`, commit `acec70b` (versione 1.0.28.1) |
@@ -448,7 +448,8 @@ cifrato vero, i file di salvataggio, le finestre lette dal sorgente).
 **Ancora da fare:** la prova a mano con NVDA e JAWS — la finestra, l'ordine dei campi,
 le conferme, il menu contestuale, il ritorno del fuoco sulla riga, F2 dalla rubrica con
 una chiamata che squilla (fuori dal centralino di produzione); le prove che spostano il
-fuoco (`FinestreSenzaProprietariaTests` e le altre), non lanciate; la nota di rilascio.
+fuoco (`FinestreSenzaProprietariaTests` e le altre), non lanciate. Rilasciata con la
+1.0.29.
 
 ---
 
@@ -499,9 +500,12 @@ e con un tipo nuovo:
   segnale obbligano a deciderlo per scritto;
 - va in fondo all'enumerazione, per non spostare i valori esistenti.
 
-**Due chiamate insieme.** La suoneria segue una chiamata alla volta. Quando passa
-dall'una all'altra, perché la prima ha avuto risposta o è stata chiusa, cambia anche
-suono se la seconda è dell'altro tipo, con la pausa di sempre prima dello squillo.
+**Due chiamate in squillo.** Sul centralino dell'utente le chiamate arrivano una alla
+volta, e il caso non si presenta (V4). Il codice lo copre comunque, perché BlindPhone non
+rifiuta una seconda chiamata che arrivi mentre la prima squilla: la suoneria segue una
+chiamata alla volta, e se passa a una dell'altro tipo cambia anche suono, con la pausa di
+sempre. È una tutela del codice, non una funzione che l'operatore senta: per questo non
+sta nelle note di versione.
 
 **La soglia si legge a ogni chiamata**, così un cambiamento salvato nella scheda Chiamate
 vale dalla chiamata successiva senza riavviare, come già succede per il trasferimento
@@ -644,8 +648,7 @@ cifre, ora interni: chiamano da numeri esterni, perché provano quanto dura la s
 non quale suona.
 
 **Ancora da fare:** la prova a mano del pannello con NVDA e JAWS (etichette, Alt H, frasi
-sotto l'elenco) e la prova di due chiamate insieme fuori dal centralino di produzione
-(V4); la nota di rilascio in `dist/` e `CHANGELOG.md` alla prossima versione.
+sotto l'elenco). Rilasciata con la 1.0.29.
 
 ---
 
@@ -728,7 +731,7 @@ riscritti di conseguenza.
 | V1 | Sul centralino dell'utente: con che numero arriva una chiamata da un interno (tre cifre nella parte utente dell'indirizzo?), una chiamata esterna (con lo 0 davanti, con +39, con il nome del fascio?) e una chiamata che passa da una coda o da un gruppo di squillo. Il registro della postazione scrive il numero di ogni chiamante («Chiamante … non presente in rubrica», «… riconosciuto in rubrica») | Utente, dal registro di una giornata | **[DA VERIFICARE]** |
 | V2 | La soglia nella scheda Chiamate della postazione è a 3 | Utente | **[DA VERIFICARE]** |
 | V3 | La finestra *Nuovo contatto* con NVDA e JAWS: etichette, errori detti e cursore sul campo, conferma su Esc, ritorno del fuoco, chiamata in arrivo a metà compilazione. Nella rubrica: il menu contestuale su una riga personale e su una dell'ente (voci, nomi, tasti letti accanto, tasti di accesso), F2 mentre squilla | Committente, a mano | **[DA VERIFICARE]** |
-| V4 | Due chiamate insieme, un interno e un esterno: la suoneria cambia suono quando passa dall'una all'altra | Prova automatica sul motore finto; poi a mano, fuori dal centralino di produzione | **[DA VERIFICARE]** |
+| V4 | Due chiamate insieme, un interno e un esterno: la suoneria cambia suono quando passa dall'una all'altra | Committente | **Non si presenta**: sul centralino dell'utente le chiamate arrivano una alla volta (14 dicembre 2026). Resta la prova automatica sul motore finto, per il caso di un centralino che ne mandi due (§5.2) |
 | V5 | Esportare i soli personali, importarli su un'altra postazione: tornano personali e modificabili, e importandoli due volte non si raddoppiano | Prova automatica, poi a mano | **[DA VERIFICARE]** |
 
 Le prove che aprono la finestra e spostano il fuoco le lancia l'utente, come le altre
