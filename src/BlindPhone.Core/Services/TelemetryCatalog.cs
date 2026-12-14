@@ -208,6 +208,13 @@ public sealed record TelemetryFacts
     /// <summary>Da dove viene la rubrica: file, sql_server, ldap, outlook.</summary>
     public string Contacts { get; init; } = "file";
 
+    /// <summary>Se la rubrica personale ha almeno un contatto.</summary>
+    /// <remarks>
+    /// Un sì o no, e non quanti: un conteggio dei contatti sarebbe un numero che cresce
+    /// con il lavoro di chi li salva, e i contatti stessi sono dati di terzi.
+    /// </remarks>
+    public bool PersonalContacts { get; init; }
+
     /// <summary>Se i pulsanti della cuffia governano le chiamate.</summary>
     public bool Headset { get; init; }
 
@@ -238,6 +245,15 @@ public sealed record TelemetryFacts
     /// parla una persona e non come si usa il programma.
     /// </remarks>
     public bool MicrophoneProcessing { get; init; }
+
+    /// <summary>Se gli interni suonano in modo diverso dalle chiamate esterne.</summary>
+    /// <remarks>
+    /// Si guarda il suono che esce, non la voce del pannello: di partenza gli interni
+    /// hanno la Suoneria 1 e le esterne la Suoneria 3, quindi il sì è anche quello di chi
+    /// non ha mai aperto l'elenco. Il no dice che qualcuno li ha resi uguali, o che la
+    /// postazione segue ancora la suoneria scelta prima della 1.0.29.
+    /// </remarks>
+    public bool DistinctInternalRingtone { get; init; }
 
     /// <summary>Se i tasti rapidi sono scritti sui pulsanti.</summary>
     public bool HotkeysOnButtons { get; init; }
@@ -331,6 +347,9 @@ public static partial class TelemetryCatalog
     /// <summary>Provenienza della rubrica.</summary>
     public static readonly TelemetryProperty Rubrica = Choice("rubrica", "file", "sql_server", "ldap", "outlook");
 
+    /// <summary>Se la rubrica personale ha almeno un contatto. Vedi <see cref="TelemetryFacts.PersonalContacts"/>.</summary>
+    public static readonly TelemetryProperty RubricaPersonale = Flag("rubrica_personale");
+
     /// <summary>Pulsanti della cuffia.</summary>
     public static readonly TelemetryProperty Cuffia = Flag("cuffia");
 
@@ -355,6 +374,9 @@ public static partial class TelemetryCatalog
 
     /// <summary>Elaborazione del microfono.</summary>
     public static readonly TelemetryProperty ElaborazioneMicrofono = Flag("elaborazione_microfono");
+
+    /// <summary>Se gli interni suonano diversi dalle esterne. Vedi <see cref="TelemetryFacts.DistinctInternalRingtone"/>.</summary>
+    public static readonly TelemetryProperty SuoneriaInterni = Flag("suoneria_interni");
 
     /// <summary>Tasti rapidi scritti sui pulsanti.</summary>
     public static readonly TelemetryProperty TastiSuiPulsanti = Flag("tasti_sui_pulsanti");
@@ -411,11 +433,12 @@ public static partial class TelemetryCatalog
     /// <summary>Avvio del programma, o accensione delle statistiche.</summary>
     public static readonly TelemetryEventDefinition Avvio = new(
         "avvio",
-        "A ogni avvio, e quando accendi le statistiche: la versione di BlindPhone e di Windows, lo screen reader che sta girando, il tema, la modalità di interazione, e quali funzioni sono accese, come la cuffia, la rubrica dalla directory o l'API del centralino. Di ciascuna si dice se c'è, non come è configurata.",
+        "A ogni avvio, e quando accendi le statistiche: la versione di BlindPhone e di Windows, lo screen reader che sta girando, il tema, la modalità di interazione, e quali funzioni sono accese, come la cuffia, la rubrica dalla directory o l'API del centralino. Di ciascuna si dice se c'è, non come è configurata: della rubrica personale, se ha almeno un contatto, non quanti né quali; della suoneria, se gli interni suonano diversi dalle chiamate esterne.",
         [
             Versione, Architettura, Windows, WindowsBuild, ScreenReader, ContrastoElevato, Tema, Modalita,
-            CanaleVoce, VoceInterna, Braille, ApiCentralino, Rubrica, Cuffia, Stun, Colleghi, Segreteria,
-            AccountMultipli, TrasportoSip, CifraturaVoce, ElaborazioneMicrofono, TastiSuiPulsanti,
+            CanaleVoce, VoceInterna, Braille, ApiCentralino, Rubrica, RubricaPersonale, Cuffia, Stun, Colleghi,
+            Segreteria, AccountMultipli, TrasportoSip, CifraturaVoce, ElaborazioneMicrofono, SuoneriaInterni,
+            TastiSuiPulsanti,
             AggiornamentiAutomatici, ConfigurazioneDistribuita, Criterio, ModalitaDebug,
         ]);
 
@@ -519,6 +542,7 @@ public static partial class TelemetryCatalog
         (Braille, facts.Braille),
         (ApiCentralino, facts.PbxApi),
         (Rubrica, facts.Contacts),
+        (RubricaPersonale, facts.PersonalContacts),
         (Cuffia, facts.Headset),
         (Stun, facts.Stun),
         (Colleghi, facts.Colleagues),
@@ -527,6 +551,7 @@ public static partial class TelemetryCatalog
         (TrasportoSip, facts.SipTransport),
         (CifraturaVoce, facts.VoiceEncryption),
         (ElaborazioneMicrofono, facts.MicrophoneProcessing),
+        (SuoneriaInterni, facts.DistinctInternalRingtone),
         (TastiSuiPulsanti, facts.HotkeysOnButtons),
         (AggiornamentiAutomatici, facts.AutomaticUpdates),
         (ConfigurazioneDistribuita, facts.DistributedConfiguration),

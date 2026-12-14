@@ -86,6 +86,7 @@ public static class TelemetryFactsBuilder
                 _ => "altro",
             },
             MicrophoneProcessing = settings.MicrophoneProcessing.IsActive,
+            DistinctInternalRingtone = InternalRingtoneDiffers(settings),
             HotkeysOnButtons = settings.Accessibility.ShowHotkeysOnButtons,
             // Un indirizzo vuoto vale come il portale: quello che spegne gli
             // aggiornamenti e' la casella del controllo all'avvio.
@@ -95,6 +96,27 @@ public static class TelemetryFactsBuilder
             Policy = PolicyName(settings.Policy.IsRestrictive ? settings.Policy.Origin : PolicyOrigin.None),
             DebugMode = settings.DebugModeEnabled,
         };
+    }
+
+    /// <summary>Se gli interni suonano diversi dalle chiamate esterne.</summary>
+    /// <remarks>
+    /// Sulla suoneria che suona davvero, con le regole della postazione: due
+    /// personalizzate sono la stessa cosa solo con lo stesso file. Del file non parte
+    /// niente, nemmeno il nome.
+    /// </remarks>
+    /// <param name="settings">Configurazione corrente.</param>
+    public static bool InternalRingtoneDiffers(AppSettings settings)
+    {
+        var esterne = settings.EffectiveRingtone();
+        var interni = settings.EffectiveInternalRingtone();
+
+        if (esterne != interni) return true;
+        if (esterne != RingtoneChoice.Custom) return false;
+
+        return !string.Equals(
+            settings.RingtonePath?.Trim(),
+            settings.EffectiveInternalRingtonePath()?.Trim(),
+            StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Nome con cui l'origine di un criterio arriva al server.</summary>

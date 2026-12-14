@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Versione** | 1.6 — 14 dicembre 2026: rilasciate con la 1.0.29; V4 chiusa, perché sul centralino dell'utente le chiamate arrivano una alla volta, e la riga sulle due chiamate tolta dalle note di versione (§5.2). Nella 1.5 sviluppate la suoneria degli interni (§5.6) e la rubrica personale (§4.8). Nella 1.1 F2 non modifica più un contatto, perché in tutto il programma vuol dire *Rispondi* (§4.4); la modifica passa a Control E e la nuova D14 propone che F2 risponda anche dalla rubrica. Le decisioni sulla suoneria passano da D14–D17 a D15–D18. Nella 1.2 il menu contestuale della rubrica con *Aggiungi*, *Modifica* ed *Elimina*, solo sulle righe della rubrica personale (§4.4.1). Nella 1.3 le decisioni prese (§8): riscritti §4.2 e §4.6 per D2, §5.3–§5.5 per D17 e D18, file, prove e stima. Nella 1.4 lo sviluppo della suoneria, con i tasti di accesso scelti e le differenze dall'analisi (§5.6). Nella 1.5 lo sviluppo della rubrica personale, con le differenze dall'analisi (§4.8) |
+| **Versione** | 1.7 — 14 dicembre 2026: che cosa delle funzioni nuove arriva alle statistiche d'uso, e le due proprietà dell'avvio aggiunte dopo il rilascio (§4.8). Nella 1.6 rilasciate con la 1.0.29; V4 chiusa, perché sul centralino dell'utente le chiamate arrivano una alla volta, e la riga sulle due chiamate tolta dalle note di versione (§5.2). Nella 1.5 sviluppate la suoneria degli interni (§5.6) e la rubrica personale (§4.8). Nella 1.1 F2 non modifica più un contatto, perché in tutto il programma vuol dire *Rispondi* (§4.4); la modifica passa a Control E e la nuova D14 propone che F2 risponda anche dalla rubrica. Le decisioni sulla suoneria passano da D14–D17 a D15–D18. Nella 1.2 il menu contestuale della rubrica con *Aggiungi*, *Modifica* ed *Elimina*, solo sulle righe della rubrica personale (§4.4.1). Nella 1.3 le decisioni prese (§8): riscritti §4.2 e §4.6 per D2, §5.3–§5.5 per D17 e D18, file, prove e stima. Nella 1.4 lo sviluppo della suoneria, con i tasti di accesso scelti e le differenze dall'analisi (§5.6). Nella 1.5 lo sviluppo della rubrica personale, con le differenze dall'analisi (§4.8) |
 | **Ambito** | 1) la rubrica personale: finestra *Nuovo contatto*, aggiunta dal campo di composizione e dalla rubrica (F6), modifica ed eliminazione, convivenza con la rubrica condivisa, esportazione e importazione; 2) due suonerie, una per gli interni e una per gli esterni |
 | **Richiesta** | Messaggio di un utente, la cui moglie usa BlindPhone da casa al posto del centralino da tavolo (§2), con le indicazioni del committente del 14 dicembre 2026 |
 | **Base di codice** | Ramo `suoneria`, commit `acec70b` (versione 1.0.28.1) |
@@ -440,6 +440,16 @@ D1–D14.
   guida, che consiglia di esportarla ogni tanto.
 - **Il registro non porta nomi.** Salvare ed eliminare scrivono l'identificativo del
   contatto, non il nome: il registro finisce nei pacchetti di diagnosi.
+
+**Statistiche d'uso.** Nella 1.0.29 arriva a PostHog solo il comando *Aggiungi alla
+rubrica* dato dalla finestra principale (`comando_usato`): i tasti della rubrica, il
+salvataggio, l'esportazione e l'importazione non sono comandi, e non partono. Dopo il
+rilascio l'evento `avvio` ha due proprietà in più, `rubrica_personale` (almeno un
+contatto personale, sì o no) e `suoneria_interni` (gli interni suonano diversi dalle
+chiamate esterne, sì o no), da `TelemetryFactsBuilder` e da `App.HaContattiPersonali`.
+Niente conteggi: quanti contatti, e quali, non partono. Di partenza `suoneria_interni` è
+sì, perché gli interni hanno la Suoneria 1 e le esterne la Suoneria 3: il no dice che
+qualcuno li ha resi uguali, o che la postazione segue ancora la suoneria scelta prima.
 
 **Prove automatiche:** `RubricaPersonaleTests` (Core: regole, controllo dei campi,
 annunci, tasti, statistiche) e `RubricaPersonaleArchivioTests` (Windows: l'archivio

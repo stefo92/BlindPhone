@@ -930,6 +930,7 @@ public partial class App : Application
             var criterio = sp.GetRequiredService<ConfigurationPolicyService>();
             var voce = sp.GetRequiredService<CompositeSpeechOutput>();
             var lettori = sp.GetRequiredService<IEnumerable<IScreenReaderBridge>>().ToList();
+            var rubricaPersonale = sp.GetRequiredService<IPersonalContactBook>();
             var versione = TelemetryVersion();
 
             return new TelemetryService(
@@ -939,6 +940,7 @@ public partial class App : Application
                 {
                     ScreenReader = DescribeScreenReader(lettori, voce),
                     HighContrast = ThemeService.HighContrast,
+                    PersonalContacts = HaContattiPersonali(rubricaPersonale),
 
                     // Quello in vigore e non quello del file: un criterio di postazione
                     // scritto nel registro vince su tutto, ed e' lui che conta.
@@ -1591,6 +1593,34 @@ public partial class App : Application
     {
         var versione = typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0);
         return versione.Revision > 0 ? versione.ToString(4) : versione.ToString(3);
+    }
+
+    /// <summary>Se la rubrica personale ha almeno un contatto, per le statistiche.</summary>
+    /// <remarks>
+    /// <para>
+    /// Si chiede all'archivio e non alla configurazione, perché i contatti stanno lì. La
+    /// domanda la fa il ciclo delle statistiche, che gira sullo sfondo: l'attesa non
+    /// tocca l'interfaccia, e non c'è un contesto di sincronizzazione su cui bloccarsi.
+    /// </para>
+    /// <para>
+    /// Al massimo cinque secondi: l'archivio ha un solo lucchetto, e un riallineamento
+    /// della rubrica lo tiene mentre riscrive una fonte. Un archivio occupato o
+    /// illeggibile vale «no», come una proprietà che manca: le statistiche non devono
+    /// mai aspettare il lavoro né fermarlo.
+    /// </para>
+    /// </remarks>
+    /// <param name="rubrica">Archivio della rubrica personale.</param>
+    private static bool HaContattiPersonali(IPersonalContactBook rubrica)
+    {
+        try
+        {
+            var conteggio = rubrica.CountPersonalAsync(CancellationToken.None);
+            return conteggio.Wait(TimeSpan.FromSeconds(5)) && conteggio.Result > 0;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>Quale screen reader sta girando, nelle voci del catalogo.</summary>

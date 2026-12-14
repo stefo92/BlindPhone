@@ -1207,7 +1207,7 @@ parte.
 | Evento | Quando |
 |---|---|
 | `installazione` | La prima volta che le statistiche partono dalla postazione |
-| `avvio` | A ogni avvio, e quando si accendono: versione, Windows, screen reader, tema, modalità, funzioni accese |
+| `avvio` | A ogni avvio, e quando si accendono: versione, Windows, screen reader, tema, modalità, funzioni accese. Dalla versione dopo la 1.0.29 anche se la rubrica personale ha almeno un contatto e se gli interni suonano diversi dalle chiamate esterne: due sì o no |
 | `attivita_giornaliera` | Una volta per giorno in cui BlindPhone è acceso |
 | `comando_usato` | Il giorno dopo, una volta per ogni coppia comando e origine (tasto, pulsante, tastierino, cuffia) |
 | `aggiornamento_trovato` | Una volta per ogni versione nuova trovata sul server degli aggiornamenti |
