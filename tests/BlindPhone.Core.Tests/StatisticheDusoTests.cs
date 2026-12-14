@@ -80,9 +80,10 @@ public sealed class StatisticheDusoTests
             [
                 "versione", "architettura", "windows", "windows_build", "screen_reader", "contrasto_elevato",
                 "tema", "modalita", "canale_voce", "voce_interna", "braille", "api_centralino", "rubrica",
-                "cuffia", "stun", "colleghi", "segreteria", "account_multipli", "trasporto_sip",
-                "cifratura_voce", "elaborazione_microfono", "tasti_sui_pulsanti", "aggiornamenti_automatici",
-                "configurazione_distribuita", "criterio", "modalita_debug",
+                "rubrica_personale", "cuffia", "stun", "colleghi", "segreteria", "account_multipli",
+                "trasporto_sip", "cifratura_voce", "elaborazione_microfono", "suoneria_interni",
+                "tasti_sui_pulsanti", "aggiornamenti_automatici", "configurazione_distribuita", "criterio",
+                "modalita_debug",
             ],
             ["attivita_giornaliera"] = ["versione", "screen_reader", "modalita"],
             ["comando_usato"] = ["versione", "comando", "origine"],
@@ -231,6 +232,20 @@ public sealed class StatisticheDusoTests
         var avvio = TelemetryCatalog.Startup(Lunedi, Postazione());
 
         Assert.Equal(TelemetryCatalog.Avvio.Properties.Count, avvio.Properties.Count);
+        Assert.Empty(TelemetryCatalog.Check(avvio));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void LAvvioDiceSeCeLaRubricaPersonaleESeGliInterniSuonanoDiversi(bool personali, bool suoneria)
+    {
+        // Due sì o no, e niente altro: né quanti contatti personali, né quale suoneria.
+        var avvio = TelemetryCatalog.Startup(
+            Lunedi, Postazione() with { PersonalContacts = personali, DistinctInternalRingtone = suoneria });
+
+        Assert.Equal(personali, avvio.Properties["rubrica_personale"]);
+        Assert.Equal(suoneria, avvio.Properties["suoneria_interni"]);
         Assert.Empty(TelemetryCatalog.Check(avvio));
     }
 

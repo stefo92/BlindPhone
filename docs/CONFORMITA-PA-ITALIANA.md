@@ -284,6 +284,7 @@ Con un server dell'ente o del fornitore, prima di accendere l'ente informa gli o
 | Elenco chiuso di eventi e proprietà, ogni valore un sì o no, una voce di un elenco o una versione | `TelemetryCatalog`, con le prove che lo sorvegliano |
 | Nessun numero di telefono, nome, interno, indirizzo SIP, contenuto della rubrica, nome del centralino o testo di errore | Non esiste una forma di valore che li possa contenere; una prova lo verifica sui byte inviati a un server di prova |
 | Nessuna sequenza di sei cifre in nessun valore | Verificato a ogni invio |
+| Delle funzioni si dice se ci sono, mai come sono configurate né quanto si usano: della rubrica personale, se ha almeno un contatto, non quanti né quali; della suoneria, se gli interni suonano diversi dalle chiamate esterne, non quale suoneria né quale file | `TelemetryFactsBuilder`, `TelemetryFacts` |
 | Giorno e non ora, nessun conteggio | §7.3 |
 | Identificativo casuale, senza nome macchina, utente o indirizzo di rete; dimenticato quando si spegne | `TelemetryDiary` |
 | Nessun profilo di persona, nessuna geolocalizzazione | `$process_person_profile: false` e `$geoip_disable: true` su ogni evento |
