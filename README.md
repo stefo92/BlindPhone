@@ -140,9 +140,9 @@ passa il chiamante.
 - **Guida in linea** con `F1`, sull'argomento in cui ci si trova e con le combinazioni
   configurate, esportabile in testo per la lettura continua o la stampa braille.
 - Le regole che chi tocca il codice deve rispettare sono in
-  [docs/CONTRIBUIRE-ACCESSIBILITA.md](docs/CONTRIBUIRE-ACCESSIBILITA.md); la dichiarazione
-  di conformità EN 301 549, ancora in bozza, è in
-  [docs/CONFORMITA-EN-301-549.md](docs/CONFORMITA-EN-301-549.md).
+  [docs/CONTRIBUIRE-ACCESSIBILITA.md](docs/CONTRIBUIRE-ACCESSIBILITA.md). La dichiarazione
+  di accessibilità, con gli scostamenti dalla norma EN 301 549 e il modo per segnalare un
+  problema, è in [docs/CONFORMITA-EN-301-549.md](docs/CONFORMITA-EN-301-549.md).
 
 ### Limiti noti
 

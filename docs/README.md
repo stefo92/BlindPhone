@@ -47,7 +47,7 @@ I documenti si citano a vicenda per paragrafo, e il codice cita per nome e parag
 | Documento | Che cosa contiene | Per chi |
 |---|---|---|
 | [Conformità normativa e mercato della PA](CONFORMITA-PA-ITALIANA.md) | Quadro normativo, requisiti tecnici cogenti, percorso di acquisto, documenti per la gara. La §7.2 è la base delle scelte sulle statistiche d'uso | Committente, enti |
-| [Dichiarazione di conformità EN 301 549](CONFORMITA-EN-301-549.md) | Bozza della dichiarazione di accessibilità, ferma alla 1.0.16 beta: va completata e aggiornata prima di usarla in un'offerta | Committente, enti |
+| [Dichiarazione di accessibilità](CONFORMITA-EN-301-549.md) | Dichiarazione sul modello europeo (Decisione di esecuzione (UE) 2018/1523) per la 1.0.29, valutata sulla EN 301 549 V4.1.1: parzialmente conforme, con gli scostamenti spiegati. L'allegato C elenca le verifiche da fare prima di usarla in un'offerta | Committente, enti |
 
 ## Analisi delle funzioni
 
@@ -83,6 +83,6 @@ Nessun documento è la copia di un altro: in tutto il repository c'è un solo pa
 | Tasti rapidi | [Scheda tasti rapidi](SCHEDA-TASTI-RAPIDI.md) | Il [README](../README.md) riporta i più usati; la [guida alle funzioni](GUIDA-FUNZIONI.md#tasti-rapidi) spiega come si riassegnano; [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §10 e §14 è il modello di progetto, citato dal codice |
 | Aggiornamenti, statistiche d'uso, lavoro dietro NAT, preconfigurazione e blocco delle impostazioni | [Pacchetto di installazione](INSTALLAZIONE.md), per le procedure | [CONFIGURAZIONE.md](CONFIGURAZIONE.md) descrive come si comportano e perché, con un testo proprio: è quello che stava nel README fino al 12 dicembre 2026 |
 | Architettura | [Architettura di BlindPhone](ARCHITETTURA.md) | [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) §5 contiene la motivazione delle scelte |
-| Conformità e accessibilità | [Conformità normativa e mercato della PA](CONFORMITA-PA-ITALIANA.md) | La [dichiarazione EN 301 549](CONFORMITA-EN-301-549.md) è il documento da allegare a un'offerta |
+| Conformità e accessibilità | [Conformità normativa e mercato della PA](CONFORMITA-PA-ITALIANA.md) | La [dichiarazione di accessibilità](CONFORMITA-EN-301-549.md) è il documento da allegare a un'offerta, dopo le verifiche del suo allegato C |
 | Centralini | [Quali centralini integrare](PIATTAFORME-PA.md) | Ogni connettore ha il suo documento, con una struttura simile |
 | Novità delle versioni | [CHANGELOG.md](../CHANGELOG.md), per leggerle tutte | Le note in `dist/` hanno le stesse righe: sono i file che il portale pubblica e che BlindPhone mostra nella finestra Aggiornamenti, e ognuna ripete quelle delle versioni precedenti |

@@ -57,20 +57,28 @@ description:
 
       Funzioni principali: risposta e chiusura con un tasto singolo,
       trasferimento con annuncio o cieco con la stessa combinazione, conferenza
-      a tre, inclusione su interno occupato secondo la RFC 3911, rubrica
-      collegabile a file o a Microsoft SQL Server con ricerca mentre il telefono
-      squilla, stato degli interni tramite sottoscrizioni SIP, elenco delle
-      ultime chiamate con periodo di conservazione configurabile, e registro
-      diagnostico anonimizzabile prima di essere condiviso con l'assistenza.
+      a tre, inclusione su interno occupato secondo la RFC 3911, rubrica con
+      importazione CSV e sorgenti Yeastar, Microsoft SQL Server, LDAP o Active
+      Directory e Outlook, con ricerca mentre il telefono squilla, stato degli
+      interni tramite sottoscrizioni SIP, elenco delle ultime chiamate con
+      periodo di conservazione configurabile, avviso dei messaggi in segreteria,
+      messaggi ai colleghi, e registro diagnostico anonimizzabile prima di
+      essere condiviso con l'assistenza.
 
       Si collega a centralini SIP; l'integrazione estesa e' sviluppata e provata
-      su Yeastar P-Series. Funziona interamente sulla postazione e parla solo con
-      il centralino dell'ente: non ha componenti cloud.
+      su Yeastar P-Series. Funziona sulla postazione e telefona attraverso il
+      centralino dell'ente, senza servizi cloud. Si collega pero' a due server
+      esterni: il portale dell'autore, all'avvio, per cercare gli aggiornamenti;
+      e, nella fase beta, il servizio delle statistiche d'uso anonime, che le
+      passa a PostHog Cloud nella regione UE. Entrambi si spengono dalle
+      impostazioni o con la configurazione dell'ente, come spiega
+      docs/CONFIGURAZIONE.md.
 
       Sul piano normativo il riferimento tecnico e' la norma europea
-      EN 301 549, capitoli 5, 6, 11 e 12. Lo stato di conformita' dichiarato,
-      compresi gli scostamenti, e' nel documento
-      docs/CONFORMITA-EN-301-549.md.
+      EN 301 549, capitoli 5, 6, 11 e 12. La dichiarazione di accessibilita',
+      sul modello europeo della Decisione (UE) 2018/1523 e valutata sulla
+      versione V4.1.1 della norma, e' nel documento
+      docs/CONFORMITA-EN-301-549.md, compresi gli scostamenti.
 
     features:
       - Uso completo da tastiera, senza mouse
@@ -79,7 +87,7 @@ description:
       - Segnali acustici distinti per gli eventi di chiamata
       - Trasferimento con annuncio e trasferimento cieco
       - Conferenza a tre e inclusione su interno occupato
-      - Rubrica da file o collegata a Microsoft SQL Server
+      - Rubrica da CSV, Yeastar, SQL Server, LDAP o Active Directory e Outlook
       - Stato degli interni e coda di attesa
       - Tema chiaro, tema scuro e contrasto elevato di sistema
       - Scorciatoie riassegnabili, con scheda dei tasti in formato braille
