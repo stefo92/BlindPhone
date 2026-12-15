@@ -154,12 +154,19 @@ public enum PersonalContactField
 
     /// <summary>Email.</summary>
     Email,
+
+    /// <summary>Un campo supplementare: quale lo dice <see cref="PersonalContactError.ExtraIndex"/>.</summary>
+    Extra,
 }
 
 /// <summary>Un errore nella finestra di un contatto personale: che cosa dire, e dove portare il cursore.</summary>
 /// <param name="Message">La frase da dire.</param>
 /// <param name="Field">Il campo da correggere.</param>
-public sealed record PersonalContactError(string Message, PersonalContactField Field);
+/// <param name="ExtraIndex">
+/// Per <see cref="PersonalContactField.Extra"/>, la posizione del campo supplementare
+/// nell'elenco dato al controllo.
+/// </param>
+public sealed record PersonalContactError(string Message, PersonalContactField Field, int ExtraIndex = -1);
 
 /// <summary>
 /// I campi della finestra di un contatto personale che si controllano prima di salvare.
@@ -171,8 +178,13 @@ public sealed record PersonalContactError(string Message, PersonalContactField F
 /// <param name="Work">Telefono.</param>
 /// <param name="Mobile">Cellulare.</param>
 /// <param name="Email">Email.</param>
+/// <param name="Extra">
+/// I campi supplementari (§4.9 di docs/ANALISI-RUBRICA-PERSONALE.md). Quelli numero si
+/// controllano come interno, telefono e cellulare, e bastano come «almeno un numero».
+/// </param>
 /// <remarks>
-/// Gli altri campi — ente, reparto, pronuncia, note — accettano qualunque testo.
+/// Gli altri campi — ente, reparto, pronuncia, note, campi supplementari di testo —
+/// accettano qualunque testo.
 /// </remarks>
 public sealed record PersonalContactForm(
     string? FirstName,
@@ -181,7 +193,8 @@ public sealed record PersonalContactForm(
     string? Extension,
     string? Work,
     string? Mobile,
-    string? Email)
+    string? Email,
+    IReadOnlyList<PersonalFieldValue>? Extra = null)
 {
     /// <summary>
     /// Il primo errore da correggere, o <c>null</c> se il contatto si può salvare.
@@ -216,23 +229,25 @@ public sealed record PersonalContactForm(
             (Testo: form.Mobile, Nome: "Cellulare", Campo: PersonalContactField.Mobile),
         };
 
-        if (numeri.All(n => string.IsNullOrWhiteSpace(n.Testo)))
+        var supplementari = form.Extra ?? [];
+        var numeriSupplementari = supplementari
+            .Select((Campo, Posizione) => (Campo, Posizione))
+            .Where(c => c.Campo.Kind == PersonalFieldKind.Number)
+            .ToList();
+
+        if (numeri.All(n => string.IsNullOrWhiteSpace(n.Testo))
+            && numeriSupplementari.All(c => string.IsNullOrWhiteSpace(c.Campo.Value)))
         {
-            return new("Scrivi almeno un numero: interno, telefono o cellulare", PersonalContactField.Extension);
+            return new(
+                numeriSupplementari.Count == 0
+                    ? "Scrivi almeno un numero: interno, telefono o cellulare"
+                    : "Scrivi almeno un numero: interno, telefono, cellulare o un campo numero",
+                PersonalContactField.Extension);
         }
 
         foreach (var (testo, nome, campo) in numeri)
         {
-            if (string.IsNullOrWhiteSpace(testo) || PersonalContacts.IsValidNumber(testo)) continue;
-
-            var scritto = testo.Trim();
-
-            return scritto.Any(char.IsLetter)
-                ? new($"Nel campo {nome} ci sono lettere: {scritto}", campo)
-                : new(
-                    $"Nel campo {nome} c'e' un carattere che in un numero non sta: {scritto}. "
-                    + "Vanno bene cifre, spazi, trattini, punti, barre, parentesi e il piu' all'inizio",
-                    campo);
+            if (NumeroSbagliato(testo, nome) is { } errore) return new(errore, campo);
         }
 
         if (!string.IsNullOrWhiteSpace(form.Email) && !form.Email.Contains('@', StringComparison.Ordinal))
@@ -240,6 +255,26 @@ public sealed record PersonalContactForm(
             return new("Nell'email manca la chiocciola", PersonalContactField.Email);
         }
 
+        foreach (var (supplementare, posizione) in numeriSupplementari)
+        {
+            if (NumeroSbagliato(supplementare.Value, supplementare.Name) is { } errore)
+            {
+                return new(errore, PersonalContactField.Extra, posizione);
+            }
+        }
+
         return null;
+    }
+
+    private static string? NumeroSbagliato(string? testo, string nome)
+    {
+        if (string.IsNullOrWhiteSpace(testo) || PersonalContacts.IsValidNumber(testo)) return null;
+
+        var scritto = testo.Trim();
+
+        return scritto.Any(char.IsLetter)
+            ? $"Nel campo {nome} ci sono lettere: {scritto}"
+            : $"Nel campo {nome} c'e' un carattere che in un numero non sta: {scritto}. "
+              + "Vanno bene cifre, spazi, trattini, punti, barre, parentesi e il piu' all'inizio";
     }
 }

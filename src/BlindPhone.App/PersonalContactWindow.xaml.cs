@@ -45,6 +45,9 @@ public partial class PersonalContactWindow : Window
     private bool _salvataggioInCorso;
     private string _statoIniziale = string.Empty;
 
+    /// <summary>I campi supplementari a schermo, ognuno con la sua casella, nell'ordine di Tab.</summary>
+    private readonly List<(PersonalFieldValue Campo, TextBox Casella)> _supplementari = [];
+
     public PersonalContactWindow(
         IPersonalContactBook book,
         IContactRepository contacts,
@@ -63,6 +66,10 @@ public partial class PersonalContactWindow : Window
         _log = logger;
 
         InitializeComponent();
+
+        // Con molti campi supplementari la finestra non supera lo schermo: i campi
+        // scorrono, e i pulsanti restano in vista.
+        MaxHeight = SystemParameters.WorkArea.Height;
 
         Loaded += (_, _) =>
         {
@@ -137,6 +144,11 @@ public partial class PersonalContactWindow : Window
             }
         }
 
+        foreach (var campo in PersonalFields.FieldsOf(esistente, _settings.Current.Contacts.EffectivePersonalFields()))
+        {
+            AggiungiRiga(campo);
+        }
+
         _statoIniziale = Istantanea();
     }
 
@@ -187,10 +199,123 @@ public partial class PersonalContactWindow : Window
 
     private string Istantanea() => string.Join(
         '\u001f',
-        FirstNameBox.Text, LastNameBox.Text, DescriptionBox.Text,
-        ExtensionBox.Text, WorkBox.Text, MobileBox.Text,
-        OrganizationBox.Text, DepartmentBox.Text, EmailBox.Text,
-        PhoneticBox.Text, NotesBox.Text);
+        [
+            FirstNameBox.Text, LastNameBox.Text, DescriptionBox.Text,
+            ExtensionBox.Text, WorkBox.Text, MobileBox.Text,
+            OrganizationBox.Text, DepartmentBox.Text, EmailBox.Text,
+            PhoneticBox.Text, NotesBox.Text,
+            .. _supplementari.Select(s => $"{s.Campo.Name}\u001e{s.Casella.Text}"),
+        ]);
+
+    // -----------------------------------------------------------------------
+    // Campi supplementari (§4.9 di docs/ANALISI-RUBRICA-PERSONALE.md)
+    // -----------------------------------------------------------------------
+
+    /// <summary>Scrive la riga di un campo supplementare, in fondo a quelli che ci sono.</summary>
+    /// <returns>La casella del campo.</returns>
+    private TextBox AggiungiRiga(PersonalFieldValue campo)
+    {
+        var riga = ExtraFieldsGrid.RowDefinitions.Count;
+        ExtraFieldsGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var casella = new TextBox
+        {
+            Style = (Style)FindResource("Campo"),
+            Text = campo.Value,
+        };
+
+        System.Windows.Automation.AutomationProperties.SetName(casella, campo.Name);
+        System.Windows.Automation.AutomationProperties.SetHelpText(casella, AiutoDelCampo(campo));
+
+        // Il trattino basso nel nome di un campo e' un carattere, non un tasto di accesso.
+        var etichetta = new Label
+        {
+            Style = (Style)FindResource("Etichetta"),
+            Content = campo.Name.Replace("_", "__", StringComparison.Ordinal),
+            Target = casella,
+        };
+
+        Grid.SetRow(etichetta, riga);
+        Grid.SetColumn(etichetta, 0);
+        Grid.SetRow(casella, riga);
+        Grid.SetColumn(casella, 1);
+
+        ExtraFieldsGrid.Children.Add(etichetta);
+        ExtraFieldsGrid.Children.Add(casella);
+
+        _supplementari.Add((campo, casella));
+        return casella;
+    }
+
+    private static string AiutoDelCampo(PersonalFieldValue campo)
+    {
+        var tipo = campo.Kind == PersonalFieldKind.Number
+            ? "Campo numero: si chiama dalla rubrica con Control Invio e riconosce chi telefona."
+            : "Campo di testo: entra nella ricerca della rubrica e nella scheda del contatto.";
+
+        return campo.Declared
+            ? $"{tipo} Ce l'hanno tutti i contatti personali."
+            : $"{tipo} Solo di questo contatto: per toglierlo, svuotalo.";
+    }
+
+    private IReadOnlyList<PersonalFieldValue> CampiSupplementari()
+        => [.. _supplementari.Select(s => s.Campo with { Value = s.Casella.Text })];
+
+    private async void OnAddFieldClick(object sender, RoutedEventArgs e)
+    {
+        if (_supplementari.Count(s => !s.Campo.Declared) >= PersonalFields.MaxPerContact)
+        {
+            Segnala(
+                $"Questo contatto ha gia' {PersonalFields.MaxPerContact} campi suoi, il massimo. "
+                + "Per un campo che serve a tutti c'e' l'elenco nelle Impostazioni, scheda Rubrica",
+                null);
+            return;
+        }
+
+        var usati = _supplementari.Select(s => s.Campo.Name).ToList();
+        var proposti = (await NomiGiaUsatiAsync().ConfigureAwait(true))
+            .Where(p => !usati.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
+        var finestra = new PersonalFieldWindow(usati, proposti, conValore: true, _announcer)
+        {
+            Owner = this,
+        };
+
+        if (finestra.ShowDialog() != true || finestra.Field is not { } campo)
+        {
+            _announcer.Announce(Announcement.CommandResponse("Nessun campo aggiunto", DateTimeOffset.Now));
+            return;
+        }
+
+        var casella = AggiungiRiga(new PersonalFieldValue(campo.Name, campo.Kind, finestra.Value, Declared: false));
+
+        _announcer.Announce(Announcement.CommandResponse(
+            $"Campo {campo.Name} aggiunto: si salva con il contatto", DateTimeOffset.Now));
+
+        // Il fuoco va sul campo nuovo appena e' nell'albero visuale.
+        _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            casella.Focus();
+            casella.CaretIndex = casella.Text.Length;
+        });
+    }
+
+    /// <summary>I nomi dei campi usati negli altri contatti personali, da proporre.</summary>
+    private async Task<IReadOnlyList<PersonalFieldDefinition>> NomiGiaUsatiAsync()
+    {
+        try
+        {
+            var personali = await _book.GetPersonalAsync(CancellationToken.None).ConfigureAwait(true);
+            return PersonalFields.NamesInUse(personali.Where(c => c.Id != _esistente?.Id));
+        }
+        catch (Exception ex)
+        {
+            // Proporre i nomi e' un aiuto: senza, il campo si scrive a mano.
+            _log.LogWarning(ex, "Lettura dei campi gia' usati nella rubrica personale non riuscita");
+            return [];
+        }
+    }
 
     // -----------------------------------------------------------------------
     // Tasti
@@ -232,7 +357,7 @@ public partial class PersonalContactWindow : Window
 
         if (PersonalContactForm.Check(Modulo()) is { } errore)
         {
-            Segnala(errore.Message, CampoDellErrore(errore.Field));
+            Segnala(errore.Message, CampoDellErrore(errore));
             return;
         }
 
@@ -279,10 +404,12 @@ public partial class PersonalContactWindow : Window
     private PersonalContactForm Modulo() => new(
         FirstNameBox.Text, LastNameBox.Text, DescriptionBox.Text,
         ExtensionBox.Text, WorkBox.Text, MobileBox.Text,
-        EmailBox.Text);
+        EmailBox.Text, CampiSupplementari());
 
-    private TextBox? CampoDellErrore(PersonalContactField campo) => campo switch
+    private TextBox? CampoDellErrore(PersonalContactError errore) => errore.Field switch
     {
+        PersonalContactField.Extra when errore.ExtraIndex >= 0 && errore.ExtraIndex < _supplementari.Count
+            => _supplementari[errore.ExtraIndex].Casella,
         PersonalContactField.Name => FirstNameBox,
         PersonalContactField.Extension => ExtensionBox,
         PersonalContactField.Work => WorkBox,
@@ -313,6 +440,10 @@ public partial class PersonalContactWindow : Window
     /// sostituisce solo il primo di ogni tipo, quello che sta nel campo.
     /// </para>
     /// <para>
+    /// I campi supplementari prendono il posto di quelli che il contatto aveva: sono
+    /// tutti a schermo, e uno svuotato non si salva (<see cref="PersonalFields.WithFields"/>).
+    /// </para>
+    /// <para>
     /// Nessun numero è segnato come predefinito: lo diventa l'interno, poi il telefono,
     /// poi il cellulare, con la regola di <see cref="Contact.PrimaryNumber"/>.
     /// </para>
@@ -332,6 +463,9 @@ public partial class PersonalContactWindow : Window
 
             foreach (var numero in _esistente.Numbers)
             {
+                // Un numero con un nome e' un campo supplementare: torna dalla sua casella.
+                if (!string.IsNullOrWhiteSpace(numero.Label)) continue;
+
                 if (numero.Kind is PhoneNumberKind.Extension or PhoneNumberKind.Work or PhoneNumberKind.Mobile
                     && mostrati.Add(numero.Kind))
                 {
@@ -346,7 +480,7 @@ public partial class PersonalContactWindow : Window
         var cognome = Testo(LastNameBox);
         var basePerIlContatto = _esistente ?? new Contact { Id = Guid.NewGuid() };
 
-        return basePerIlContatto with
+        var contatto = basePerIlContatto with
         {
             FirstName = nome,
             LastName = cognome,
@@ -362,6 +496,8 @@ public partial class PersonalContactWindow : Window
             Source = Contact.PersonalSource,
             UpdatedAt = DateTimeOffset.Now,
         };
+
+        return PersonalFields.WithFields(contatto, CampiSupplementari());
     }
 
     private static string? Testo(TextBox campo)

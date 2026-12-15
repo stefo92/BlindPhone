@@ -404,8 +404,9 @@ public sealed class RubricaPersonaleArchivioTests : IDisposable
         var finestra = XDocument.Parse(Sorgente("PersonalContactWindow.xaml"));
         var tasti = TastiDiAccesso(finestra).ToList();
 
-        // Undici campi, Salva e Annulla.
-        Assert.Equal(13, tasti.Count);
+        // Undici campi, Aggiungi un campo, Salva e Annulla. I campi supplementari non
+        // hanno tasti di accesso: i loro nomi li sceglie l'operatore (§4.9).
+        Assert.Equal(14, tasti.Count);
         Assert.Equal(tasti.Count, tasti.Distinct(StringComparer.Ordinal).Count());
     }
 

@@ -2837,6 +2837,52 @@
                                 AutomationProperties.HelpText="Chiede se cifrare il file con una password, poi dove salvarlo. Preferiti, numeri rapidi, VIP e «non trasferire» restano sulla postazione e non vengono esportati."
                                 Click="OnExportContactsClick" />
 
+                        <!--
+                            CAMPI DELLA RUBRICA PERSONALE (D19-D25 di
+                            docs/ANALISI-RUBRICA-PERSONALE.md, §4.9)
+
+                            I campi in piu' che hanno tutti i contatti personali, nella
+                            finestra del contatto dopo le note e in quest'ordine. Togliere
+                            un campo non cancella niente: i contatti che lo avevano
+                            compilato lo tengono come campo proprio (D23). L'elenco e'
+                            dell'operatore, e il pacchetto dell'ente non lo porta (D25).
+
+                            Si cambia con il Salva della finestra, come il resto della
+                            scheda. Solo il pulsante per aggiungere ha un tasto di accesso:
+                            gli altri lavorano sulla voce scelta, e ci si arriva con Tab
+                            dall'elenco.
+                        -->
+                        <TextBlock Text="Campi della rubrica personale" FontWeight="Bold" FontSize="16" Margin="0,24,0,6" />
+
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Opacity="0.85"
+                                   Text="Campi in piu' che hanno tutti i contatti personali, nella finestra del contatto dopo le note. Un campo di testo si legge e si cerca; un campo numero si chiama e riconosce chi telefona. Togliere un campo dall'elenco non cancella niente: i contatti che lo avevano compilato lo tengono." />
+
+                        <ListBox x:Name="PersonalFieldsList"
+                                 MinHeight="60" MaxHeight="220" Margin="0,0,0,8"
+                                 AutomationProperties.Name="Campi che hanno tutti i contatti personali"
+                                 AutomationProperties.HelpText="Nell'ordine in cui compaiono nella finestra del contatto. Canc toglie il campo scelto, Alt freccia su e Alt freccia giu' lo spostano."
+                                 PreviewKeyDown="OnPersonalFieldsListKeyDown" />
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AddPersonalFieldButton" Content="Aggi_ungi un campo..."
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="Aggiungi un campo per tutti i contatti personali"
+                                    AutomationProperties.HelpText="Chiede il nome del campo e se e' un testo o un numero."
+                                    Click="OnAddPersonalFieldClick" />
+                            <Button x:Name="RemovePersonalFieldButton" Content="Togli il campo"
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="Togli il campo scelto dall'elenco"
+                                    AutomationProperties.HelpText="I contatti che lo avevano compilato lo tengono come campo proprio."
+                                    Click="OnRemovePersonalFieldClick" />
+                            <Button x:Name="MovePersonalFieldUpButton" Content="Sposta su"
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="Sposta su il campo scelto"
+                                    Click="OnMovePersonalFieldUpClick" />
+                            <Button x:Name="MovePersonalFieldDownButton" Content="Sposta giu'"
+                                    AutomationProperties.Name="Sposta giu' il campo scelto"
+                                    Click="OnMovePersonalFieldDownClick" />
+                        </StackPanel>
+
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

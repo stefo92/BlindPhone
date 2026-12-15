@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BlindPhone.Core.Domain;
 
 /// <summary>Tipo di recapito telefonico.</summary>
@@ -59,7 +61,26 @@ public enum PresenceState
 /// <param name="Number">Numero, nella forma memorizzata.</param>
 /// <param name="Kind">Tipo di recapito.</param>
 /// <param name="IsPrimary">Se è il recapito da usare per la chiamata rapida.</param>
-public sealed record PhoneNumber(string Number, PhoneNumberKind Kind, bool IsPrimary = false);
+public sealed record PhoneNumber(string Number, PhoneNumberKind Kind, bool IsPrimary = false)
+{
+    /// <summary>
+    /// Il nome del recapito, quando l'ha scelto l'operatore: un campo numero della
+    /// rubrica personale, per esempio «Telefono di casa».
+    /// </summary>
+    /// <remarks>
+    /// Un campo numero è un recapito con un nome, e non una seconda specie di dato: così
+    /// si chiama, riconosce chi telefona e si trova cercando il numero per le stesse
+    /// strade degli altri (docs/ANALISI-RUBRICA-PERSONALE.md, §4.9). Senza nome non si
+    /// scrive nell'archivio, che resta com'era per tutti gli altri recapiti.
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Label { get; init; }
+}
+
+/// <summary>Un campo di testo aggiunto dall'operatore a un contatto personale.</summary>
+/// <param name="Name">Il nome del campo, per esempio «Codice cliente».</param>
+/// <param name="Value">Il valore.</param>
+public sealed record ContactField(string Name, string Value);
 
 /// <summary>Che cosa risponde a una voce della rubrica.</summary>
 /// <remarks>
@@ -185,6 +206,12 @@ public sealed record Contact
 
     /// <summary>Note libere.</summary>
     public string? Notes { get; init; }
+
+    /// <summary>
+    /// I campi di testo aggiunti dall'operatore. I campi numero stanno fra i
+    /// <see cref="Numbers"/>, con il loro <see cref="PhoneNumber.Label"/>.
+    /// </summary>
+    public IReadOnlyList<ContactField> ExtraFields { get; init; } = [];
 
     /// <summary>Recapiti telefonici.</summary>
     public IReadOnlyList<PhoneNumber> Numbers { get; init; } = [];
@@ -502,6 +529,11 @@ public sealed record Contact
     /// Lo stesso numero abbinato a due colonne compare una volta sola: ripeterlo
     /// farebbe pensare a due recapiti dove ce n'è uno.
     /// </para>
+    /// <para>
+    /// I campi numero della rubrica personale, i recapiti con un
+    /// <see cref="PhoneNumber.Label"/>, non ci sono: si dicono e si esportano con il
+    /// loro nome, e qui sarebbero detti due volte.
+    /// </para>
     /// </remarks>
     public IReadOnlyList<string> OtherNumbers
     {
@@ -512,6 +544,7 @@ public sealed record Contact
             return
             [
                 .. Numbers
+                    .Where(n => string.IsNullOrWhiteSpace(n.Label))
                     .Select(n => n.Number)
                     .Where(n => !string.IsNullOrWhiteSpace(n)
                                 && !string.Equals(n, predefinito, StringComparison.Ordinal))

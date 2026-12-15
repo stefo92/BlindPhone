@@ -87,6 +87,7 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
                 floor_name    TEXT,
                 email         TEXT,
                 notes         TEXT,
+                extra_json    TEXT,
                 numbers_json  TEXT NOT NULL,
                 is_favorite   INTEGER NOT NULL DEFAULT 0,
                 speed_dial    INTEGER,
@@ -158,6 +159,10 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
             // lo riceveranno al primo riallineamento invece di essere classificati
             // adesso da un'ipotesi fatta su dati incompleti.
             ("kind", "INTEGER NOT NULL DEFAULT 0"),
+
+            // I campi di testo della rubrica personale (§4.9 di
+            // docs/ANALISI-RUBRICA-PERSONALE.md). Vuota per tutte le altre voci.
+            ("extra_json", "TEXT"),
         ];
 
         foreach (var (column, type) in required)
@@ -373,13 +378,13 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
             INSERT INTO contacts (
                 id, first_name, last_name, display_name, phonetic_name, organization,
                 department, job_title, category, related_to, building, floor_name,
-                email, notes, numbers_json, is_favorite,
+                email, notes, extra_json, numbers_json, is_favorite,
                 speed_dial, is_vip, no_transfer, source, presence, kind, updated_at,
                 search_text, search_t9)
             VALUES (
                 $id, $first, $last, $display, $phonetic, $org,
                 $dept, $title, $category, $relatedTo, $building, $floor,
-                $email, $notes, $numbers, $fav,
+                $email, $notes, $extra, $numbers, $fav,
                 $speed, $vip, $noTransfer, $source, $presence, $kind, $updated,
                 $search, $t9)
             ON CONFLICT(id) DO UPDATE SET
@@ -388,7 +393,7 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
                 organization = $org, department = $dept, job_title = $title,
                 category = $category, related_to = $relatedTo,
                 building = $building, floor_name = $floor,
-                email = $email, notes = $notes, numbers_json = $numbers,
+                email = $email, notes = $notes, extra_json = $extra, numbers_json = $numbers,
                 source = $source, kind = $kind,
                 updated_at = $updated, search_text = $search, search_t9 = $t9
             """;
@@ -413,6 +418,8 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
         command.Parameters.AddWithValue("$floor", (object?)contact.Floor ?? DBNull.Value);
         command.Parameters.AddWithValue("$email", (object?)contact.Email ?? DBNull.Value);
         command.Parameters.AddWithValue("$notes", (object?)contact.Notes ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$extra", contact.ExtraFields.Count == 0 ? DBNull.Value : JsonSerializer.Serialize(contact.ExtraFields));
         command.Parameters.AddWithValue("$numbers", JsonSerializer.Serialize(contact.Numbers));
         command.Parameters.AddWithValue("$fav", contact.IsFavorite ? 1 : 0);
         command.Parameters.AddWithValue("$speed", (object?)contact.SpeedDialSlot ?? DBNull.Value);
@@ -788,6 +795,8 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
         {
             var numbersJson = reader.GetString(reader.GetOrdinal("numbers_json"));
             var numbers = JsonSerializer.Deserialize<List<PhoneNumber>>(numbersJson) ?? [];
+            var extraJson = GetNullableString(reader, "extra_json");
+            var extra = extraJson is null ? [] : JsonSerializer.Deserialize<List<ContactField>>(extraJson) ?? [];
 
             results.Add(new Contact
             {
@@ -805,6 +814,7 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
                 Floor = GetNullableString(reader, "floor_name"),
                 Email = GetNullableString(reader, "email"),
                 Notes = GetNullableString(reader, "notes"),
+                ExtraFields = extra,
                 Numbers = numbers,
                 IsFavorite = reader.GetInt32(reader.GetOrdinal("is_favorite")) == 1,
                 SpeedDialSlot = reader.IsDBNull(reader.GetOrdinal("speed_dial"))
@@ -854,6 +864,7 @@ public sealed class SqliteContactRepository : IContactRepository, IPersonalConta
             contact.Organization, contact.Department, contact.JobTitle,
             contact.Category, contact.RelatedTo, contact.Building, contact.Floor,
             contact.Notes, contact.KindSpeech,
+            string.Join(' ', contact.ExtraFields.Select(f => f.Value)),
             string.Join(' ', contact.Numbers.Select(n => n.Number)),
         };
 

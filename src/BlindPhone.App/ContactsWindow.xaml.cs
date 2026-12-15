@@ -8,6 +8,7 @@ using BlindPhone.Core.Accessibility;
 using BlindPhone.Core.Domain;
 using BlindPhone.Core.Services;
 using BlindPhone.Core.Speech;
+using BlindPhone.Infrastructure;
 using Microsoft.Extensions.Logging;
 
 namespace BlindPhone.App;
@@ -123,6 +124,7 @@ public partial class ContactsWindow : Window
     private readonly ILogger<ContactsWindow> _log;
     private readonly IPersonalContactBook _book;
     private readonly Func<PersonalContactWindow> _nuovaFinestraDelContatto;
+    private readonly SettingsService _settings;
 
     private readonly ObservableCollection<ContactRow> _results = [];
     private readonly DispatcherTimer _searchTimer;
@@ -140,6 +142,7 @@ public partial class ContactsWindow : Window
     /// <param name="logger">Log diagnostico.</param>
     /// <param name="book">Rubrica personale, per contare, modificare ed eliminare le sue voci.</param>
     /// <param name="nuovaFinestraDelContatto">Crea la finestra di un contatto personale.</param>
+    /// <param name="settings">Impostazioni, per l'ordine dei campi supplementari.</param>
     public ContactsWindow(
         IContactRepository contacts,
         CallSessionManager calls,
@@ -150,8 +153,10 @@ public partial class ContactsWindow : Window
         FinestreDeiMessaggi chats,
         ILogger<ContactsWindow> logger,
         IPersonalContactBook book,
-        Func<PersonalContactWindow> nuovaFinestraDelContatto)
+        Func<PersonalContactWindow> nuovaFinestraDelContatto,
+        SettingsService settings)
     {
+        _settings = settings;
         _chats = chats;
         _contacts = contacts;
         _calls = calls;
@@ -632,11 +637,12 @@ public partial class ContactsWindow : Window
     private async void OnTransferClick(object sender, RoutedEventArgs e)
         => await UseAsTransferDestinationAsync().ConfigureAwait(true);
 
-    private async Task CallSelectedAsync()
-    {
-        var contact = SelectedContact();
+    private Task CallSelectedAsync() => CallAsync(SelectedContact()?.PrimaryNumber);
 
-        if (contact?.PrimaryNumber is not { Length: > 0 } number)
+    /// <summary>Chiama un numero del contatto selezionato: il predefinito, o un campo numero dal menu.</summary>
+    private async Task CallAsync(string? numero)
+    {
+        if (numero is not { Length: > 0 } number)
         {
             _announcer.Announce(Announcement.CommandResponse(
                 "Il contatto selezionato non ha un numero", DateTimeOffset.Now));
@@ -649,7 +655,7 @@ public partial class ContactsWindow : Window
         // quello che serve in quel momento.
         if (_transfer.Phase == TransferPhase.EnteringDestination)
         {
-            await UseAsTransferDestinationAsync().ConfigureAwait(true);
+            await UseAsTransferDestinationAsync(number).ConfigureAwait(true);
             return;
         }
 
@@ -725,11 +731,11 @@ public partial class ContactsWindow : Window
             ? interno
             : contact.PrimaryNumber is { Length: > 0 } numero ? numero : null;
 
-    private async Task UseAsTransferDestinationAsync()
+    private async Task UseAsTransferDestinationAsync(string? numero = null)
     {
         var contact = SelectedContact();
 
-        if (contact?.PrimaryNumber is not { Length: > 0 } number)
+        if (contact is null || (numero ?? contact.PrimaryNumber) is not { Length: > 0 } number)
         {
             _announcer.Announce(Announcement.CommandResponse(
                 "Il contatto selezionato non ha un numero", DateTimeOffset.Now));
@@ -775,8 +781,9 @@ public partial class ContactsWindow : Window
             return;
         }
 
+        // Un campo numero della rubrica personale si presenta con il suo nome.
         var lines = contact.Numbers.Select(n =>
-            $"{DescribeNumberKind(n.Kind)}: {SpeechFormatter.Digits(n.Number)}");
+            $"{(string.IsNullOrWhiteSpace(n.Label) ? DescribeNumberKind(n.Kind) : n.Label)}: {SpeechFormatter.Digits(n.Number)}");
 
         _announcer.Announce(Announcement.CommandResponse(
             $"{contact.SpeechName}. {string.Join(". ", lines)}", DateTimeOffset.Now));
@@ -806,6 +813,14 @@ public partial class ContactsWindow : Window
         // abbinato all'importazione si sentiva solo con Control Invio.
         if (contact.OtherNumbers.Count > 0)
             parts.Add($"secondo numero {string.Join(", ", contact.OtherNumbers.Select(n => SpeechFormatter.Digits(n)))}");
+
+        // I campi supplementari dopo quelli di sempre, ognuno con il suo nome (D21).
+        foreach (var campo in CampiSupplementari(contact))
+        {
+            parts.Add(campo.Kind == PersonalFieldKind.Number
+                ? $"{campo.Name} {SpeechFormatter.Digits(campo.Value)}"
+                : $"{campo.Name}: {campo.Value}");
+        }
 
         if (DescribePresence(contact) is { Length: > 0 } stato) parts.Add(stato);
 
@@ -856,7 +871,44 @@ public partial class ContactsWindow : Window
                 return Task.CompletedTask;
             }),
             new($"_Elimina {nome} dalla rubrica personale", "Canc", DeleteSelectedAsync),
+
+            // Un campo di testo si copia e si rilegge, un campo numero si chiama (D24).
+            // Senza tasto di accesso: i nomi li sceglie l'operatore.
+            .. CampiSupplementari(contatto).Select(campo => campo.Kind == PersonalFieldKind.Number
+                ? new VoceDelMenu($"Chiama {nome}, {MenuDellInterno.Letterale(campo.Name)}", null, () => CallAsync(campo.Value))
+                : new VoceDelMenu($"Copia {MenuDellInterno.Letterale(campo.Name)}", null, () =>
+                {
+                    CopiaCampo(campo);
+                    return Task.CompletedTask;
+                })),
         ];
+    }
+
+    /// <summary>I campi supplementari compilati di un contatto, nell'ordine della sua finestra.</summary>
+    private IReadOnlyList<PersonalFieldValue> CampiSupplementari(Contact contatto)
+        =>
+        [
+            .. PersonalFields.FieldsOf(contatto, _settings.Current.Contacts.EffectivePersonalFields())
+                .Where(c => !string.IsNullOrWhiteSpace(c.Value)),
+        ];
+
+    private void CopiaCampo(PersonalFieldValue campo)
+    {
+        try
+        {
+            Clipboard.SetText(campo.Value);
+        }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Copia di un campo negli appunti non riuscita");
+            _announcer.Announce(Announcement.CommandResponse(
+                "Copia non riuscita: gli appunti sono occupati da un altro programma. Riprova fra un istante",
+                DateTimeOffset.Now));
+            _announcer.PlayEarcon(EarconKind.CommandRejected);
+            return;
+        }
+
+        _announcer.Announce(Announcement.CommandResponse($"Copiato {campo.Name}: {campo.Value}", DateTimeOffset.Now));
     }
 
     /// <summary>

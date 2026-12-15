@@ -75,6 +75,28 @@ public sealed record CsvColumnMapping
     /// <summary>Colonna del piano.</summary>
     public string? Floor { get; init; }
 
+    /// <summary>
+    /// Le colonne che diventano campi supplementari dei contatti personali (D22 di
+    /// docs/ANALISI-RUBRICA-PERSONALE.md).
+    /// </summary>
+    /// <remarks>
+    /// Le sceglie <see cref="ContactCsvExport.PersonalFieldColumns"/>, e solo per
+    /// un'importazione nella rubrica personale: nella rubrica dell'ente le colonne non
+    /// abbinate restano fuori, come sempre.
+    /// </remarks>
+    public IReadOnlyList<PersonalFieldColumn> PersonalFieldColumns { get; init; } = [];
+
+    /// <summary>I titoli delle colonne abbinate a un campo di sempre, strutturali comprese.</summary>
+    public IEnumerable<string> MappedColumns()
+        => new[]
+            {
+                FirstName, LastName, DisplayName, Extension, WorkPhone, MobilePhone, Email,
+                Organization, Department, JobTitle, PhoneticName, Category, Notes, RelatedTo,
+                Building, Floor, EntryKey, ShortCodeFlag, InactiveFlag, UpdatedAt,
+            }
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c!.Trim());
+
     // -----------------------------------------------------------------------
     // Colonne strutturali
     //
@@ -189,6 +211,12 @@ public sealed record CsvColumnMapping
             // mapperebbe una colonna a caso.
             if (string.IsNullOrEmpty(key)) continue;
             if (!seen.Add(key)) continue;
+
+            // «Telefono di casa (numero)» e' un campo numero della rubrica personale,
+            // scritto cosi' dall'esportazione (D22 di docs/ANALISI-RUBRICA-PERSONALE.md):
+            // non e' il telefono ne' l'interno di nessuno. Lasciata qui, il confronto per
+            // parole la prenderebbe per l'uno o per l'altro.
+            if (key.EndsWith(PersonalFields.NumberColumnSuffix.Trim(), StringComparison.Ordinal)) continue;
 
             columns.Add((key, Words(header!), header!));
         }
@@ -760,6 +788,24 @@ public sealed class CsvContactSource : IContactSource
         AddNumber(csv, _mapping.WorkPhone, PhoneNumberKind.Work, numbers, primary: numbers.Count == 0);
         AddNumber(csv, _mapping.MobilePhone, PhoneNumberKind.Mobile, numbers, primary: numbers.Count == 0);
 
+        // I campi supplementari della rubrica personale (D22). Un campo numero e' un
+        // recapito come gli altri, e da solo basta a tenere la riga.
+        var testi = new List<ContactField>();
+
+        foreach (var (colonna, campo) in _mapping.PersonalFieldColumns)
+        {
+            if (Read(csv, colonna) is not { } valore) continue;
+
+            if (campo.Kind == PersonalFieldKind.Number)
+            {
+                numbers.Add(new PhoneNumber(valore, PhoneNumberKind.Other, IsPrimary: numbers.Count == 0) { Label = campo.Name });
+            }
+            else
+            {
+                testi.Add(new ContactField(campo.Name, valore));
+            }
+        }
+
         if (numbers.Count == 0) return null;
 
         var firstName = Read(csv, _mapping.FirstName);
@@ -804,6 +850,7 @@ public sealed class CsvContactSource : IContactSource
             Building = Read(csv, _mapping.Building),
             Floor = Read(csv, _mapping.Floor),
             Notes = Read(csv, _mapping.Notes),
+            ExtraFields = testi,
             Numbers = numbers,
             Kind = kind,
             Source = shortCode ? ShortCodeSourceName : Name,
