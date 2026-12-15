@@ -60,6 +60,31 @@
       riazzera c'e' ancora: lo verifica TipoDiPayloadTests.
     -->
     <PackageReference Include="SIPSorcery" Version="10.0.21" />
+
+    <!--
+      LE DUE LIBRERIE CHE IL CODICE USA DA SE', ANCHE SE ARRIVEREBBERO CON SIPSORCERY.
+
+      Concentus e DnsClient sono dipendenze di SIPSorcery, ma qui non si usano solo
+      attraverso SIPSorcery: OpusVoiceCodec.cs chiama Concentus direttamente per
+      codificare e decodificare Opus, e SipServerResolver.cs interroga i record SRV e
+      NAPTR con DnsClient. Se arrivassero soltanto di riflesso, un aggiornamento di
+      SIPSorcery che le toglie o ne cambia la versione romperebbe la compilazione (o,
+      peggio, cambierebbe il codec in silenzio) senza che il diff lo spieghi: e' gia'
+      successo in piccolo con la 10.0.21, che ha tolto Makaretu.Dns.Multicast.
+
+      Le versioni sono quelle che SIPSorcery 10.0.21 risolveva gia': dichiararle non
+      cambia niente di quello che viene compilato e pubblicato. Se un giorno
+      SIPSorcery ne chiedera' una piu' alta, il ripristino lo dira' con NU1605, e la
+      versione qui si alza di proposito, con le prove del codec o della risoluzione
+      del centralino.
+
+      Per Concentus c'e' una ragione in piu': Opus e' un codec della conversazione,
+      non un dettaglio di SIPSorcery, e non deve dipendere dalla presenza di
+      SIPSorcery nel pacchetto. Con un motore SIP proprio, il giorno in cui SIPSorcery
+      uscisse dalla soluzione, Opus deve restare dov'e'.
+    -->
+    <PackageReference Include="Concentus" Version="2.2.2" />
+    <PackageReference Include="DnsClient" Version="1.8.0" />
   </ItemGroup>
 
   <ItemGroup>
