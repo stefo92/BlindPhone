@@ -293,6 +293,18 @@ corrisponde: interno entro la soglia degli interni, cellulare se in forma nazion
 comincia con 3, telefono negli altri casi. Un numero già presente in rubrica si salva lo
 stesso, e la conferma dice con quale nome si annunceranno le chiamate da quel numero.
 
+**Campi supplementari** (§4.9 dell'analisi). Dopo le note la finestra può avere campi
+dichiarati dall'operatore, ognuno con il suo nome, di testo o numero. Quelli che hanno
+tutti i contatti personali stanno in *Impostazioni → Rubrica*, *Campi della rubrica
+personale* (`Alt+U` per aggiungerne uno; `Canc` e `Alt+frecce` sull'elenco), salvati in
+`settings.json` alla voce `contacts.personalFields` e non portati dal pacchetto di
+configurazione. Quelli di un solo contatto si aggiungono dalla finestra con *Aggiungi un
+campo* (`Alt+U`), che propone i nomi già usati negli altri contatti; un campo svuotato
+non si salva. Un campo di testo entra nella ricerca e nella scheda `Ctrl+D`, e il menu
+contestuale lo copia negli appunti; un campo numero è un recapito con un nome: riconosce
+chi chiama, `Ctrl+Invio` lo dice con il suo nome, il menu contestuale lo chiama. Togliere
+un campo dall'elenco non cancella i valori, che restano nei contatti come campi propri.
+
 Nella rubrica l'ultima colonna, *Rubrica*, dice «personale» o «ente». Sulle righe
 personali il menu contestuale aggiunge *Aggiungi*, *Modifica* ed *Elimina* dopo *Chiama*
 e *Invia messaggio*; i pulsanti *Modifica* ed *Elimina* si accendono solo lì. Con il
@@ -303,6 +315,11 @@ rubrica* non le toccano. *Esporta la rubrica* offre *Solo i contatti personali*,
 salvataggio della rubrica personale; all'importazione, la casella *Aggiungi alla rubrica
 personale* (`Alt+A`) le rimette al loro posto senza doppioni, e si spunta da sola per un
 salvataggio personale. La colonna *Note* ora si rilegge, da qualunque file.
+
+L'esportazione scrive i campi supplementari una colonna per campo, dopo *Provenienza*; il
+titolo di un campo numero finisce con «(numero)». Importando nella rubrica personale, le
+colonne del file che non sono abbinate a un campo di sempre diventano campi, e l'analisi
+del file le elenca prima; nella rubrica dell'ente restano fuori, come sempre.
 
 ### Importazione
 

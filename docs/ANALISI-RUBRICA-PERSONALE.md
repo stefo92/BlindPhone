@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Versione** | 1.7 — 14 dicembre 2026: che cosa delle funzioni nuove arriva alle statistiche d'uso, e le due proprietà dell'avvio aggiunte dopo il rilascio (§4.8). Nella 1.6 rilasciate con la 1.0.29; V4 chiusa, perché sul centralino dell'utente le chiamate arrivano una alla volta, e la riga sulle due chiamate tolta dalle note di versione (§5.2). Nella 1.5 sviluppate la suoneria degli interni (§5.6) e la rubrica personale (§4.8). Nella 1.1 F2 non modifica più un contatto, perché in tutto il programma vuol dire *Rispondi* (§4.4); la modifica passa a Control E e la nuova D14 propone che F2 risponda anche dalla rubrica. Le decisioni sulla suoneria passano da D14–D17 a D15–D18. Nella 1.2 il menu contestuale della rubrica con *Aggiungi*, *Modifica* ed *Elimina*, solo sulle righe della rubrica personale (§4.4.1). Nella 1.3 le decisioni prese (§8): riscritti §4.2 e §4.6 per D2, §5.3–§5.5 per D17 e D18, file, prove e stima. Nella 1.4 lo sviluppo della suoneria, con i tasti di accesso scelti e le differenze dall'analisi (§5.6). Nella 1.5 lo sviluppo della rubrica personale, con le differenze dall'analisi (§4.8) |
+| **Versione** | 1.8 — 15 dicembre 2026: i campi supplementari della finestra *Nuovo contatto*, con le decisioni D19–D25 prese prima dello sviluppo e lo sviluppo (§4.9). Nella 1.7 che cosa delle funzioni nuove arriva alle statistiche d'uso, e le due proprietà dell'avvio aggiunte dopo il rilascio (§4.8). Nella 1.6 rilasciate con la 1.0.29; V4 chiusa, perché sul centralino dell'utente le chiamate arrivano una alla volta, e la riga sulle due chiamate tolta dalle note di versione (§5.2). Nella 1.5 sviluppate la suoneria degli interni (§5.6) e la rubrica personale (§4.8). Nella 1.1 F2 non modifica più un contatto, perché in tutto il programma vuol dire *Rispondi* (§4.4); la modifica passa a Control E e la nuova D14 propone che F2 risponda anche dalla rubrica. Le decisioni sulla suoneria passano da D14–D17 a D15–D18. Nella 1.2 il menu contestuale della rubrica con *Aggiungi*, *Modifica* ed *Elimina*, solo sulle righe della rubrica personale (§4.4.1). Nella 1.3 le decisioni prese (§8): riscritti §4.2 e §4.6 per D2, §5.3–§5.5 per D17 e D18, file, prove e stima. Nella 1.4 lo sviluppo della suoneria, con i tasti di accesso scelti e le differenze dall'analisi (§5.6). Nella 1.5 lo sviluppo della rubrica personale, con le differenze dall'analisi (§4.8) |
 | **Ambito** | 1) la rubrica personale: finestra *Nuovo contatto*, aggiunta dal campo di composizione e dalla rubrica (F6), modifica ed eliminazione, convivenza con la rubrica condivisa, esportazione e importazione; 2) due suonerie, una per gli interni e una per gli esterni |
 | **Richiesta** | Messaggio di un utente, la cui moglie usa BlindPhone da casa al posto del centralino da tavolo (§2), con le indicazioni del committente del 14 dicembre 2026 |
 | **Base di codice** | Ramo `suoneria`, commit `acec70b` (versione 1.0.28.1) |
-| **Stato delle decisioni** | Prese il 14 dicembre 2026 (§8): D1–D14 sulla rubrica, D15–D18 sulla suoneria. Le proposte, tranne D2, D17 e D18, dove è stata scelta l'alternativa |
+| **Stato delle decisioni** | Prese il 14 dicembre 2026 (§8): D1–D14 sulla rubrica, D15–D18 sulla suoneria. Le proposte, tranne D2, D17 e D18, dove è stata scelta l'alternativa. D19–D25 sui campi supplementari prese il 15 dicembre 2026 |
 | **Stato delle prove** | Suoneria: prove automatiche superate (§5.6), prova a mano con lo screen reader ancora da fare. Rubrica: prove automatiche superate (§4.8), prova a mano con lo screen reader ancora da fare; ciò che dipende dal centralino dell'utente o da una prova con lo screen reader è marcato **[DA VERIFICARE]** (§9) |
 
 ---
@@ -461,6 +461,96 @@ una chiamata che squilla (fuori dal centralino di produzione); le prove che spos
 fuoco (`FinestreSenzaProprietariaTests` e le altre), non lanciate. Rilasciata con la
 1.0.29.
 
+### 4.9 Campi supplementari
+
+Richiesta del committente del 15 dicembre 2026: nella finestra *Nuovo contatto*, campi in
+più dichiarati dall'utente. Le domande sono state fatte prima di toccare il codice, e le
+risposte sono D19–D25 (§8).
+
+**Due provenienze, un solo modo di comparire (D19).**
+
+- I **campi di tutti**: un elenco in Impostazioni, scheda Rubrica, nome e tipo. Ogni
+  contatto personale li ha tutti, sempre nello stesso ordine nella finestra, dopo
+  *Note*.
+- I **campi del contatto**: il pulsante *Aggiungi un campo* della finestra chiede nome,
+  tipo e valore, e propone i nomi già usati negli altri contatti. Il campo nuovo compare
+  sotto quelli di tutti, con il cursore dentro.
+
+Si salvano nel contatto, con il loro nome. È questo che fa valere D23: togliere un campo
+dall'elenco delle Impostazioni non tocca i contatti, che continuano a mostrarlo come
+campo proprio; rimetterlo nell'elenco con lo stesso nome lo riporta fra quelli di tutti.
+Un campo si toglie da un contatto svuotandolo: un campo vuoto non si salva.
+
+**Testo o numero (D20).** Un campo di testo è un'informazione da leggere. Un campo
+numero è un recapito come gli altri: si controlla con le stesse regole di interno,
+telefono e cellulare; basta da solo come «almeno un numero»; Control Invio lo dice con il
+suo nome fra gli altri recapiti, e il menu contestuale lo chiama; riconosce chi telefona.
+Nell'archivio è un recapito con un nome, quindi ricerca per numero, riconoscimento e
+doppioni funzionano senza una seconda strada.
+
+**Dove si vedono (D21, D24).** La ricerca della rubrica trova i valori. La scheda
+completa, Control D, li legge con il loro nome dopo i campi di sempre. Il menu
+contestuale ha una voce per campo: *Copia* per un campo di testo, che lo mette negli
+appunti e lo rilegge; *Chiama* per un campo numero.
+
+**Nei file (D22).** Una colonna per campo, con il nome del campo per titolo, dopo
+*Provenienza*: le colonne di sempre restano uguali e nello stesso ordine. Il titolo di un
+campo numero finisce con «(numero)», per esempio «Telefono di casa (numero)»: senza, un
+codice cliente fatto di cifre tornerebbe indietro come un recapito da chiamare.
+Importando nella rubrica personale, ogni colonna che non è abbinata a un campo di sempre
+diventa un campo del contatto: numero se il titolo finisce con «(numero)» o se è un
+campo numero dell'elenco, testo negli altri casi. L'analisi del file elenca queste
+colonne, così si sa prima che cosa entrerà. Le importazioni nella rubrica dell'ente non
+cambiano.
+
+**L'elenco è dell'operatore (D25).** Sta nel suo `settings.json`, sezione `contacts`,
+voce `personalFields`, e il pacchetto di configurazione non lo porta.
+
+**Scelte di sviluppo, senza domanda:**
+
+- i nomi sono unici nel contatto, senza distinguere maiuscole, e non possono essere
+  quelli dei campi di sempre, né finire con «(numero)»;
+- al massimo 15 campi nell'elenco e 10 per contatto: la finestra deve restare un
+  elenco che si percorre con Tab, non un modulo da scorrere;
+- i campi non hanno tasti di accesso, perché i loro nomi li sceglie l'operatore e
+  ruberebbero le lettere a quelli fissi: si raggiungono con Tab, e ognuno ha il suo nome
+  e il suo tipo letti dallo screen reader;
+- il registro non scrive né i nomi né i valori dei campi;
+- con la scheda Rubrica bloccata dall'amministratore l'elenco si legge ma non si cambia,
+  come il resto della scheda; i campi dei contatti restano modificabili, come i contatti
+  (D13);
+- una colonna il cui titolo finisce con «(numero)» non entra nel riconoscimento
+  automatico delle colonne: altrimenti «Telefono di casa (numero)» passava per il
+  telefono, o per l'interno in un file senza la colonna *Interno*.
+
+**Sviluppo** (ramo `campi-supplementari`).
+
+- *Archivio*: i campi di testo nella colonna nuova `extra_json`, aggiunta da sola agli
+  archivi esistenti; i campi numero fra i recapiti, con il loro nome (`PhoneNumber.Label`),
+  quindi nell'indice dei numeri del riconoscimento. Un recapito senza nome si scrive come
+  prima. Il testo di ricerca comprende i valori.
+- *Regole* in `PersonalFields` (Core): nomi, elenco ripulito, ordine dei campi nella
+  finestra, colonne dei file. Il controllo prima del salvataggio
+  (`PersonalContactForm.Check`) tratta i campi numero come interno, telefono e cellulare.
+- *Finestre*: `PersonalFieldWindow`, la domanda del nome, del tipo e del valore, comune
+  alle due strade; nella finestra del contatto i campi stanno in un riquadro che scorre
+  quando non c'entrano, con i pulsanti sempre in vista; nelle Impostazioni l'elenco con
+  *Aggiungi un campo* (Alt U), *Togli il campo*, *Sposta su* e *Sposta giù*, e Canc e Alt
+  con le frecce sull'elenco.
+- *Rubrica*: Control D legge i campi dopo i secondi numeri; Control Invio dice i campi
+  numero con il loro nome; i campi numero non sono più fra i «secondi numeri», detti una
+  volta sola.
+- *File*: `ContactCsvExport.FieldColumns`, `PersonalFieldColumns` e `HeadersOf`; la rubrica
+  cifrata passa dalla stessa strada.
+- *Prove*: `CampiSupplementariTests` (Core) e `CampiSupplementariArchivioTests` (Windows:
+  l'archivio cifrato vero, i file andata e ritorno, `settings.json`, il pacchetto
+  dell'ente, le finestre lette dal sorgente).
+
+**Ancora da fare:** la prova a mano con NVDA e JAWS — la finestra con i campi, la
+finestra *Aggiungi un campo* con la casella del nome che si scrive o si sceglie, l'elenco
+delle Impostazioni con Canc e Alt e le frecce, le voci del menu contestuale; le prove che
+spostano il fuoco, non lanciate.
+
 ---
 
 ## 5. La suoneria degli interni
@@ -722,6 +812,20 @@ riscritti di conseguenza.
 | **D12** | *Svuota la rubrica* (§4.7) | **Non tocca i personali**, e la conferma lo dice | Cancella tutto, come oggi | Minimo |
 | **D13** | Sezione Rubrica bloccata, postazioni condivise (§4.7) | **Personali sempre modificabili**; nessuna politica per spegnerli adesso | Il blocco della sezione blocca anche i personali | Minimo |
 | **D14** | Il tasto di *Rispondi* nella rubrica (§4.4) | **Con una chiamata che squilla, porta avanti la principale e risponde**; senza, non fa niente come oggi | Nella rubrica non fa niente, come oggi | Piccolo |
+
+### Campi supplementari
+
+Prese il 15 dicembre 2026, con due giri di domande prima dello sviluppo (§4.9).
+
+| # | Decisione | Scelta |
+|---|---|---|
+| **D19** | Chi dichiara i campi | **Tutte e due le strade**: l'elenco in Impostazioni, scheda Rubrica, dà i campi a tutti i contatti personali; dalla finestra se ne aggiungono al singolo contatto |
+| **D20** | Che cosa contiene un campo | **Testo o numero**, scelto da chi lo dichiara; un campo numero si chiama e riconosce chi telefona |
+| **D21** | Dove si vedono | **Ricerca della rubrica, scheda Control D e menu contestuale** |
+| **D22** | Esportazione e importazione | **Una colonna per campo**; le colonne sconosciute di un file importato nella rubrica personale diventano campi |
+| **D23** | Campo tolto dall'elenco | **I valori restano nel contatto**, come campi del contatto |
+| **D24** | Voce del menu contestuale | **Testo copia, numero chiama** |
+| **D25** | Pacchetto di configurazione | **No**: l'elenco è dell'operatore, e un pacchetto dell'ente non lo tocca |
 
 ### Suoneria degli interni
 

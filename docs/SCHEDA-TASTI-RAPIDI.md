@@ -211,6 +211,15 @@ I risultati sono una tabella: si leggono **una cella alla volta**.
 - Le stesse tre azioni stanno nel menu contestuale (tasto Applicazioni o Maiusc F10),
   solo sulle righe della rubrica personale. L'ultima colonna, «rubrica», dice
   «personale» o «ente»: quelli dell'ente non si modificano
+- Sui contatti con campi in più il menu contestuale ha una voce per campo: *Copia*
+  per un campo di testo, che lo mette negli appunti e lo rilegge; *Chiama* per un
+  campo numero. Control D legge i campi con il loro nome, Control Invio dice i campi
+  numero con il loro nome
+- Nella finestra del contatto: *Aggiungi un campo* — Alt U. I campi in più vengono
+  dopo le note e si raggiungono con Tab, senza tasti di accesso
+- Campi che hanno tutti i contatti personali: *Impostazioni → Rubrica*, *Campi della
+  rubrica personale*. *Aggiungi un campo* — Alt U; sull'elenco, Canc toglie il campo
+  scelto, Alt freccia su e Alt freccia giù lo spostano
 - Mentre squilla, il tasto di *Rispondi* (F2) risponde anche dalla rubrica: porta
   avanti la finestra principale e risponde lì
 

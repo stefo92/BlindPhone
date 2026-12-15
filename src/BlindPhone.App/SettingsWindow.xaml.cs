@@ -5805,6 +5805,13 @@ public partial class SettingsWindow : Window
         if (ReplaceExisting is null) return;
 
         ReplaceExisting.IsEnabled = !ImportsIntoPersonalBook;
+
+        // Spuntata a mano, si dice quali colonne diventeranno campi: l'analisi lo
+        // aveva detto per la rubrica dell'ente, dove non ne diventa nessuna.
+        if (!_allineandoLaRubricaPersonale && ImportsIntoPersonalBook && ConAvvisoDeiCampi() is { Length: > 0 } avviso)
+        {
+            Report("Le voci entreranno come contatti personali" + avviso);
+        }
     }
 
     /// <summary>
@@ -5818,7 +5825,9 @@ public partial class SettingsWindow : Window
     /// </remarks>
     private string AllineaLaRubricaPersonale(bool salvataggioPersonale)
     {
-        AddToPersonalBook.IsChecked = salvataggioPersonale;
+        _allineandoLaRubricaPersonale = true;
+        try { AddToPersonalBook.IsChecked = salvataggioPersonale; }
+        finally { _allineandoLaRubricaPersonale = false; }
 
         return salvataggioPersonale
             ? ". E' un salvataggio della rubrica personale: le voci entreranno come contatti personali"
@@ -5914,6 +5923,7 @@ public partial class SettingsWindow : Window
             }
 
             FillMappingCombos(layout.Columns, layout.Labels);
+            _csvColumns = layout.Columns;
 
             // Senza titoli non c'e' niente da riconoscere: i nomi delle colonne sono
             // posizioni, e l'abbinamento lo fa l'operatore.
@@ -5952,7 +5962,7 @@ public partial class SettingsWindow : Window
                 ? $"File analizzato: {layout.Columns.Count} colonne, senza riga dei titoli. "
                   + "Abbina le colonne per posizione: ognuna porta un esempio preso dalla prima riga"
                 : $"File analizzato: {layout.Columns.Count} colonne, {recognized} abbinate automaticamente"
-                  + $"{ShortCodeColumnNotice()}{personale}. Controlla l'anteprima prima di importare");
+                  + $"{ShortCodeColumnNotice()}{personale}{ConAvvisoDeiCampi()}. Controlla l'anteprima prima di importare");
         }
         catch (Exception ex)
         {
@@ -6031,6 +6041,7 @@ public partial class SettingsWindow : Window
         SelectByTag(ContactsSourceMode, Enum.IsDefined(settings.Mode) ? settings.Mode.ToString() : nameof(ContactsMode.LocalFile));
         CaricaDirectory(settings.Ldap);
         CaricaOutlook(settings.Outlook);
+        CaricaCampiPersonali(settings);
         MostraPannelloProvenienza(settings.Mode);
 
         var server = settings.SqlServer;
@@ -6105,7 +6116,183 @@ public partial class SettingsWindow : Window
             // quello che si salva e' quello che si vede a schermo.
             Ldap = CurrentLdapSettings(),
             Outlook = CurrentOutlookSettings(),
+
+            PersonalFields = [.. _campiPersonali],
         };
+    }
+
+    // -----------------------------------------------------------------------
+    // Campi della rubrica personale (D19-D25 di docs/ANALISI-RUBRICA-PERSONALE.md)
+    // -----------------------------------------------------------------------
+
+    /// <summary>I campi di tutti come stanno a schermo; si salvano con il resto della finestra.</summary>
+    private List<PersonalFieldDefinition> _campiPersonali = [];
+
+    private void CaricaCampiPersonali(ContactsSettings settings)
+    {
+        _campiPersonali = [.. settings.EffectivePersonalFields()];
+        MostraCampiPersonali(0, fuocoSullElenco: false);
+    }
+
+    private static string DescriviCampo(PersonalFieldDefinition campo)
+        => campo.Kind == PersonalFieldKind.Number ? $"{campo.Name}, numero" : $"{campo.Name}, testo";
+
+    /// <summary>Riscrive l'elenco a schermo e sceglie una voce.</summary>
+    /// <param name="scelta">La voce da scegliere.</param>
+    /// <param name="fuocoSullElenco">
+    /// Se riportarci il fuoco: spostando un campo con Alt e le frecce, la voce riscritta
+    /// deve restare quella su cui si sta.
+    /// </param>
+    private void MostraCampiPersonali(int scelta, bool fuocoSullElenco)
+    {
+        PersonalFieldsList.Items.Clear();
+
+        foreach (var campo in _campiPersonali)
+        {
+            PersonalFieldsList.Items.Add(new ListBoxItem { Content = DescriviCampo(campo) });
+        }
+
+        var indice = Math.Clamp(scelta, 0, Math.Max(0, _campiPersonali.Count - 1));
+
+        if (_campiPersonali.Count > 0) PersonalFieldsList.SelectedIndex = indice;
+
+        if (!fuocoSullElenco) return;
+
+        // Le voci appena scritte non sono ancora nell'albero visuale: il fuoco ci va
+        // appena ci sono. Con l'elenco vuoto resta sull'elenco, non sulla finestra.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (indice < PersonalFieldsList.Items.Count && PersonalFieldsList.Items[indice] is ListBoxItem voce)
+            {
+                voce.Focus();
+            }
+            else
+            {
+                PersonalFieldsList.Focus();
+            }
+        });
+    }
+
+    private async void OnAddPersonalFieldClick(object sender, RoutedEventArgs e)
+    {
+        if (_campiPersonali.Count >= PersonalFields.MaxDeclared)
+        {
+            Report($"L'elenco ha gia' {PersonalFields.MaxDeclared} campi, il massimo: togline uno prima di aggiungerne un altro");
+            return;
+        }
+
+        var nomi = _campiPersonali.Select(c => c.Name).ToList();
+        var proposti = (await NomiGiaUsatiAsync().ConfigureAwait(true))
+            .Where(p => !nomi.Contains(p.Name, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
+        var finestra = new PersonalFieldWindow(nomi, proposti, conValore: false, _announcer)
+        {
+            Owner = this,
+            Title = "Aggiungi un campo per tutti i contatti personali",
+        };
+
+        if (finestra.ShowDialog() != true || finestra.Field is not { } campo)
+        {
+            Report("Nessun campo aggiunto");
+            return;
+        }
+
+        _campiPersonali.Add(campo);
+        MostraCampiPersonali(_campiPersonali.Count - 1, fuocoSullElenco: false);
+
+        Report($"Campo {DescriviCampo(campo)} aggiunto in fondo all'elenco. Vale per tutti i contatti personali dopo il salvataggio delle impostazioni");
+    }
+
+    /// <summary>I nomi già usati nei contatti personali, da proporre.</summary>
+    private async Task<IReadOnlyList<PersonalFieldDefinition>> NomiGiaUsatiAsync()
+    {
+        if (_contacts is not IPersonalContactBook rubrica) return [];
+
+        try
+        {
+            var personali = await rubrica.GetPersonalAsync(CancellationToken.None).ConfigureAwait(true);
+            return PersonalFields.NamesInUse(personali);
+        }
+        catch (Exception ex)
+        {
+            // Proporre i nomi e' un aiuto: senza, il campo si scrive a mano.
+            _log.LogWarning(ex, "Lettura dei campi gia' usati nella rubrica personale non riuscita");
+            return [];
+        }
+    }
+
+    private void OnRemovePersonalFieldClick(object sender, RoutedEventArgs e) => TogliCampoPersonale(fuocoSullElenco: false);
+
+    private void TogliCampoPersonale(bool fuocoSullElenco)
+    {
+        if (CampoPersonaleScelto() is not { } indice) return;
+
+        var campo = _campiPersonali[indice];
+        _campiPersonali.RemoveAt(indice);
+        MostraCampiPersonali(indice, fuocoSullElenco);
+
+        Report($"Campo {campo.Name} tolto dall'elenco. I contatti che lo avevano compilato lo tengono come campo proprio. "
+               + "Vale dopo il salvataggio delle impostazioni");
+    }
+
+    private void OnMovePersonalFieldUpClick(object sender, RoutedEventArgs e) => SpostaCampoPersonale(-1, fuocoSullElenco: false);
+
+    private void OnMovePersonalFieldDownClick(object sender, RoutedEventArgs e) => SpostaCampoPersonale(+1, fuocoSullElenco: false);
+
+    private void SpostaCampoPersonale(int verso, bool fuocoSullElenco)
+    {
+        if (CampoPersonaleScelto() is not { } indice) return;
+
+        var arrivo = indice + verso;
+
+        if (arrivo < 0 || arrivo >= _campiPersonali.Count)
+        {
+            Report(verso < 0 ? "E' gia' il primo campo" : "E' gia' l'ultimo campo");
+            return;
+        }
+
+        var campo = _campiPersonali[indice];
+        _campiPersonali.RemoveAt(indice);
+        _campiPersonali.Insert(arrivo, campo);
+        MostraCampiPersonali(arrivo, fuocoSullElenco);
+
+        Report($"{campo.Name}, {arrivo + 1} di {_campiPersonali.Count}");
+    }
+
+    /// <summary>La posizione del campo scelto nell'elenco; se non ce n'è uno lo dice.</summary>
+    private int? CampoPersonaleScelto()
+    {
+        if (_campiPersonali.Count == 0)
+        {
+            Report("L'elenco dei campi e' vuoto");
+            return null;
+        }
+
+        if (PersonalFieldsList.SelectedIndex is var indice && indice >= 0 && indice < _campiPersonali.Count)
+        {
+            return indice;
+        }
+
+        Report("Scegli prima un campo dall'elenco");
+        return null;
+    }
+
+    /// <summary>Canc toglie il campo scelto; Alt e le frecce lo spostano, restando sull'elenco.</summary>
+    private void OnPersonalFieldsListKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            TogliCampoPersonale(fuocoSullElenco: true);
+            return;
+        }
+
+        if (e.Key == Key.System && Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey is Key.Up or Key.Down)
+        {
+            e.Handled = true;
+            SpostaCampoPersonale(e.SystemKey == Key.Up ? -1 : +1, fuocoSullElenco: true);
+        }
     }
 
     private void OnContactsModeChanged(object sender, SelectionChangedEventArgs e)
@@ -7251,10 +7438,69 @@ public partial class SettingsWindow : Window
     };
 
     private CsvContactSource BuildCsvSource(string path)
-        => new(path,
-               _isBlindPhoneExport ? ContactCsvExport.CompleteMapping(BuildMappingFromUi()) : BuildMappingFromUi(),
-               logger: _csvLogger,
-               hasHeaderRecord: CsvNoHeader.IsChecked != true);
+    {
+        var abbinamento = _isBlindPhoneExport ? ContactCsvExport.CompleteMapping(BuildMappingFromUi()) : BuildMappingFromUi();
+
+        return new(path,
+                   abbinamento with { PersonalFieldColumns = ColonneDeiCampi(abbinamento) },
+                   logger: _csvLogger,
+                   hasHeaderRecord: CsvNoHeader.IsChecked != true);
+    }
+
+    // -----------------------------------------------------------------------
+    // Colonne che diventano campi della rubrica personale (D22)
+    // -----------------------------------------------------------------------
+
+    /// <summary>I titoli delle colonne del file analizzato.</summary>
+    private IReadOnlyList<string>? _csvColumns;
+
+    /// <summary>La casella della rubrica personale si sta spuntando dal codice, non dall'operatore.</summary>
+    private bool _allineandoLaRubricaPersonale;
+
+    /// <summary>L'elenco dei campi da dare all'importazione, solo se va nella rubrica personale.</summary>
+    private IReadOnlyList<PersonalFieldDefinition>? CampiPerLImportazione()
+        => ImportsIntoPersonalBook ? [.. _campiPersonali] : null;
+
+    /// <summary>
+    /// Le colonne del file che, importate nella rubrica personale, diventano campi; nessuna
+    /// per la rubrica dell'ente e per un file senza riga dei titoli.
+    /// </summary>
+    private IReadOnlyList<PersonalFieldColumn> ColonneDeiCampi(CsvColumnMapping abbinamento)
+    {
+        if (CampiPerLImportazione() is not { } campi) return [];
+
+        if (CurrentImport == ImportKind.Encrypted)
+        {
+            return _encryptedCsv is { } csv
+                ? ContactCsvExport.PersonalFieldColumns(
+                    ContactCsvExport.HeadersOf(() => new MemoryStream(csv, writable: false)),
+                    ContactCsvExport.ReadMapping,
+                    campi)
+                : [];
+        }
+
+        if (CsvNoHeader.IsChecked == true || _csvColumns is not { } colonne) return [];
+
+        return ContactCsvExport.PersonalFieldColumns(colonne, abbinamento, campi);
+    }
+
+    /// <summary>
+    /// Che cosa dire delle colonne che diventeranno campi: prima di importare si deve
+    /// sapere che cosa entrerà, non scoprirlo aprendo un contatto. Vuoto se non ce ne sono.
+    /// </summary>
+    private string ConAvvisoDeiCampi()
+    {
+        var abbinamento = _isBlindPhoneExport ? ContactCsvExport.CompleteMapping(BuildMappingFromUi()) : BuildMappingFromUi();
+        var nomi = ColonneDeiCampi(abbinamento).Select(c => c.Column.Trim()).ToList();
+
+        return nomi.Count switch
+        {
+            0 => string.Empty,
+            1 => $". La colonna {nomi[0]} diventera' un campo dei contatti personali",
+            _ => $". Le colonne {string.Join(", ", nomi.Take(nomi.Count - 1))} e {nomi[^1]} "
+                 + "diventeranno campi dei contatti personali",
+        };
+    }
 
     /// <summary>
     /// Mostra le prime voci come verrebbero importate.
@@ -7637,7 +7883,7 @@ public partial class SettingsWindow : Window
                 return null;
             }
 
-            return ContactExport.EncryptedSource(_encryptedCsv, _encryptedPath, _csvLogger);
+            return ContactExport.EncryptedSource(_encryptedCsv, _encryptedPath, _csvLogger, CampiPerLImportazione());
         }
 
         var path = CsvPath.Text.Trim();
@@ -7736,10 +7982,10 @@ public partial class SettingsWindow : Window
         var personale = AllineaLaRubricaPersonale(
             ContactCsvExport.IsPersonalBookExport(() => new MemoryStream(csv, writable: false)));
 
-        var sorgente = ContactExport.EncryptedSource(csv, path, _csvLogger);
+        var sorgente = ContactExport.EncryptedSource(csv, path, _csvLogger, CampiPerLImportazione());
         await RefreshPreviewAsync((righe, token) => sorgente.PreviewAsync(righe, token)).ConfigureAwait(true);
 
-        Report($"Rubrica cifrata aperta{personale}. Controlla l'anteprima prima di importare");
+        Report($"Rubrica cifrata aperta{personale}{ConAvvisoDeiCampi()}. Controlla l'anteprima prima di importare");
     }
 
     /// <summary>Azzera e dimentica il contenuto in chiaro della rubrica cifrata aperta.</summary>
@@ -7880,8 +8126,10 @@ public partial class SettingsWindow : Window
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 
+            var campi = _campiPersonali.ToList();
+
             var esito = await Task.Run(
-                () => ContactExport.ExportAsync(_contacts, percorso, scelta.Password, timeout.Token, soloPersonali),
+                () => ContactExport.ExportAsync(_contacts, percorso, scelta.Password, timeout.Token, soloPersonali, campi),
                 timeout.Token).ConfigureAwait(true);
 
             _log.LogInformation(

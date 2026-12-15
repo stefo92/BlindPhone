@@ -1,0 +1,109 @@
+<!--
+    UN CAMPO SUPPLEMENTARE DELLA RUBRICA PERSONALE (docs/ANALISI-RUBRICA-PERSONALE.md, §4.9).
+
+    La stessa finestra per le due strade di D19: dalle Impostazioni, scheda Rubrica, chiede
+    nome e tipo di un campo che avranno tutti i contatti personali; dalla finestra del
+    contatto chiede anche il valore, per un campo del solo contatto.
+
+    IL NOME SI SCRIVE O SI SCEGLIE. La casella propone i nomi gia' usati negli altri
+    contatti: scegliendone uno, il tipo si mette da se' come quello. Un nome scritto a
+    mano che ne ricalca uno con maiuscole diverse prende la forma gia' usata, cosi' la
+    ricerca e le colonne dei file non si sdoppiano.
+
+    MODALE, CON PROPRIETARIA. A differenza della finestra del contatto, qui la domanda si
+    risponde in un attimo: modale come la richiesta della password della rubrica cifrata.
+
+    Tasti di accesso: N nome, T tipo, V valore, A aggiungi, L annulla.
+-->
+<Window x:Class="BlindPhone.App.PersonalFieldWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Aggiungi un campo"
+        Width="560"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource SurfaceBrush}">
+
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Grid.ColumnSpan="2"
+                   x:Name="IntroText"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,12"
+                   Text="" />
+
+        <Label Grid.Row="1" Grid.Column="0"
+               Target="{Binding ElementName=NameBox}"
+               VerticalAlignment="Center" Margin="0,4,12,4"
+               Content="_Nome del campo" />
+        <ComboBox Grid.Row="1" Grid.Column="1"
+                  x:Name="NameBox"
+                  IsEditable="True"
+                  IsTextSearchEnabled="True"
+                  MinHeight="34" Margin="0,4,0,4"
+                  AutomationProperties.Name="Nome del campo"
+                  AutomationProperties.HelpText="Per esempio Codice cliente, o Telefono di casa. Alt freccia giu' apre i nomi gia' usati negli altri contatti."
+                  SelectionChanged="OnNameChosen" />
+
+        <Label Grid.Row="2" Grid.Column="0"
+               Target="{Binding ElementName=KindBox}"
+               VerticalAlignment="Center" Margin="0,4,12,4"
+               Content="_Tipo" />
+        <ComboBox Grid.Row="2" Grid.Column="1"
+                  x:Name="KindBox"
+                  SelectedIndex="0"
+                  MinHeight="34" Margin="0,4,0,4"
+                  AutomationProperties.Name="Tipo del campo"
+                  AutomationProperties.HelpText="Un testo si legge, si cerca e si copia. Un numero si chiama con Control Invio dalla rubrica e riconosce chi telefona.">
+            <ComboBoxItem Tag="Text" Content="Testo da leggere" />
+            <ComboBoxItem Tag="Number" Content="Numero da chiamare" />
+        </ComboBox>
+
+        <Label Grid.Row="3" Grid.Column="0"
+               x:Name="ValueLabel"
+               Target="{Binding ElementName=ValueBox}"
+               VerticalAlignment="Center" Margin="0,4,12,4"
+               Content="_Valore" />
+        <TextBox Grid.Row="3" Grid.Column="1"
+                 x:Name="ValueBox"
+                 MinHeight="34" Padding="6" Margin="0,4,0,4"
+                 AutomationProperties.Name="Valore del campo"
+                 AutomationProperties.HelpText="Si puo' lasciare vuoto e scrivere dopo, nella finestra del contatto." />
+
+        <StackPanel Grid.Row="4" Grid.ColumnSpan="2">
+            <TextBlock x:Name="StatusText"
+                       Margin="0,10,0,0"
+                       TextWrapping="Wrap"
+                       Text=""
+                       AutomationProperties.LiveSetting="Assertive"
+                       AutomationProperties.Name="Esito" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="5" Grid.ColumnSpan="2"
+                    Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="AddButton" Content="_Aggiungi"
+                    MinWidth="140" Margin="0,0,8,0"
+                    IsDefault="True"
+                    AutomationProperties.Name="Aggiungi il campo"
+                    Click="OnAddClick" />
+            <Button x:Name="CancelButton" Content="Annu_lla" IsCancel="True"
+                    MinWidth="120"
+                    AutomationProperties.Name="Chiudi senza aggiungere il campo"
+                    Click="OnCancelClick" />
+        </StackPanel>
+    </Grid>
+</Window>
