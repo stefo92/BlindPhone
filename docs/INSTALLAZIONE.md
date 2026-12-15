@@ -11,19 +11,39 @@ eseguito, e come distribuirlo su più postazioni.
 powershell -ExecutionPolicy Bypass -File tools\crea-installatore.ps1
 ```
 
-Servono l'SDK .NET 10 e WiX 5, che si installa una volta sola:
+Servono l'SDK .NET 10 e WiX 7.0.1, che si installa una volta sola:
 
 ```powershell
-dotnet tool install --global wix --version 5.*
+dotnet tool install --global wix --version 7.0.1
+```
+
+Chi ha ancora la 5 usa invece:
+
+```powershell
+dotnet tool update --global wix --version 7.0.1
 ```
 
 ```powershell
-wix extension add -g WixToolset.UI.wixext/5.0.2
+wix extension add -g -acceptEula wix7 WixToolset.UI.wixext/7.0.1
 ```
 
 ```powershell
-wix extension add -g WixToolset.Util.wixext/5.0.2
+wix extension add -g -acceptEula wix7 WixToolset.Util.wixext/7.0.1
 ```
+
+**WiX 7 ha una quota di manutenzione, e `-acceptEula wix7` ne accetta i termini.**
+Dalla serie 6 i pacchetti binari di WiX hanno una quota (Open Source Maintenance
+Fee) per chi li usa e genera ricavi, e la 7 non esegue nessun comando, nemmeno
+l'elenco delle estensioni, finché i termini non sono accettati: senza, si ferma con
+l'errore `WIX7015`. Lo script li accetta da solo, passando `-acceptEula wix7` a
+ogni comando di WiX che lancia, e lo scrive a video: **chi lo esegue accetta i
+termini**, per sé o per il proprio ente. Che cosa dicono, a chi si applicano e che
+cosa si fa se non si vogliono accettare sta in [ANALISI-WIX.md](ANALISI-WIX.md).
+
+Le estensioni 5.0.2, se ci sono, possono restare dove sono: le due versioni
+convivono nella cache. Lo script nomina sempre la versione di ciascuna estensione
+(`WixToolset.UI.wixext/7.0.1`) perché, senza, WiX sceglie la più alta fra quelle
+installate e un tool 5 non troverebbe più le sue.
 
 Lo script pubblica l'applicazione in `artifacts\pubblicazione-<architettura>` e
 scrive il pacchetto in `dist\BlindPhone-<versione>-<architettura>.msi`. Circa
