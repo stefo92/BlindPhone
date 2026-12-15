@@ -135,9 +135,9 @@ public static class EncryptedSqlite
     /// </para>
     /// <para>
     /// Quella verifica è stata fatta con il motore della 1.0.20. Con SQLite3MC 2.7.1
-    /// la prova sulla chiave sbagliata passa anche senza la chiamata, che resta lo
-    /// stesso: costa niente, e se il comportamento tornasse il prezzo sarebbe la
-    /// rubrica di una postazione.
+    /// e con la 2.8.0 la prova sulla chiave sbagliata passa anche senza la chiamata,
+    /// che resta lo stesso: costa niente, e se il comportamento tornasse il prezzo
+    /// sarebbe la rubrica di una postazione.
     /// </para>
     /// <para>
     /// Forzare la garbage collection è una cosa che di norma non si fa. Qui il codice
