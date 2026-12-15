@@ -432,7 +432,7 @@ Nessun tasto del tastierino dedicato (§12 D8). `Maiusc F4` funziona anche in mo
 | [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) | §8 e §12: rimando a questo documento e stima corretta; §13: verifiche V1–V13 |
 | [ANALISI-BLINDPHONE.md](ANALISI-BLINDPHONE.md) | §16.2 S3: rimando |
 | [docs/INSTALLAZIONE.md](INSTALLAZIONE.md) | Configurazione degli intervalli per postazione e requisiti sul centralino (destinazione alla scadenza = iniziatore) |
-| `dist/` | Note di rilascio della versione che porta la funzione |
+| Nota di versione (`dist\`, poi la GitHub Release) | Novità della versione che porta la funzione |
 
 ---
 

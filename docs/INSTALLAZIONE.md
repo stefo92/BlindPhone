@@ -1111,6 +1111,28 @@ Se manca il `.sig`, le postazioni rifiutano l'aggiornamento e lo annunciano. Per
 una prova locale `-SaltaFirma` costruisce un pacchetto non firmato, che si installa
 a mano ma non si distribuisce.
 
+`dist\` è fuori dal controllo di versione: Git la ignora per intero, e una copia
+appena clonata non ce l'ha. Note e firme di ogni versione pubblicata sono allegate alla
+sua [GitHub Release](https://github.com/stefo92/BlindPhone/releases), con il tag uguale
+alla versione; quelle delle versioni senza un commit di origine, dalla 1.0.1 alla 1.0.9,
+la 1.0.21 e la 1.0.21.1, stanno nella Release `archivio-note`. La nota di una versione
+nuova si scrive partendo da quella precedente, che si scarica da lì:
+
+```powershell
+gh release download 1.0.28.1 --pattern *.txt --dir dist
+```
+
+Pubblicato su GitHub il commit «Versione …», le note e le firme di entrambe le
+architetture vanno nella Release della versione, con il tag su quel commit:
+
+```powershell
+gh release create 1.0.29 --target (git rev-parse HEAD) --title "BlindPhone 1.0.29 beta" --notes-file novita.md dist\BlindPhone-1.0.29-x64.txt dist\BlindPhone-1.0.29-x64.msi.sig dist\BlindPhone-1.0.29-arm64.txt dist\BlindPhone-1.0.29-arm64.msi.sig
+```
+
+`novita.md` è il testo della Release: le righe della versione, le stesse che vanno nel
+CHANGELOG. Il pacchetto `.msi` non si allega: sta sul portale e, come via di ritorno,
+nella `dist\` della macchina di build.
+
 Le righe della sezione «Novita' introdotte da questa versione» della nota vanno
 anche in cima a [CHANGELOG.md](../CHANGELOG.md), sotto un titolo con la versione e
 la data: è la cronologia di tutte le versioni in un solo file.

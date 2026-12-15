@@ -4,7 +4,8 @@
 
 .DESCRIPTION
     Fa due cose in sequenza: pubblica l'applicazione in una cartella e ne ricava
-    un pacchetto .msi. Il risultato finisce in dist\.
+    un pacchetto .msi. Il risultato finisce in dist\, che Git ignora: note e
+    firme delle versioni pubblicate stanno nelle loro GitHub Releases.
 
     PREREQUISITI
       - SDK .NET 10
@@ -519,6 +520,10 @@ if (Test-Path $fileNote) {
     $righe = @(Get-Content $fileNote | Where-Object { $_ -notmatch '^\s*SHA256\s*:' })
 }
 else {
+    # dist\ e' fuori dal controllo di versione: in una copia appena clonata la
+    # nota non c'e'. Quella della versione precedente, da cui parte la nuova, si
+    # scarica dalla sua GitHub Release.
+    Write-Warning ("Manca {0}: la creo senza novita'. La nota della versione precedente si scarica dalla sua GitHub Release (docs\INSTALLAZIONE.md, sezione 10)." -f [System.IO.Path]::GetFileName($fileNote))
     $righe = @(
         "# Novita' della versione $etichetta. Una riga per novita'.",
         "# Le righe che cominciano con # non compaiono a schermo.",
@@ -544,6 +549,8 @@ if ($fileFirma) {
 else {
     Write-Warning "Manca il .sig: le postazioni rifiuteranno questo aggiornamento."
 }
+Write-Host "Nota e firma vanno anche nella GitHub Release della versione: dist\ e' fuori"
+Write-Host "dal controllo di versione (docs\INSTALLAZIONE.md, sezione 10)."
 Write-Host ""
 Write-Host "Installazione senza interazione:  msiexec /i `"$pacchetto`" /qn"
 Write-Host "Senza collegamento sul desktop:   msiexec /i `"$pacchetto`" /qn DESKTOP=0"
