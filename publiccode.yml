@@ -15,8 +15,8 @@ name: BlindPhone
 url: "https://github.com/stefo92/BlindPhone"
 landingURL: "https://github.com/stefo92/BlindPhone"
 
-softwareVersion: "1.0.16"
-releaseDate: 2026-10-13
+softwareVersion: "1.0.29"
+releaseDate: 2026-12-14
 
 developmentStatus: beta
 softwareType: "standalone/desktop"
