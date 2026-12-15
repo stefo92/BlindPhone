@@ -125,6 +125,12 @@ public static class HotkeyCommandCatalog
         new(HotkeyCommand.OpenCallHistory, HotkeyCategory.Navigation, "Apri le ultime chiamate",
             "Apre l'elenco delle chiamate ricevute ed effettuate."),
 
+        new(HotkeyCommand.AddPersonalContact, HotkeyCategory.Navigation, "Aggiungi alla rubrica",
+            "Apre la finestra Nuovo contatto della rubrica personale. Ci scrive gia' il numero del campo di "
+            + "composizione; con il campo vuoto, quello di chi e' in linea o della chiamata piu' vicina, come la "
+            + "copia del numero del chiamante. Il numero va nel campo interno, cellulare o telefono secondo "
+            + "com'e' fatto, e si puo' spostare."),
+
         new(HotkeyCommand.OpenMessages, HotkeyCategory.Navigation, "Messaggi ai colleghi",
             "Apre la conversazione a messaggi con il collega evidenziato nell'elenco dei colleghi o con "
             + "l'interno scritto nel campo di composizione. Senza nessuno davanti apre l'elenco delle "

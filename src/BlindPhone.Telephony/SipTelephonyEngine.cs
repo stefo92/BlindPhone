@@ -4241,8 +4241,15 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
 
     private string NextCallId() => $"call-{Interlocked.Increment(ref _callCounter)}";
 
-    private bool IsLikelyInternal(string? number)
-        => !string.IsNullOrWhiteSpace(number) && number.Length <= 5 && number.All(char.IsAsciiDigit);
+    /// <summary>Se il chiamante sembra un interno, con la soglia di partenza.</summary>
+    /// <remarks>
+    /// Il motore non conosce la soglia della scheda Chiamate: la regola è quella di
+    /// tutto il programma (<see cref="InternalNumbers"/>), e il gestore delle chiamate
+    /// la applica di nuovo con la soglia configurata appena la chiamata arriva. Quello
+    /// di qui vale solo per chi ascolta il motore senza passare dal gestore.
+    /// </remarks>
+    private static bool IsLikelyInternal(string? number)
+        => InternalNumbers.IsInternal(number, InternalNumbers.DefaultMaxLength);
 
     /// <summary>
     /// Aggiorna lo stato della registrazione e lo notifica, se è cambiato davvero.

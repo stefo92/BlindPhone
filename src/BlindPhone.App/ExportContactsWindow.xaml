@@ -35,6 +35,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0"
@@ -45,7 +46,36 @@
                    Text=""
                    AutomationProperties.Name="Rubrica da esportare" />
 
+        <!--
+            CHE COSA ESPORTARE, solo se la rubrica ha anche contatti personali e non
+            soltanto quelli (D10 di docs/ANALISI-RUBRICA-PERSONALE.md). Solo i personali
+            e' il salvataggio della propria rubrica: quella dell'ente torna con il
+            riallineamento, quella personale solo da un file. Viene prima della forma
+            perche' la decide: il riepilogo dice quante voci finiranno nel file.
+        -->
         <GroupBox Grid.Row="1"
+                  x:Name="ScopeGroup"
+                  Header="Che cosa esportare"
+                  Padding="10"
+                  Margin="0,0,0,12"
+                  Visibility="Collapsed"
+                  AutomationProperties.Name="Che cosa esportare">
+            <StackPanel>
+                <RadioButton x:Name="AllOption"
+                             GroupName="ExportScope"
+                             IsChecked="True"
+                             Content="_Tutta la rubrica"
+                             Checked="OnOptionChanged" />
+                <RadioButton x:Name="PersonalOption"
+                             GroupName="ExportScope"
+                             Margin="0,6,0,0"
+                             Content="_Solo i contatti personali"
+                             AutomationProperties.HelpText="Il salvataggio della tua rubrica personale: si reimporta da Impostazioni, scheda Rubrica, con la casella Aggiungi alla rubrica personale."
+                             Checked="OnOptionChanged" />
+            </StackPanel>
+        </GroupBox>
+
+        <GroupBox Grid.Row="2"
                   Header="Come salvare il file"
                   Padding="10"
                   AutomationProperties.Name="Forma del file">
@@ -75,7 +105,7 @@
             </StackPanel>
         </GroupBox>
 
-        <StackPanel Grid.Row="2" x:Name="PasswordPanel" Margin="0,12,0,0">
+        <StackPanel Grid.Row="3" x:Name="PasswordPanel" Margin="0,12,0,0">
             <Label Target="{Binding ElementName=PasswordText}" Content="_Password del file" Padding="0,0,0,4" />
             <TextBox x:Name="PasswordText"
                      FontSize="20"
@@ -95,7 +125,7 @@
             </StackPanel>
         </StackPanel>
 
-        <TextBlock Grid.Row="3"
+        <TextBlock Grid.Row="4"
                    x:Name="EffectText"
                    Margin="0,12,0,0"
                    TextWrapping="Wrap"
@@ -103,7 +133,7 @@
                    AutomationProperties.Name="Effetto della scelta"
                    AutomationProperties.LiveSetting="Assertive" />
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="ExportButton" Content="_Esporta..." IsDefault="True" Margin="0,0,8,0" MinWidth="120"
                     AutomationProperties.Name="Esporta e scegli dove salvare il file"
                     Click="OnExportClick" />

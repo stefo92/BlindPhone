@@ -59,6 +59,7 @@ public static class EarconSwitch
     /// </remarks>
     public static bool IsEssential(EarconKind kind) => kind is
         EarconKind.IncomingCall
+        or EarconKind.IncomingInternalCall
         or EarconKind.RemoteRinging
         or EarconKind.LineBusy
         or EarconKind.LineUnavailable

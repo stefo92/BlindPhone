@@ -166,6 +166,9 @@ sola delle due linee senza che si possa dire quale.
 - Riepilogo completo dello stato — Locale: Control F5 — Globale: Control Alt F5
 - Durata della chiamata corrente — Locale: Control T
 - Qualità della linea — Locale: Control Q
+- Aggiungi alla rubrica — Locale: Control N. Apre la finestra *Nuovo contatto* della
+  rubrica personale con il numero già scritto: quello del campo di composizione, o con
+  il campo vuoto quello che copierebbe Alt C
 - Copia il numero del chiamante negli appunti — Locale: Alt C. Copia il numero di chi è
   in linea e lo rilegge cifra per cifra; se non c'è nessuno in linea, quello di chi sta
   chiamando, di chi stai chiamando, della chiamata in attesa più recente o, dopo aver
@@ -201,7 +204,27 @@ I risultati sono una tabella: si leggono **una cella alla volta**.
 - Usa come destinazione del trasferimento in corso — F9
 - Dettagli completi del contatto — Control D
 - Aggiungi o togli dai preferiti — Control F
-- Modifica contatto locale — F2
+- Nuovo contatto della rubrica personale — Control N, da qualunque punto della rubrica;
+  se stavi cercando un numero, il numero è già scritto
+- Modifica contatto personale — Control E
+- Elimina contatto personale — Canc, dopo una conferma con *No* già scelto
+- Le stesse tre azioni stanno nel menu contestuale (tasto Applicazioni o Maiusc F10),
+  solo sulle righe della rubrica personale. L'ultima colonna, «rubrica», dice
+  «personale» o «ente»: quelli dell'ente non si modificano
+- Sui contatti con campi in più il menu contestuale ha una voce per campo: *Copia*
+  per un campo di testo, che lo mette negli appunti e lo rilegge; *Chiama* per un
+  campo numero. Control D legge i campi con il loro nome, Control Invio dice i campi
+  numero con il loro nome
+- Nella finestra del contatto: *Aggiungi un campo* — Alt U. I campi in più vengono
+  dopo le note e si raggiungono con Tab, senza tasti di accesso
+- Campi che hanno tutti i contatti personali: *Impostazioni → Rubrica*, *Campi della
+  rubrica personale*. *Aggiungi un campo* — Alt U; sull'elenco, Canc toglie il campo
+  scelto, Alt freccia su e Alt freccia giù lo spostano
+- Mentre squilla, il tasto di *Rispondi* (F2) risponde anche dalla rubrica: porta
+  avanti la finestra principale e risponde lì
+
+Control E e Canc sono tasti fissi della finestra, come Invio, F9 e Control D. Non F2,
+che in BlindPhone vuol dire *Rispondi* (docs/ANALISI-RUBRICA-PERSONALE.md, §4.4).
 
 ## 8. Ultime chiamate
 
@@ -217,6 +240,7 @@ non lascia nessun'altra traccia che tu possa sentire.
 
 - Richiama il numero della riga — Invio
 - Usa quella riga come destinazione del trasferimento in corso — F9
+- Aggiungi il numero della riga alla rubrica personale — Control N
 - Passa da un pannello all'altro — Control Tab, Control Maiusc Tab
 - Guida sull'elenco — F1
 - Chiudi l'elenco — ESC

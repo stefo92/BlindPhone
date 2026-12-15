@@ -2162,21 +2162,11 @@ public sealed class TransferOrchestrator : IAsyncDisposable
     /// Determina se un numero è un interno del centralino.
     /// </summary>
     /// <remarks>
-    /// Regola volutamente semplice, basata sulla lunghezza. È sufficiente per la
-    /// numerazione interna tipica di una PA italiana e non richiede configurazione
-    /// aggiuntiva; se un'installazione avesse un piano di numerazione anomalo, il
-    /// criterio va spostato nelle impostazioni insieme alle regole di
-    /// normalizzazione dei numeri.
+    /// La regola è quella di tutto il programma, con la soglia della scheda Chiamate
+    /// letta adesso: vedi <see cref="InternalNumbers"/>.
     /// </remarks>
     private bool IsInternalNumber(string number)
-    {
-        if (string.IsNullOrWhiteSpace(number)) return false;
-
-        var digits = number.Count(char.IsAsciiDigit);
-        return digits > 0
-               && digits <= Options.MaxInternalNumberLength
-               && !number.StartsWith('+');
-    }
+        => InternalNumbers.IsInternal(number, Options.MaxInternalNumberLength);
 
     /// <summary>
     /// La destinazione come si pronuncia in ogni annuncio del trasferimento: il nome

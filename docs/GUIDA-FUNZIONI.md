@@ -253,6 +253,9 @@ che si ripete centinaia di volte al giorno.
 | `Ctrl+Invio` | Legge tutti i recapiti del contatto |
 | `F9` | Usa come destinazione del trasferimento in corso |
 | `Ctrl+D` | Legge la scheda completa |
+| `Ctrl+N` | Nuovo contatto della rubrica personale |
+| `Ctrl+E` | Modifica il contatto, se è personale |
+| `Canc` | Elimina il contatto personale, dopo una conferma |
 | `ESC` | Chiude |
 
 Il testo già digitato nel campo di composizione viene portato dentro come ricerca
@@ -266,6 +269,57 @@ risultato la voce lo nomina direttamente invece di dire «1 risultato».
 
 Con un trasferimento in corso il comportamento cambia: `Invio` non chiama ma imposta
 la destinazione, perché chiamare creerebbe una terza linea e confonderebbe lo stato.
+
+### Rubrica personale
+
+Accanto alla rubrica dell'ente l'operatore tiene i propri contatti, nello stesso
+archivio cifrato con la provenienza «Rubrica personale». Si cercano insieme agli altri,
+**vengono per primi** nei risultati e nel riconoscimento del chiamante, e solo loro si
+modificano e si eliminano: quelli dell'ente li riscrive il prossimo riallineamento.
+L'analisi e le decisioni sono in [ANALISI-RUBRICA-PERSONALE.md](ANALISI-RUBRICA-PERSONALE.md).
+
+| Da dove | Tasto | Numero già scritto |
+|---|---|---|
+| Finestra principale | `Ctrl+N` (*Aggiungi alla rubrica*, riassegnabile) | Quello del campo di composizione; con il campo vuoto, quello che copierebbe `Alt+C` |
+| Rubrica | `Ctrl+N` o *Nuovo contatto* | Il testo della ricerca, se è un numero |
+| Ultime chiamate | `Ctrl+N` sulla riga | Il numero della chiamata |
+
+La finestra *Nuovo contatto* (o *Modifica contatto: nome*) non è modale: una chiamata
+che arriva a metà compilazione si prende con `F2`, e ci si torna dopo con quello che si
+era scritto. Undici campi — nome, cognome, descrizione, interno, telefono, cellulare,
+ente o azienda, reparto, email, pronuncia, note — con almeno un nome, un cognome o una
+descrizione e almeno un numero. Il numero proposto va da solo nel campo che gli
+corrisponde: interno entro la soglia degli interni, cellulare se in forma nazionale
+comincia con 3, telefono negli altri casi. Un numero già presente in rubrica si salva lo
+stesso, e la conferma dice con quale nome si annunceranno le chiamate da quel numero.
+
+**Campi supplementari** (§4.9 dell'analisi). Dopo le note la finestra può avere campi
+dichiarati dall'operatore, ognuno con il suo nome, di testo o numero. Quelli che hanno
+tutti i contatti personali stanno in *Impostazioni → Rubrica*, *Campi della rubrica
+personale* (`Alt+U` per aggiungerne uno; `Canc` e `Alt+frecce` sull'elenco), salvati in
+`settings.json` alla voce `contacts.personalFields` e non portati dal pacchetto di
+configurazione. Quelli di un solo contatto si aggiungono dalla finestra con *Aggiungi un
+campo* (`Alt+U`), che propone i nomi già usati negli altri contatti; un campo svuotato
+non si salva. Un campo di testo entra nella ricerca e nella scheda `Ctrl+D`, e il menu
+contestuale lo copia negli appunti; un campo numero è un recapito con un nome: riconosce
+chi chiama, `Ctrl+Invio` lo dice con il suo nome, il menu contestuale lo chiama. Togliere
+un campo dall'elenco non cancella i valori, che restano nei contatti come campi propri.
+
+Nella rubrica l'ultima colonna, *Rubrica*, dice «personale» o «ente». Sulle righe
+personali il menu contestuale aggiunge *Aggiungi*, *Modifica* ed *Elimina* dopo *Chiama*
+e *Invia messaggio*; i pulsanti *Modifica* ed *Elimina* si accendono solo lì. Con il
+telefono che squilla, il tasto di *Rispondi* risponde anche dalla rubrica.
+
+**Le voci personali non si perdono:** il riallineamento, la reimportazione e *Svuota la
+rubrica* non le toccano. *Esporta la rubrica* offre *Solo i contatti personali*, che è il
+salvataggio della rubrica personale; all'importazione, la casella *Aggiungi alla rubrica
+personale* (`Alt+A`) le rimette al loro posto senza doppioni, e si spunta da sola per un
+salvataggio personale. La colonna *Note* ora si rilegge, da qualunque file.
+
+L'esportazione scrive i campi supplementari una colonna per campo, dopo *Provenienza*; il
+titolo di un campo numero finisce con «(numero)». Importando nella rubrica personale, le
+colonne del file che non sono abbinate a un campo di sempre diventano campi, e l'analisi
+del file le elenca prima; nella rubrica dell'ente restano fuori, come sempre.
 
 ### Importazione
 
@@ -851,6 +905,26 @@ più lungo di 30 secondi suona per i primi 30. In `settings.json` la scelta è l
 `ringtone` (`Bundled1`, `Bundled2`, `Bundled3`, `Signal`, `Custom`) e il file è
 `ringtonePath`; una configurazione senza `ringtone` usa il file se c'è, e la Suoneria 3
 se manca.
+
+**Le chiamate degli interni hanno una suoneria propria.** Sotto la prima, che ora si
+chiama *Suoneria delle chiamate esterne* e tiene Alt N, c'è *Suoneria delle chiamate
+degli interni*, Alt H, con le stesse cinque scelte, il suo campo del file, il suo
+*Scegli* e *Ascolta la suoneria degli interni*, che si raggiungono con Tab dall'elenco.
+**Di partenza gli interni suonano con la Suoneria 1**, e se il loro file non si legge
+suona la Suoneria 1. Un interno è un numero con non più cifre della soglia della scheda
+Chiamate, *Un numero è considerato interno fino a quante cifre*, e senza il più
+davanti; la frase sotto l'elenco dice la soglia scritta in quel momento. La suoneria si
+sceglie all'arrivo della chiamata, dal numero, senza aspettare la rubrica.
+
+Sulle postazioni aggiornate dove la suoneria era stata cambiata — la Suoneria 1 o 2, il
+segnale breve o un file — gli interni suonano come prima, cioè come le chiamate
+esterne, finché non se ne sceglie un'altra; il pannello lo dice sotto l'elenco degli
+interni. Dove suonava la Suoneria 3 gli interni passano alla Suoneria 1. In
+`settings.json` la scelta degli interni è `internalRingtone`, con gli stessi valori, e
+il loro file è `internalRingtonePath`; il percorso di rete si rifiuta come per l'altra.
+
+La stessa soglia decide anche se l'annuncio di una chiamata in arrivo dice «interno» o
+«numero»: prima l'annuncio usava cinque cifre fisse, qualunque fosse la soglia.
 
 ## Codec audio
 

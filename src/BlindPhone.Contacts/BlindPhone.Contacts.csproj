@@ -62,15 +62,55 @@
       scrive il formato SQLCipher 4 degli archivi gia' sul disco: come, lo spiega
       EncryptedSqlite.
 
+      LA 2.8.0 E NON LA 2.7.1.
+
+      La 2.7.1 e' segnata deprecata su NuGet, con la 2.8.0 indicata come sostituta.
+      La 2.8.0 e' SQLite3 Multiple Ciphers 2.8.0 sulla stessa SQLite 3.54.1, e
+      corregge la collisione di simboli con libsodium (GHSA-r3rv-3mw2-rv5c) che
+      toccava le versioni 2.6.1, 2.7.0 e 2.7.1: il manutentore raccomanda
+      l'aggiornamento. Secondo il suo avviso il difetto riguarda chi collega
+      staticamente libsodium e SQLite3MC nello stesso eseguibile, e le DLL per Windows
+      non esportano quei simboli: BlindPhone non porta libsodium, quindi qui non era
+      sfruttabile. Si sale lo stesso, perche' una dipendenza segnata deprecata e' un
+      rilievo di collaudo certo, e perche' e' il motore che cifra rubrica e ultime
+      chiamate.
+
+      Il formato dei file non cambia. Provato con archivi veri, creati con una versione
+      e aperti con l'altra in entrambe le direzioni, con la chiave nella forma di
+      produzione (base64 di 32 byte): stesso contenuto, stesso errore per la chiave
+      sbagliata, stessi esiti per sale azzerato, pagine alterate, file troncato e file
+      vuoto. La nuova sintassi delle chiavi grezze ("raw:") non tocca una passphrase
+      come la nostra. In piu' gli archivi della 1.0.20 sono in
+      tests\BlindPhone.Windows.Tests\ArchiviSqlCipher4, e restano leggibili.
+
       Le versioni di SQLitePCLRaw.core non coincidono e va bene cosi'. Microsoft.Data.Sqlite.Core
-      10 chiede almeno la 2.1.12, il provider di SQLite3MC almeno la 3.0.2, e NuGet
-      prende la 3.0.2: nessun limite superiore, nessun conflitto. Il salto di versione
+      10 chiede almeno la 2.1.x (la 2.1.14 con la banda 10.0.16), il provider di
+      SQLite3MC almeno la 3.0.2, e NuGet prende la 3.0.2: nessun limite superiore,
+      nessun conflitto. La 3.0.2 ora e' anche dichiarata qui sotto, direttamente:
+      la scelta non dipende piu' dall'incontro delle due richieste. Il salto di versione
       maggiore non tocca il codice di .core - lo dicono le note della 3.0 - e la
       combinazione e' quella su cui girano le prove di SQLite3MC stesso. Il pacchetto
       .Core che chiede la 3 nativamente arriva con la banda .NET 11.
     -->
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="$(BandaPacchetti)" />
-    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.7.1" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
+
+    <!--
+      SQLITEPCLRAW.CORE SI DICHIARA, ANCHE SE ARRIVA GIA' DA DUE PARTI.
+
+      EncryptedSqlite.cs non passa solo da Microsoft.Data.Sqlite: con "using SQLitePCL"
+      chiama raw.sqlite3_key e raw.sqlite3_rekey, cioe' consegna la chiave al motore
+      con le funzioni di .core. Una libreria che il codice chiama per nome non puo'
+      restare in mano alle dipendenze di altri pacchetti: se il bundle di SQLite3MC o
+      Microsoft.Data.Sqlite.Core cambiassero la loro richiesta, la versione che cifra
+      la rubrica cambierebbe senza una riga nel diff che lo dica.
+
+      La versione e' quella che NuGet risolveva gia' (vedi sopra): dichiararla non
+      cambia i binari. Va mossa insieme a SQLite3MC.PCLRaw.bundle: se un suo
+      aggiornamento chiede una .core piu' alta, il ripristino lo segnala con NU1605 e
+      le due righe salgono nello stesso commit.
+    -->
+    <PackageReference Include="SQLitePCLRaw.core" Version="3.0.2" />
 
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="$(BandaPacchetti)" />
     <PackageReference Include="System.DirectoryServices.Protocols" Version="$(BandaPacchetti)" />

@@ -9,11 +9,26 @@
 
     PREREQUISITI
       - SDK .NET 10
-      - WiX 5, con le estensioni per l'interfaccia e per le azioni ausiliarie:
+      - WiX 7.0.1, con le estensioni per l'interfaccia e per le azioni ausiliarie
+        alla stessa versione:
 
-            dotnet tool install --global wix --version 5.*
-            wix extension add -g WixToolset.UI.wixext/5.0.2
-            wix extension add -g WixToolset.Util.wixext/5.0.2
+            dotnet tool install --global wix --version 7.0.1
+            wix extension add -g -acceptEula wix7 WixToolset.UI.wixext/7.0.1
+            wix extension add -g -acceptEula wix7 WixToolset.Util.wixext/7.0.1
+
+        Chi ha ancora la 5 sostituisce il primo comando con
+        "dotnet tool update --global wix --version 7.0.1". Le estensioni 5.0.2 gia'
+        installate possono restare dove sono: le due versioni convivono, ma per
+        questo lo script indica sempre la versione di ogni estensione (vedi sotto).
+
+    TERMINI DI WIX 7
+      Dalla serie 6 i pacchetti binari di WiX hanno una quota di manutenzione (Open
+      Source Maintenance Fee), e la 7 si rifiuta di lavorare finche' i termini non
+      sono accettati: senza, ogni comando si ferma con l'errore WIX7015. Questo
+      script li accetta passando -acceptEula wix7 a ogni comando di WiX che lancia,
+      e lo dice a video: CHI LO ESEGUE ACCETTA I TERMINI, per se' o per il proprio
+      ente. La decisione di adottare la 7, che cosa dicono i termini e che cosa fare
+      in alternativa sono in docs\ANALISI-WIX.md (§4.3 e §6).
 
 .PARAMETER Versione
     Versione del pacchetto, nella forma X.Y.Z oppure X.Y.Z.W. Se omessa si legge
@@ -148,15 +163,46 @@ Write-Host ("Pacchetto {0}" -f $(if ($Autonomo) { 'autonomo (include .NET)' } el
 # Verifica dei prerequisiti, prima di lavorare per due minuti a vuoto
 # ---------------------------------------------------------------------------
 
+# La versione di WiX sta qui e in nessun altro punto del codice. Il tool e le sue
+# due estensioni devono essere alla stessa versione: la 7 cerca le estensioni nella
+# propria famiglia e una versione diversa la dichiara "damaged".
+$versioneWix = '7.0.1'
+
+# I termini della quota di manutenzione di WiX (OSMF, termini 1.1). Senza questo
+# valore ogni comando di WiX 7 si ferma con WIX7015, anche l'elenco delle estensioni.
+# Passarlo qui significa che chi esegue lo script li accetta: vedi il commento
+# d'uso in testa e docs\ANALISI-WIX.md.
+$eulaWix = 'wix7'
+
 $wix = Get-Command wix -ErrorAction SilentlyContinue
 if (-not $wix) {
-    throw "WiX non trovato. Installalo con: dotnet tool install --global wix --version 5.*"
+    throw "WiX non trovato. Installalo con: dotnet tool install --global wix --version $versioneWix"
 }
 
-$estensioni = (& wix extension list -g) -join "`n"
+# Il tool di una versione diversa non va bene nemmeno "per provare": la 5 non conosce
+# -acceptEula e risponde con WIX0118 ("argomento inatteso"), un errore che non dice
+# che il guaio e' la versione.
+$versioneTool = ((& wix --version) | Select-Object -First 1)
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($versioneTool) -or -not "$versioneTool".StartsWith($versioneWix)) {
+    throw ("Serve WiX $versioneWix e su questa macchina c'e' '$versioneTool'. " +
+           "Aggiornala con: dotnet tool update --global wix --version $versioneWix")
+}
+
+# Un'estensione si riconosce dalla riga intera "nome versione". Una riga con lo
+# stesso nome ma un'altra versione, o con "(damaged)" in coda, non e' quella che serve:
+# con piu' versioni nella cache e senza versione nel -ext, WiX sceglie la piu' alta
+# e le costruzioni con un tool piu' vecchio smettono di trovare le proprie.
+#
+# Il codice di uscita dell'elenco non si controlla, e non e' una dimenticanza: con
+# nessuna estensione installata, cioe' su una macchina nuova, WiX risponde con codice 2
+# e nessuna riga. E' il caso in cui il messaggio giusto e' quello qui sotto, che dice
+# come installarle, e non un errore sul comando di elenco.
+$estensioni = @(& wix extension list -g -acceptEula $eulaWix)
+
+$righeEstensioni = @($estensioni | ForEach-Object { "$_".Trim() })
 foreach ($richiesta in @('WixToolset.UI.wixext', 'WixToolset.Util.wixext')) {
-    if ($estensioni -notmatch [regex]::Escape($richiesta)) {
-        throw "Estensione WiX mancante. Installala con: wix extension add -g $richiesta/5.0.2"
+    if ($righeEstensioni -notcontains "$richiesta $versioneWix") {
+        throw "Estensione WiX mancante. Installala con: wix extension add -g -acceptEula $eulaWix $richiesta/$versioneWix"
     }
 }
 
@@ -403,14 +449,18 @@ if (-not (Test-Path $cartellaDist)) { New-Item -ItemType Directory -Path $cartel
 $suffisso = if ($Autonomo) { '' } else { '-richiede-dotnet' }
 $pacchetto = Join-Path $cartellaDist "BlindPhone-$Versione-$Architettura$suffisso.msi"
 
-Write-Host "`nCostruzione del pacchetto..."
+Write-Host "`nCostruzione del pacchetto con WiX $versioneWix..."
+Write-Host "  termini della quota di manutenzione di WiX accettati con -acceptEula $eulaWix (docs\ANALISI-WIX.md, sezione 4.3)"
 
+# Le due estensioni portano la versione: senza, con piu' versioni nella cache WiX
+# prende la piu' alta, qualunque sia il tool che sta girando.
 $argomentiWix = @(
     'build', $sorgenteWix,
+    '-acceptEula', $eulaWix,
     '-arch', $Architettura,
     '-culture', 'it-IT',
-    '-ext', 'WixToolset.UI.wixext',
-    '-ext', 'WixToolset.Util.wixext',
+    '-ext', "WixToolset.UI.wixext/$versioneWix",
+    '-ext', "WixToolset.Util.wixext/$versioneWix",
     '-d', "Versione=$Versione",
     '-d', "EtichettaVersione=$etichetta",
     '-d', "CartellaPubblicazione=$cartellaPubblicazione",

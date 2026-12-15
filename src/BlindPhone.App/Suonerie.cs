@@ -46,6 +46,9 @@ internal static class Suonerie
     /// <summary>Il nome della suoneria che suona quando nessuno ne ha scelta un'altra.</summary>
     internal static string NomeDellaPredefinita => Di(AppSettings.DefaultRingtone)!.Nome;
 
+    /// <summary>Il nome della suoneria che suona per gli interni quando nessuno ne ha scelta un'altra.</summary>
+    internal static string NomeDellaPredefinitaDegliInterni => Di(AppSettings.DefaultInternalRingtone)!.Nome;
+
     /// <summary>La suoneria installata corrispondente alla scelta, se è una di loro.</summary>
     internal static Proposta? Di(RingtoneChoice scelta) => Proposte.FirstOrDefault(p => p.Scelta == scelta);
 
@@ -70,28 +73,61 @@ internal static class Suonerie
     /// </para>
     /// </remarks>
     internal static SuonoInMemoria? Carica(AppSettings settings, ILogger logger)
-    {
-        var scelta = settings.EffectiveRingtone();
+        => Carica(settings.EffectiveRingtone(), settings.RingtonePath, AppSettings.DefaultRingtone, "Suoneria", logger);
 
+    /// <summary>
+    /// Il suono della suoneria degli interni, oppure <c>null</c> per il segnale
+    /// sintetizzato.
+    /// </summary>
+    /// <remarks>
+    /// Come <see cref="Carica(AppSettings, ILogger)"/>, con la scelta degli interni e le
+    /// sue ricadute: un file che non suona fa suonare la Suoneria 1, che è la
+    /// predefinita degli interni, anche quando il file è quello degli esterni perché la
+    /// postazione li segue (<see cref="AppSettings.InternalRingtoneFollowsExternal"/>).
+    /// </remarks>
+    internal static SuonoInMemoria? CaricaInterni(AppSettings settings, ILogger logger)
+    {
+        if (settings.InternalRingtoneFollowsExternal())
+        {
+            logger.LogInformation("Suoneria degli interni: la stessa delle chiamate esterne, finche' non se ne sceglie un'altra");
+        }
+
+        return Carica(
+            settings.EffectiveInternalRingtone(),
+            settings.EffectiveInternalRingtonePath(),
+            AppSettings.DefaultInternalRingtone,
+            "Suoneria degli interni",
+            logger);
+    }
+
+    /// <summary>Carica una scelta, con le sue ricadute.</summary>
+    /// <param name="scelta">La suoneria che deve suonare.</param>
+    /// <param name="path">Il file, per la personalizzata.</param>
+    /// <param name="predefinita">Quella che suona se il file non suona.</param>
+    /// <param name="quale">Come le righe del registro chiamano questa suoneria.</param>
+    /// <param name="logger">Registro.</param>
+    private static SuonoInMemoria? Carica(
+        RingtoneChoice scelta, string? path, RingtoneChoice predefinita, string quale, ILogger logger)
+    {
         if (scelta == RingtoneChoice.Signal)
         {
-            logger.LogInformation("Suoneria: il segnale breve di BlindPhone");
+            logger.LogInformation("{Quale}: il segnale breve di BlindPhone", quale);
             return null;
         }
 
         if (scelta == RingtoneChoice.Custom)
         {
-            var personale = CaricaPersonalizzata(settings.RingtonePath, logger);
+            var personale = CaricaPersonalizzata(path, Di(predefinita)!.Nome, quale, logger);
             if (personale is not null) return personale;
         }
 
-        var proposta = Di(scelta) ?? Di(AppSettings.DefaultRingtone)!;
+        var proposta = Di(scelta) ?? Di(predefinita)!;
 
         try
         {
             var suono = CaricaProposta(proposta);
             logger.LogInformation(
-                "Suoneria: {Nome}, {Durata:0.0} secondi", proposta.Nome, suono.Durata.TotalSeconds);
+                "{Quale}: {Nome}, {Durata:0.0} secondi", quale, proposta.Nome, suono.Durata.TotalSeconds);
             return suono;
         }
         catch (Exception ex)
@@ -103,13 +139,11 @@ internal static class Suonerie
         }
     }
 
-    private static SuonoInMemoria? CaricaPersonalizzata(string? path, ILogger logger)
+    private static SuonoInMemoria? CaricaPersonalizzata(string? path, string predefinita, string quale, ILogger logger)
     {
-        var predefinita = NomeDellaPredefinita;
-
         if (string.IsNullOrWhiteSpace(path))
         {
-            logger.LogWarning("Suoneria personalizzata scelta senza un file: suona la {Predefinita}", predefinita);
+            logger.LogWarning("{Quale} personalizzata scelta senza un file: suona la {Predefinita}", quale, predefinita);
             return null;
         }
 
@@ -121,14 +155,14 @@ internal static class Suonerie
         if (!ProtectedLocation.IsLocalPath(path))
         {
             logger.LogWarning(
-                "Suoneria {Path} ignorata: non e' un percorso locale. Suona la {Predefinita}", path, predefinita);
+                "{Quale} {Path} ignorata: non e' un percorso locale. Suona la {Predefinita}", quale, path, predefinita);
             return null;
         }
 
         if (!File.Exists(path))
         {
             logger.LogWarning(
-                "Suoneria personalizzata non trovata in {Path}: suona la {Predefinita}", path, predefinita);
+                "{Quale} personalizzata non trovata in {Path}: suona la {Predefinita}", quale, path, predefinita);
             return null;
         }
 
@@ -136,7 +170,8 @@ internal static class Suonerie
         {
             var suono = SuonoInMemoria.Carica(path);
             logger.LogInformation(
-                "Suoneria personalizzata: {Path}, {Durata:0.0} secondi{Taglio}",
+                "{Quale} personalizzata: {Path}, {Durata:0.0} secondi{Taglio}",
+                quale,
                 path,
                 suono.Durata.TotalSeconds,
                 suono.Troncato ? $", tagliata ai primi {SuonoInMemoria.DurataMassima.TotalSeconds:0}" : string.Empty);
@@ -145,8 +180,8 @@ internal static class Suonerie
         catch (Exception ex)
         {
             logger.LogWarning(
-                ex, "Suoneria personalizzata {Path} non leggibile come audio: suona la {Predefinita}",
-                path, predefinita);
+                ex, "{Quale} personalizzata {Path} non leggibile come audio: suona la {Predefinita}",
+                quale, path, predefinita);
             return null;
         }
     }

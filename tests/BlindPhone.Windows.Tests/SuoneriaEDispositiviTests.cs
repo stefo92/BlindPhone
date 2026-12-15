@@ -345,6 +345,33 @@ public sealed class SuoneriaEDispositiviTests : IDisposable
     }
 
     [Fact]
+    public async Task LeDueSuonerieVannoInMemoriaInsieme()
+    {
+        var esterne = ScriviWav("esterne.wav", 44100, 1, 0.5, (_, _) => 0.1f);
+        var interni = ScriviWav("interni.wav", 44100, 1, 0.5, (_, _) => 0.1f);
+
+        await Riproduttore(segnali =>
+        {
+            App.App.ApplyRingtone(
+                segnali,
+                new AppSettings
+                {
+                    Ringtone = RingtoneChoice.Custom,
+                    RingtonePath = esterne,
+                    InternalRingtone = RingtoneChoice.Custom,
+                    InternalRingtonePath = interni,
+                },
+                NullLogger.Instance);
+
+            // Tutte e due lette all'avvio e al salvataggio: allo squillo non si apre
+            // nessun file, qualunque delle due suoni.
+            Assert.Equal(esterne, segnali.GetCustomSound(EarconKind.IncomingCall)?.Percorso);
+            Assert.Equal(interni, segnali.GetCustomSound(EarconKind.IncomingInternalCall)?.Percorso);
+            return Task.CompletedTask;
+        });
+    }
+
+    [Fact]
     public async Task UnaSuoneriaCheNonSiLeggeFaSuonareLaPredefinitaEToglieQuellaDiPrima()
     {
         var buona = ScriviWav("buona.wav", 44100, 1, 0.5, (_, _) => 0.1f);

@@ -30,7 +30,7 @@ namespace BlindPhone.Contacts;
 /// il file per portarselo via tutto.
 /// </para>
 /// </remarks>
-public sealed class SqliteContactRepository : IContactRepository, IDisposable
+public sealed class SqliteContactRepository : IContactRepository, IPersonalContactBook, IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly ILogger<SqliteContactRepository> _log;
@@ -87,6 +87,7 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
                 floor_name    TEXT,
                 email         TEXT,
                 notes         TEXT,
+                extra_json    TEXT,
                 numbers_json  TEXT NOT NULL,
                 is_favorite   INTEGER NOT NULL DEFAULT 0,
                 speed_dial    INTEGER,
@@ -158,6 +159,10 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
             // lo riceveranno al primo riallineamento invece di essere classificati
             // adesso da un'ipotesi fatta su dati incompleti.
             ("kind", "INTEGER NOT NULL DEFAULT 0"),
+
+            // I campi di testo della rubrica personale (§4.9 di
+            // docs/ANALISI-RUBRICA-PERSONALE.md). Vuota per tutte le altre voci.
+            ("extra_json", "TEXT"),
         ];
 
         foreach (var (column, type) in required)
@@ -213,12 +218,18 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
                     : $"search_text LIKE $p{i}");
             }
 
+            // Le voci della rubrica personale per prime (D7 di
+            // docs/ANALISI-RUBRICA-PERSONALE.md): un contatto che l'operatore ha scritto
+            // di suo pugno e' quello che si aspetta di trovare, e con piu' di cinquanta
+            // risultati e' anche quello che non deve restare fuori dal tetto.
             command.CommandText = $"""
                 SELECT * FROM contacts
                 WHERE {string.Join(" AND ", condizioni)}
-                ORDER BY is_favorite DESC, last_name, first_name
+                ORDER BY (source = $personal) DESC, is_favorite DESC, last_name, first_name
                 LIMIT $limit
                 """;
+
+            command.Parameters.AddWithValue("$personal", Contact.PersonalSource);
 
             for (var i = 0; i < termini.Length; i++)
             {
@@ -262,8 +273,11 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
             // L'ORDINE DECIDE CHI VIENE ANNUNCIATO, QUINDI NON PUO' ESSERE QUELLO DI
             // INSERIMENTO.
             //
-            // I preferiti per primi: se l'operatore ha marcato una voce su quel numero,
-            // e' quella che si aspetta di sentire. Poi le persone prima dei servizi,
+            // Prima le voci della rubrica personale (D7): chi ha scritto «Mario Rossi»
+            // su un numero vuole sentire Mario Rossi, non il nome che la rubrica
+            // dell'ente da' allo stesso numero. Poi i preferiti: se l'operatore ha
+            // marcato una voce su quel numero, e' quella che si aspetta di sentire.
+            // Poi le persone prima dei servizi,
             // perche' su un apparecchio condiviso fra una persona e una stanza il nome
             // della persona identifica meglio la chiamata. I fax e i numeri brevi per
             // ultimi: sono i tipi che non si annunciano volentieri come chiamante.
@@ -272,6 +286,7 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
                 JOIN contact_numbers n ON n.contact_id = c.id
                 WHERE n.normalized = $number
                 ORDER BY
+                    (c.source = $personal) DESC,
                     c.is_favorite DESC,
                     CASE c.kind
                         WHEN {(int)ContactKind.Person} THEN 0
@@ -286,6 +301,7 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
                 """;
 
             command.Parameters.AddWithValue("$number", normalized);
+            command.Parameters.AddWithValue("$personal", Contact.PersonalSource);
             command.Parameters.AddWithValue("$limit", MaxSharedNumberMatches);
 
             return await ReadContactsAsync(command, cancellationToken).ConfigureAwait(false);
@@ -330,7 +346,7 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
             foreach (var contact in contacts)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                WriteContact(contact, sourceName, transaction);
+                WriteContact(contact, sourceName, transaction, overwritePhonetic: false);
                 written++;
             }
 
@@ -344,31 +360,40 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
         }
     }
 
-    private void WriteContact(Contact contact, string sourceName, SqliteTransaction transaction)
+    private void WriteContact(
+        Contact contact,
+        string sourceName,
+        SqliteTransaction transaction,
+        bool overwritePhonetic)
     {
         using var command = _connection.CreateCommand();
         command.Transaction = transaction;
 
-        command.CommandText = """
+        // La pronuncia si sovrascrive solo quando a scrivere e' l'operatore, dalla
+        // finestra dei contatti personali: li' la corregge lui, e una correzione che
+        // non prende sarebbe un campo che non funziona.
+        var phonetic = overwritePhonetic ? "$phonetic" : "COALESCE(contacts.phonetic_name, $phonetic)";
+
+        command.CommandText = $"""
             INSERT INTO contacts (
                 id, first_name, last_name, display_name, phonetic_name, organization,
                 department, job_title, category, related_to, building, floor_name,
-                email, notes, numbers_json, is_favorite,
+                email, notes, extra_json, numbers_json, is_favorite,
                 speed_dial, is_vip, no_transfer, source, presence, kind, updated_at,
                 search_text, search_t9)
             VALUES (
                 $id, $first, $last, $display, $phonetic, $org,
                 $dept, $title, $category, $relatedTo, $building, $floor,
-                $email, $notes, $numbers, $fav,
+                $email, $notes, $extra, $numbers, $fav,
                 $speed, $vip, $noTransfer, $source, $presence, $kind, $updated,
                 $search, $t9)
             ON CONFLICT(id) DO UPDATE SET
                 first_name = $first, last_name = $last, display_name = $display,
-                phonetic_name = COALESCE(contacts.phonetic_name, $phonetic),
+                phonetic_name = {phonetic},
                 organization = $org, department = $dept, job_title = $title,
                 category = $category, related_to = $relatedTo,
                 building = $building, floor_name = $floor,
-                email = $email, notes = $notes, numbers_json = $numbers,
+                email = $email, notes = $notes, extra_json = $extra, numbers_json = $numbers,
                 source = $source, kind = $kind,
                 updated_at = $updated, search_text = $search, search_t9 = $t9
             """;
@@ -393,6 +418,8 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
         command.Parameters.AddWithValue("$floor", (object?)contact.Floor ?? DBNull.Value);
         command.Parameters.AddWithValue("$email", (object?)contact.Email ?? DBNull.Value);
         command.Parameters.AddWithValue("$notes", (object?)contact.Notes ?? DBNull.Value);
+        command.Parameters.AddWithValue(
+            "$extra", contact.ExtraFields.Count == 0 ? DBNull.Value : JsonSerializer.Serialize(contact.ExtraFields));
         command.Parameters.AddWithValue("$numbers", JsonSerializer.Serialize(contact.Numbers));
         command.Parameters.AddWithValue("$fav", contact.IsFavorite ? 1 : 0);
         command.Parameters.AddWithValue("$speed", (object?)contact.SpeedDialSlot ?? DBNull.Value);
@@ -488,6 +515,241 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Rubrica personale
+    // -----------------------------------------------------------------------
+
+    /// <inheritdoc />
+    public async Task SavePersonalAsync(Contact contact, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(contact);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var transaction = _connection.BeginTransaction();
+
+            // UNA VOCE DELL'ENTE NON DIVENTA PERSONALE PER SBAGLIO.
+            //
+            // La finestra modifica solo le voci personali, ma la garanzia sta qui:
+            // sovrascrivere una voce dell'ente la toglierebbe dal prossimo
+            // riallineamento, che svuota per provenienza, e la correzione sparirebbe
+            // insieme alla voce.
+            using (var check = _connection.CreateCommand())
+            {
+                check.Transaction = transaction;
+                check.CommandText = "SELECT source FROM contacts WHERE id = $id";
+                check.Parameters.AddWithValue("$id", contact.Id.ToString());
+
+                if (check.ExecuteScalar() is string source
+                    && !string.Equals(source, Contact.PersonalSource, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        $"La voce {contact.Id} viene da «{source}» e non si modifica dalla rubrica personale");
+                }
+            }
+
+            WriteContact(
+                contact with { Source = Contact.PersonalSource },
+                Contact.PersonalSource,
+                transaction,
+                overwritePhonetic: true);
+
+            transaction.Commit();
+
+            // Il nome non va nel registro: e' un dato personale dell'operatore, e il
+            // registro finisce nei pacchetti di diagnosi.
+            _log.LogInformation("Rubrica personale: salvato il contatto {Id}", contact.Id);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> DeletePersonalAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var transaction = _connection.BeginTransaction();
+
+            // Prima i numeri, come in ClearAsync, e con la stessa condizione sulla
+            // provenienza: un identificativo dell'ente non perde i suoi numeri.
+            using (var deleteNumbers = _connection.CreateCommand())
+            {
+                deleteNumbers.Transaction = transaction;
+                deleteNumbers.CommandText = """
+                    DELETE FROM contact_numbers
+                    WHERE contact_id IN (SELECT id FROM contacts WHERE id = $id AND source = $personal)
+                    """;
+                deleteNumbers.Parameters.AddWithValue("$id", id.ToString());
+                deleteNumbers.Parameters.AddWithValue("$personal", Contact.PersonalSource);
+                deleteNumbers.ExecuteNonQuery();
+            }
+
+            int removed;
+
+            using (var deleteContact = _connection.CreateCommand())
+            {
+                deleteContact.Transaction = transaction;
+                deleteContact.CommandText = "DELETE FROM contacts WHERE id = $id AND source = $personal";
+                deleteContact.Parameters.AddWithValue("$id", id.ToString());
+                deleteContact.Parameters.AddWithValue("$personal", Contact.PersonalSource);
+                removed = deleteContact.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+
+            if (removed > 0) _log.LogInformation("Rubrica personale: eliminato il contatto {Id}", id);
+            else _log.LogWarning("Rubrica personale: nessun contatto personale con l'identificativo {Id}", id);
+
+            return removed > 0;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<int> CountPersonalAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var command = _connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM contacts WHERE source = $personal";
+            command.Parameters.AddWithValue("$personal", Contact.PersonalSource);
+            return Convert.ToInt32(command.ExecuteScalar());
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Contact>> GetPersonalAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var command = _connection.CreateCommand();
+            command.CommandText = """
+                SELECT * FROM contacts
+                WHERE source = $personal
+                ORDER BY last_name, first_name, display_name, category
+                """;
+            command.Parameters.AddWithValue("$personal", Contact.PersonalSource);
+
+            return await ReadContactsAsync(command, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<PersonalImportResult> AddPersonalAsync(
+        IEnumerable<Contact> contacts,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(contacts);
+
+        var presenti = (await GetPersonalAsync(cancellationToken).ConfigureAwait(false))
+            .Select(PersonalContacts.DuplicateKey)
+            .ToHashSet(StringComparer.Ordinal);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var transaction = _connection.BeginTransaction();
+            var aggiunti = 0;
+            var giaPresenti = 0;
+            var adesso = DateTimeOffset.Now;
+
+            foreach (var contact in contacts)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // La chiave entra nell'insieme anche per le voci appena aggiunte: un
+                // file con la stessa riga due volte non la scrive due volte.
+                if (!presenti.Add(PersonalContacts.DuplicateKey(contact)))
+                {
+                    giaPresenti++;
+                    continue;
+                }
+
+                // Un identificativo nuovo per ogni voce: quello del file e' ricavato
+                // dalla riga, e potrebbe coincidere con quello di una voce dell'ente
+                // importata dallo stesso file, che verrebbe sovrascritta.
+                WriteContact(
+                    contact with { Id = Guid.NewGuid(), Source = Contact.PersonalSource, UpdatedAt = adesso },
+                    Contact.PersonalSource,
+                    transaction,
+                    overwritePhonetic: true);
+
+                aggiunti++;
+            }
+
+            transaction.Commit();
+
+            _log.LogInformation(
+                "Rubrica personale: aggiunti {Added} contatti, {Present} erano gia' presenti",
+                aggiunti, giaPresenti);
+
+            return new PersonalImportResult(aggiunti, giaPresenti);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<int> ClearAllButPersonalAsync(CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            using var transaction = _connection.BeginTransaction();
+
+            using (var deleteNumbers = _connection.CreateCommand())
+            {
+                deleteNumbers.Transaction = transaction;
+                deleteNumbers.CommandText = """
+                    DELETE FROM contact_numbers
+                    WHERE contact_id IN (SELECT id FROM contacts WHERE source <> $personal)
+                    """;
+                deleteNumbers.Parameters.AddWithValue("$personal", Contact.PersonalSource);
+                deleteNumbers.ExecuteNonQuery();
+            }
+
+            int removed;
+
+            using (var deleteContacts = _connection.CreateCommand())
+            {
+                deleteContacts.Transaction = transaction;
+                deleteContacts.CommandText = "DELETE FROM contacts WHERE source <> $personal";
+                deleteContacts.Parameters.AddWithValue("$personal", Contact.PersonalSource);
+                removed = deleteContacts.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+
+            _log.LogInformation("Rubrica: rimossi {Count} contatti, tenuti quelli della rubrica personale", removed);
+
+            return removed;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <inheritdoc />
     public async Task<int> CountAsync(CancellationToken cancellationToken)
     {
@@ -533,6 +795,8 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
         {
             var numbersJson = reader.GetString(reader.GetOrdinal("numbers_json"));
             var numbers = JsonSerializer.Deserialize<List<PhoneNumber>>(numbersJson) ?? [];
+            var extraJson = GetNullableString(reader, "extra_json");
+            var extra = extraJson is null ? [] : JsonSerializer.Deserialize<List<ContactField>>(extraJson) ?? [];
 
             results.Add(new Contact
             {
@@ -550,6 +814,7 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
                 Floor = GetNullableString(reader, "floor_name"),
                 Email = GetNullableString(reader, "email"),
                 Notes = GetNullableString(reader, "notes"),
+                ExtraFields = extra,
                 Numbers = numbers,
                 IsFavorite = reader.GetInt32(reader.GetOrdinal("is_favorite")) == 1,
                 SpeedDialSlot = reader.IsDBNull(reader.GetOrdinal("speed_dial"))
@@ -599,6 +864,7 @@ public sealed class SqliteContactRepository : IContactRepository, IDisposable
             contact.Organization, contact.Department, contact.JobTitle,
             contact.Category, contact.RelatedTo, contact.Building, contact.Floor,
             contact.Notes, contact.KindSpeech,
+            string.Join(' ', contact.ExtraFields.Select(f => f.Value)),
             string.Join(' ', contact.Numbers.Select(n => n.Number)),
         };
 

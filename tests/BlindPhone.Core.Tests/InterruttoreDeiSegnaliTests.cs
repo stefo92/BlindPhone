@@ -20,11 +20,14 @@ namespace BlindPhone.Core.Tests;
 /// </remarks>
 public sealed class InterruttoreDeiSegnaliTests
 {
-    [Fact]
-    public void LaSuoneriaSuonaAncheConISegnaliSpenti()
+    [Theory]
+    [InlineData(EarconKind.IncomingCall)]
+    [InlineData(EarconKind.IncomingInternalCall)]
+    public void LaSuoneriaSuonaAncheConISegnaliSpenti(EarconKind suoneria)
     {
-        // Una chiamata che entra senza farsi sentire e' il guasto peggiore possibile.
-        Assert.True(EarconSwitch.ShouldPlay(EarconKind.IncomingCall, earconsEnabled: false));
+        // Una chiamata che entra senza farsi sentire e' il guasto peggiore possibile,
+        // che chiami un interno o un numero esterno.
+        Assert.True(EarconSwitch.ShouldPlay(suoneria, earconsEnabled: false));
     }
 
     [Theory]
@@ -94,6 +97,7 @@ public sealed class InterruttoreDeiSegnaliTests
         EarconKind[] essenziali =
         [
             EarconKind.IncomingCall,
+            EarconKind.IncomingInternalCall,
             EarconKind.RemoteRinging,
             EarconKind.LineBusy,
             EarconKind.LineUnavailable,

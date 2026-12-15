@@ -1,3 +1,5 @@
+using BlindPhone.Core.Domain;
+
 namespace BlindPhone.Infrastructure;
 
 /// <summary>Da dove BlindPhone prende i contatti della rubrica.</summary>
@@ -78,6 +80,29 @@ public sealed record ContactsSettings
     /// rimasto in un file di impostazioni di una versione precedente viene ignorato.
     /// </remarks>
     public ContactsOutlookSettings Outlook { get; init; } = new();
+
+    /// <summary>
+    /// I campi supplementari che hanno tutti i contatti personali, nell'ordine in cui la
+    /// finestra del contatto li mostra (D19 di docs/ANALISI-RUBRICA-PERSONALE.md).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>L'elenco è dell'operatore (D25).</b> Il pacchetto di configurazione dell'ente
+    /// non lo porta: della sezione Rubrica distribuisce soltanto la conservazione delle
+    /// ultime chiamate.
+    /// </para>
+    /// <para>
+    /// Si legge con <see cref="EffectivePersonalFields"/>: un file scritto a mano può
+    /// avere nomi vuoti, doppi o riservati, e la finestra non deve mostrarli.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<PersonalFieldDefinition> PersonalFields { get; init; } = [];
+
+    /// <summary>
+    /// L'elenco dei campi di tutti, senza le voci che non possono essere un campo.
+    /// </summary>
+    public IReadOnlyList<PersonalFieldDefinition> EffectivePersonalFields()
+        => Core.Domain.PersonalFields.Clean(PersonalFields);
 }
 
 /// <summary>
@@ -180,6 +205,9 @@ public sealed record ContactsColumnMapping
 
     /// <summary>Colonna del piano.</summary>
     public string? Floor { get; init; }
+
+    /// <summary>Colonna delle note.</summary>
+    public string? Notes { get; init; }
 
     /// <summary>Colonna che identifica la voce nella sorgente, in modo stabile.</summary>
     public string? EntryKey { get; init; }

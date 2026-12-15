@@ -1482,7 +1482,7 @@
                         <TextBlock Text="Suono della suoneria" FontWeight="Bold" Margin="0,16,0,4" />
 
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Opacity="0.85"
-                                   Text="Scegli una delle tre suonerie di BlindPhone, il segnale breve di BlindPhone oppure un tuo file audio. Se il file viene spostato, cancellato o non si legge, suona la Suoneria 3, cosi' la suoneria non resta mai muta." />
+                                   Text="Le chiamate esterne e quelle degli interni hanno ciascuna la sua suoneria: una delle tre suonerie di BlindPhone, il segnale breve di BlindPhone oppure un tuo file audio. Se il file viene spostato, cancellato o non si legge, suona la Suoneria 3 per le chiamate esterne e la Suoneria 1 per gli interni, cosi' la suoneria non resta mai muta." />
 
                         <!--
                             UN ELENCO E NON UN CAMPO VUOTO.
@@ -1492,10 +1492,10 @@
                             L'elenco dice tutte le scelte, e il percorso serve solo a quella
                             personalizzata: per questo si abilita solo con lei.
                         -->
-                        <Label Target="{Binding ElementName=RingtoneList}" Content="Suo_neria" />
+                        <Label Target="{Binding ElementName=RingtoneList}" Content="Suo_neria delle chiamate esterne" />
                         <ComboBox x:Name="RingtoneList" FontSize="16" MinHeight="36"
-                                  AutomationProperties.Name="Suoneria delle chiamate in arrivo"
-                                  AutomationProperties.HelpText="Le suonerie da 1 a 3 sono installate con BlindPhone e durano uno o due secondi. Il segnale di BlindPhone dura un quarto di secondo. Con Personalizzata scegli tu il file, con il pulsante Scegli. Ascolta la suoneria la fa sentire sul dispositivo della suoneria."
+                                  AutomationProperties.Name="Suoneria delle chiamate esterne"
+                                  AutomationProperties.HelpText="Suona per i numeri esterni: piu' lunghi della soglia degli interni della scheda Chiamate, o con il piu' davanti. Le suonerie da 1 a 3 sono installate con BlindPhone e durano uno o due secondi. Il segnale di BlindPhone dura un quarto di secondo. Con Personalizzata scegli tu il file, con il pulsante Scegli. Ascolta la suoneria la fa sentire sul dispositivo della suoneria."
                                   SelectionChanged="OnRingtoneChoiceChanged">
                             <ComboBoxItem Tag="Bundled1" Content="Suoneria 1" />
                             <ComboBoxItem Tag="Bundled2" Content="Suoneria 2" />
@@ -1538,6 +1538,72 @@
                                    Text=""
                                    AutomationProperties.Name="Stato della suoneria scelta"
                                    AutomationProperties.LiveSetting="Polite" />
+
+                        <!--
+                            LA SUONERIA DEGLI INTERNI: LO STESSO GRUPPO DI SOPRA, RIPETUTO.
+
+                            Stesse scelte, stesso file personalizzato, stessa prova: chi ha
+                            imparato il primo gruppo ritrova il secondo uguale. Il codice e'
+                            uno solo per i due (GruppoSuoneria in SettingsWindow.xaml.cs).
+
+                            Tasti di accesso: nella scheda e nella finestra sono liberi solo
+                            B, H, K, Q, W, X e Y. L'elenco prende la H di «chiamate»; il campo
+                            del file, Scegli e Ascolta si raggiungono con Tab subito dopo
+                            l'elenco, come quelli degli esterni dopo il loro.
+                        -->
+                        <Label Target="{Binding ElementName=InternalRingtoneList}" Content="Suoneria delle c_hiamate degli interni"
+                               Margin="0,12,0,0" />
+                        <ComboBox x:Name="InternalRingtoneList" FontSize="16" MinHeight="36"
+                                  AutomationProperties.Name="Suoneria delle chiamate degli interni"
+                                  AutomationProperties.HelpText="Suona per gli interni: i numeri con non piu' cifre della soglia della scheda Chiamate, senza il piu' davanti. Le stesse scelte della suoneria delle chiamate esterne. Ascolta la suoneria degli interni la fa sentire sul dispositivo della suoneria."
+                                  SelectionChanged="OnInternalRingtoneChoiceChanged">
+                            <ComboBoxItem Tag="Bundled1" Content="Suoneria 1, la predefinita degli interni" />
+                            <ComboBoxItem Tag="Bundled2" Content="Suoneria 2" />
+                            <ComboBoxItem Tag="Bundled3" Content="Suoneria 3" />
+                            <ComboBoxItem Tag="Signal" Content="Segnale breve di BlindPhone" />
+                            <ComboBoxItem Tag="Custom" Content="Personalizzata, da un tuo file" />
+                        </ComboBox>
+
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Label Grid.Column="0" Target="{Binding ElementName=InternalRingtonePath}"
+                                   Content="File della suoneria degli interni" VerticalAlignment="Center" />
+
+                            <TextBox Grid.Column="1" x:Name="InternalRingtonePath" Margin="8,0,0,0"
+                                     AutomationProperties.Name="Percorso del file della suoneria personalizzata degli interni"
+                                     AutomationProperties.HelpText="Si usa solo se per gli interni scegli Personalizzata. Puoi digitare il percorso oppure usare il pulsante Scegli che segue."
+                                     TextChanged="OnInternalRingtonePathChanged" />
+
+                            <Button Grid.Column="2" x:Name="BrowseInternalRingtoneButton" Content="Scegli..."
+                                    Margin="8,0,0,0"
+                                    AutomationProperties.Name="Scegli il file audio da usare come suoneria degli interni"
+                                    Click="OnBrowseInternalRingtoneClick" />
+                        </Grid>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button x:Name="TestInternalRingtoneButton" Content="Ascolta la suoneria degli interni"
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="Riproduce la suoneria degli interni sul dispositivo della suoneria"
+                                    Click="OnTestInternalRingtoneClick" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="InternalRingtoneHint"
+                                   TextWrapping="Wrap"
+                                   Margin="0,8,0,0"
+                                   Text=""
+                                   AutomationProperties.Name="Stato della suoneria degli interni"
+                                   AutomationProperties.LiveSetting="Polite" />
+
+                        <TextBlock x:Name="InternalThresholdHint"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"
+                                   Opacity="0.85"
+                                   Text="" />
 
                         <Label Target="{Binding ElementName=AnnouncementDevice}" Content="Voce degli _annunci" />
                         <ComboBox x:Name="AnnouncementDevice" FontSize="16" MinHeight="36"
@@ -1718,7 +1784,8 @@
                         <Label Target="{Binding ElementName=MaxInternalLength}" Content="Un numero e' considerato interno fino a quante ci_fre" />
                         <TextBox x:Name="MaxInternalLength"
                                  AutomationProperties.Name="Lunghezza massima di un numero interno"
-                                 AutomationProperties.HelpText="Serve a distinguere gli interni dai numeri esterni per la richiesta di conferma." />
+                                 AutomationProperties.HelpText="Serve a distinguere gli interni dai numeri esterni: per la richiesta di conferma del trasferimento, per le regole di composizione, per la suoneria degli interni della scheda Audio e per la parola interno negli annunci delle chiamate in arrivo. Un numero con il piu' davanti e' sempre esterno."
+                                 TextChanged="OnMaxInternalLengthChanged" />
 
                         <!-- ==================== REGISTRAZIONE ==================== -->
                         <Separator Margin="0,24,0,16" />
@@ -2609,7 +2676,7 @@
                                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <!--
@@ -2675,6 +2742,17 @@
                                 <ComboBox Grid.Row="8" Grid.Column="1" x:Name="MapFloor" Margin="8,3" MinHeight="34" FontSize="15"
                                           AutomationProperties.Name="Colonna del piano"
                                           AutomationProperties.HelpText="Padiglione e piano vengono uniti in una sola collocazione." />
+
+                                <!--
+                                    Le note tornano indietro con la rubrica personale (D2 di
+                                    docs/ANALISI-RUBRICA-PERSONALE.md): un CSV preparato in
+                                    Excel con una colonna Note non deve perderle. Si
+                                    riconoscono da sole dai titoli Note, Notes e Annotazioni.
+                                -->
+                                <Label Grid.Row="9" Grid.Column="0" Content="Note" Target="{Binding ElementName=MapNotes}" VerticalAlignment="Center" />
+                                <ComboBox Grid.Row="9" Grid.Column="1" x:Name="MapNotes" Margin="8,3" MinHeight="34" FontSize="15"
+                                          AutomationProperties.Name="Colonna delle note"
+                                          AutomationProperties.HelpText="Annotazioni libere sulla voce: entrano nella ricerca della rubrica." />
                             </Grid>
                         </StackPanel>
 
@@ -2702,6 +2780,24 @@
                                   IsChecked="True"
                                   AutomationProperties.Name="Sostituisci i contatti gia' importati dallo stesso file invece di duplicarli"
                                   AutomationProperties.HelpText="Le voci gia' presenti vengono aggiornate. Preferiti e numeri rapidi assegnati a mano non si perdono." />
+
+                        <!--
+                            LA RUBRICA PERSONALE DA UN FILE (D11 di
+                            docs/ANALISI-RUBRICA-PERSONALE.md). Solo per i file, CSV o
+                            rubrica cifrata: le voci entrano come contatti personali,
+                            modificabili dalla rubrica, e quelle gia' presenti non si
+                            aggiungono due volte. Spuntata, spegne «Sostituisci»: i
+                            personali non si sostituiscono. Si spunta da sola quando il file
+                            e' un salvataggio della rubrica personale.
+                        -->
+                        <CheckBox x:Name="AddToPersonalBook"
+                                  Content="_Aggiungi alla rubrica personale"
+                                  Margin="0,8,0,0"
+                                  Visibility="Collapsed"
+                                  AutomationProperties.Name="Aggiungi i contatti del file alla rubrica personale"
+                                  AutomationProperties.HelpText="Le voci entrano come contatti personali: si modificano dalla rubrica e restano anche svuotando la rubrica. Quelle gia' presenti non si aggiungono due volte. Si spunta da sola per un salvataggio della rubrica personale."
+                                  Checked="OnAddToPersonalBookChanged"
+                                  Unchecked="OnAddToPersonalBookChanged" />
 
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <!--
@@ -2740,6 +2836,52 @@
                                 AutomationProperties.Name="Esporta la rubrica in un file"
                                 AutomationProperties.HelpText="Chiede se cifrare il file con una password, poi dove salvarlo. Preferiti, numeri rapidi, VIP e «non trasferire» restano sulla postazione e non vengono esportati."
                                 Click="OnExportContactsClick" />
+
+                        <!--
+                            CAMPI DELLA RUBRICA PERSONALE (D19-D25 di
+                            docs/ANALISI-RUBRICA-PERSONALE.md, §4.9)
+
+                            I campi in piu' che hanno tutti i contatti personali, nella
+                            finestra del contatto dopo le note e in quest'ordine. Togliere
+                            un campo non cancella niente: i contatti che lo avevano
+                            compilato lo tengono come campo proprio (D23). L'elenco e'
+                            dell'operatore, e il pacchetto dell'ente non lo porta (D25).
+
+                            Si cambia con il Salva della finestra, come il resto della
+                            scheda. Solo il pulsante per aggiungere ha un tasto di accesso:
+                            gli altri lavorano sulla voce scelta, e ci si arriva con Tab
+                            dall'elenco.
+                        -->
+                        <TextBlock Text="Campi della rubrica personale" FontWeight="Bold" FontSize="16" Margin="0,24,0,6" />
+
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Opacity="0.85"
+                                   Text="Campi in piu' che hanno tutti i contatti personali, nella finestra del contatto dopo le note. Un campo di testo si legge e si cerca; un campo numero si chiama e riconosce chi telefona. Togliere un campo dall'elenco non cancella niente: i contatti che lo avevano compilato lo tengono." />
+
+                        <ListBox x:Name="PersonalFieldsList"
+                                 MinHeight="60" MaxHeight="220" Margin="0,0,0,8"
+                                 AutomationProperties.Name="Campi che hanno tutti i contatti personali"
+                                 AutomationProperties.HelpText="Nell'ordine in cui compaiono nella finestra del contatto. Canc toglie il campo scelto, Alt freccia su e Alt freccia giu' lo spostano."
+                                 PreviewKeyDown="OnPersonalFieldsListKeyDown" />
+
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AddPersonalFieldButton" Content="Aggi_ungi un campo..."
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="Aggiungi un campo per tutti i contatti personali"
+                                    AutomationProperties.HelpText="Chiede il nome del campo e se e' un testo o un numero."
+                                    Click="OnAddPersonalFieldClick" />
+                            <Button x:Name="RemovePersonalFieldButton" Content="Togli il campo"
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="Togli il campo scelto dall'elenco"
+                                    AutomationProperties.HelpText="I contatti che lo avevano compilato lo tengono come campo proprio."
+                                    Click="OnRemovePersonalFieldClick" />
+                            <Button x:Name="MovePersonalFieldUpButton" Content="Sposta su"
+                                    Margin="0,0,8,0"
+                                    AutomationProperties.Name="Sposta su il campo scelto"
+                                    Click="OnMovePersonalFieldUpClick" />
+                            <Button x:Name="MovePersonalFieldDownButton" Content="Sposta giu'"
+                                    AutomationProperties.Name="Sposta giu' il campo scelto"
+                                    Click="OnMovePersonalFieldDownClick" />
+                        </StackPanel>
 
                     </StackPanel>
                 </ScrollViewer>

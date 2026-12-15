@@ -124,6 +124,22 @@ public enum EarconKind
     /// e del trasferimento, lontano dalla coda.
     /// </remarks>
     InstantMessageReceived,
+
+    /// <summary>Chiamata entrante da un interno, in squillo sul posto operatore.</summary>
+    /// <remarks>
+    /// <para>
+    /// La suoneria degli interni, accanto a <see cref="IncomingCall"/> che da qui in poi
+    /// suona per le chiamate esterne. Due tipi e non uno con due suoni: ognuno ha il suo
+    /// suono in memoria dall'avvio, e il registro dice quale dei due è partito
+    /// (docs/ANALISI-RUBRICA-PERSONALE.md, D16).
+    /// </para>
+    /// <para>
+    /// Per tutto il resto è la suoneria: esce dal dispositivo della suoneria e suona
+    /// anche con i segnali acustici spenti. Sta in fondo all'elenco per non spostare i
+    /// valori degli altri.
+    /// </para>
+    /// </remarks>
+    IncomingInternalCall,
 }
 
 /// <summary>Famiglie di earcon, usate per il posizionamento stereo.</summary>
@@ -158,6 +174,7 @@ public static class EarconCategoryExtensions
         // l'operatore aspetta di sentire l'andamento della chiamata che ha appena
         // fatto partire.
         EarconKind.IncomingCall
+            or EarconKind.IncomingInternalCall
             or EarconKind.RemoteRinging
             or EarconKind.CallAnswered
             or EarconKind.CallEnded

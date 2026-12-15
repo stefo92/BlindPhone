@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ProvaJabraSdk: prova del kit di sviluppo di Jabra (Jabra.NET.Sdk, Easy Call
+    Control) prima di decidere se usarlo in BlindPhone. Non fa parte della soluzione
+    e non entra negli installatori: si compila e si lancia a parte, su una
+    postazione con una cuffia Jabra collegata. Vedi README.md accanto.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(BandaDotNet)-windows</TargetFramework>
+    <RootNamespace>ProvaJabraSdk</RootNamespace>
+    <AssemblyName>prova-jabra-sdk</AssemblyName>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Jabra.NET.Sdk" Version="4.10.2.2" />
+  </ItemGroup>
+
+</Project>

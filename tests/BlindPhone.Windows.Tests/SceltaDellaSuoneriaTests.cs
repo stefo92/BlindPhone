@@ -52,6 +52,12 @@ public sealed class SceltaDellaSuoneriaTests : IDisposable
         return suono is null ? null : Path.GetFileName(suono.Percorso);
     }
 
+    private static string? FileSuonatoDagliInterni(AppSettings impostazioni)
+    {
+        var suono = Suonerie.CaricaInterni(impostazioni, NullLogger.Instance);
+        return suono is null ? null : Path.GetFileName(suono.Percorso);
+    }
+
     // -----------------------------------------------------------------------
     // Quale suona
     // -----------------------------------------------------------------------
@@ -103,6 +109,108 @@ public sealed class SceltaDellaSuoneriaTests : IDisposable
         var impostazioni = new AppSettings { Ringtone = RingtoneChoice.Custom, RingtonePath = percorso };
 
         Assert.Equal("ringtone3.wav", FileSuonato(impostazioni));
+    }
+
+    // -----------------------------------------------------------------------
+    // La suoneria degli interni
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(RingtoneChoice.Bundled3)]
+    public void DoveLaSuoneriaNonEraStataCambiataGliInterniHannoLaSuoneria1(RingtoneChoice? esterne)
+    {
+        // Installazione nuova, oppure postazione con la Suoneria 3, scelta o di partenza.
+        var impostazioni = new AppSettings { Ringtone = esterne };
+
+        Assert.False(impostazioni.InternalRingtoneFollowsExternal());
+        Assert.Equal(RingtoneChoice.Bundled1, impostazioni.EffectiveInternalRingtone());
+        Assert.Equal("ringtone1.wav", FileSuonatoDagliInterni(impostazioni));
+        Assert.Equal("ringtone3.wav", FileSuonato(impostazioni));
+    }
+
+    [Theory]
+    [InlineData(RingtoneChoice.Bundled1, "ringtone1.wav")]
+    [InlineData(RingtoneChoice.Bundled2, "ringtone2.wav")]
+    [InlineData(RingtoneChoice.Signal, null)]
+    public void DoveLaSuoneriaEraStataCambiataGliInterniSuonanoComeGliEsterni(RingtoneChoice esterne, string? file)
+    {
+        // D18: nessuna postazione cambia suono all'aggiornamento se l'operatore aveva
+        // deciso qualcosa.
+        var impostazioni = new AppSettings { Ringtone = esterne };
+
+        Assert.True(impostazioni.InternalRingtoneFollowsExternal());
+        Assert.Equal(esterne, impostazioni.EffectiveInternalRingtone());
+        Assert.Equal(file, FileSuonatoDagliInterni(impostazioni));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(RingtoneChoice.Custom)]
+    public void ChiAvevaUnFileLoSenteAncheDagliInterni(RingtoneChoice? esterne)
+    {
+        // Con la scelta vuota e il solo percorso, come le postazioni di prima della
+        // 1.0.28.1, oppure con la personalizzata scelta.
+        var impostazioni = new AppSettings { Ringtone = esterne, RingtonePath = Wav("mia.wav") };
+
+        Assert.True(impostazioni.InternalRingtoneFollowsExternal());
+        Assert.Equal("mia.wav", FileSuonatoDagliInterni(impostazioni));
+    }
+
+    [Fact]
+    public void UnFileDegliEsterniCheNonSuonaFaSuonareAgliInterniLaSuoneria1()
+    {
+        var impostazioni = new AppSettings
+        {
+            Ringtone = RingtoneChoice.Custom,
+            RingtonePath = Path.Combine(_cartella, "sparita.wav"),
+        };
+
+        Assert.Equal("ringtone3.wav", FileSuonato(impostazioni));
+        Assert.Equal("ringtone1.wav", FileSuonatoDagliInterni(impostazioni));
+    }
+
+    [Theory]
+    [InlineData(RingtoneChoice.Bundled2, "ringtone2.wav")]
+    [InlineData(RingtoneChoice.Bundled3, "ringtone3.wav")]
+    [InlineData(RingtoneChoice.Signal, null)]
+    public void LaSceltaDegliInterniVinceSuQuellaDegliEsterni(RingtoneChoice interni, string? file)
+    {
+        var impostazioni = new AppSettings
+        {
+            Ringtone = RingtoneChoice.Custom,
+            RingtonePath = Wav("mia.wav"),
+            InternalRingtone = interni,
+            InternalRingtonePath = Wav("interni.wav"),
+        };
+
+        Assert.False(impostazioni.InternalRingtoneFollowsExternal());
+        Assert.Equal(file, FileSuonatoDagliInterni(impostazioni));
+        Assert.Equal("mia.wav", FileSuonato(impostazioni));
+    }
+
+    [Fact]
+    public void GliInterniPossonoAvereUnFileProprio()
+    {
+        var impostazioni = new AppSettings
+        {
+            InternalRingtone = RingtoneChoice.Custom,
+            InternalRingtonePath = Wav("interni.wav"),
+        };
+
+        Assert.Equal("interni.wav", FileSuonatoDagliInterni(impostazioni));
+        Assert.Equal("ringtone3.wav", FileSuonato(impostazioni));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(@"\\host\share\interni.wav")]
+    [InlineData(@"C:\non-esiste\interni.wav")]
+    public void UnFileDegliInterniCheNonSuonaFaSuonareLaSuoneria1(string? percorso)
+    {
+        var impostazioni = new AppSettings { InternalRingtone = RingtoneChoice.Custom, InternalRingtonePath = percorso };
+
+        Assert.Equal("ringtone1.wav", FileSuonatoDagliInterni(impostazioni));
     }
 
     // -----------------------------------------------------------------------
@@ -195,6 +303,39 @@ public sealed class SceltaDellaSuoneriaTests : IDisposable
     }
 
     [Fact]
+    public void LaSceltaDegliInterniSopravviveAlRiavvio()
+    {
+        var cartella = Directory.CreateDirectory(Path.Combine(_cartella, "riavvio-interni")).FullName;
+        var servizio = new SettingsService(cartella);
+        var file = Wav("interni.wav");
+
+        Assert.True(servizio.Save(servizio.Load() with
+        {
+            InternalRingtone = RingtoneChoice.Custom,
+            InternalRingtonePath = file,
+        }));
+
+        var riletta = new SettingsService(cartella).Load();
+        Assert.Equal(RingtoneChoice.Custom, riletta.InternalRingtone);
+        Assert.Equal(file, riletta.InternalRingtonePath);
+    }
+
+    [Fact]
+    public void UnaConfigurazioneDiPrimaNonHaLaSceltaDegliInterni()
+    {
+        var cartella = Directory.CreateDirectory(Path.Combine(_cartella, "vecchia-interni")).FullName;
+        File.WriteAllText(
+            Path.Combine(cartella, "settings.json"),
+            """{ "schemaVersion": 4, "language": "it-IT", "ringtone": "Bundled3" }""",
+            Encoding.UTF8);
+
+        var impostazioni = new SettingsService(cartella).Load();
+
+        Assert.Null(impostazioni.InternalRingtone);
+        Assert.Equal(RingtoneChoice.Bundled1, impostazioni.EffectiveInternalRingtone());
+    }
+
+    [Fact]
     public void IlPacchettoAudioPortaLaScelta()
     {
         var origine = SettingsService.CreateTemporary("suoneria-origine");
@@ -213,6 +354,44 @@ public sealed class SceltaDellaSuoneriaTests : IDisposable
                 .Apply(pacchetto).Success);
 
             Assert.Equal(RingtoneChoice.Bundled1, destinazione.Current.Ringtone);
+        }
+        finally
+        {
+            try { Directory.Delete(origine.DataDirectory, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(destinazione.DataDirectory, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Theory]
+    [InlineData(@"C:\suoni\interni.wav", @"C:\suoni\interni.wav")]
+    [InlineData(@"\\host\share\interni.wav", @"C:\locale\mia.wav")]
+    public void IlPacchettoAudioPortaLaSuoneriaDegliInterniMaNonUnPercorsoDiRete(string proposto, string atteso)
+    {
+        var origine = SettingsService.CreateTemporary("suoneria-interni-origine");
+        var destinazione = SettingsService.CreateTemporary("suoneria-interni-destinazione");
+
+        try
+        {
+            origine.Load();
+            destinazione.Load();
+            destinazione.Save(destinazione.Current with { InternalRingtonePath = @"C:\locale\mia.wav" });
+            origine.Save(origine.Current with
+            {
+                InternalRingtone = RingtoneChoice.Custom,
+                InternalRingtonePath = proposto,
+            });
+
+            var pacchetto = new ConfigurationBundleService(origine, new HotkeyProfileStore(origine.DataDirectory))
+                .Compose([SettingsSection.Audio], includeHotkeys: false, policy: null, revision: 1, description: null);
+
+            Assert.True(new ConfigurationBundleService(destinazione, new HotkeyProfileStore(destinazione.DataDirectory))
+                .Apply(pacchetto).Success);
+
+            // Aprire un file su \\host fa partire un'autenticazione verso quell'host
+            // con l'identita' dell'operatore: il percorso di rete si scarta e resta
+            // quello che c'era.
+            Assert.Equal(RingtoneChoice.Custom, destinazione.Current.InternalRingtone);
+            Assert.Equal(atteso, destinazione.Current.InternalRingtonePath);
         }
         finally
         {
@@ -240,12 +419,14 @@ public sealed class SceltaDellaSuoneriaTests : IDisposable
         throw new FileNotFoundException($"{nome} non trovato");
     }
 
-    [Fact]
-    public void LElencoHaTutteLeScelteENessunaInPiu()
+    [Theory]
+    [InlineData("RingtoneList")]
+    [InlineData("InternalRingtoneList")]
+    public void LElencoHaTutteLeScelteENessunaInPiu(string nome)
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var finestra = XDocument.Parse(Sorgente("SettingsWindow.xaml"));
-        var elenco = finestra.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "RingtoneList");
+        var elenco = finestra.Descendants().Single(e => (string?)e.Attribute(x + "Name") == nome);
 
         var etichette = elenco.Elements().Select(e => (string?)e.Attribute("Tag")).ToList();
 
@@ -256,7 +437,7 @@ public sealed class SceltaDellaSuoneriaTests : IDisposable
         // L'etichetta con il tasto di accesso porta all'elenco.
         Assert.Contains(finestra.Descendants(), e =>
             e.Name.LocalName == "Label"
-            && (string?)e.Attribute("Target") == "{Binding ElementName=RingtoneList}"
+            && (string?)e.Attribute("Target") == $"{{Binding ElementName={nome}}}"
             && ((string?)e.Attribute("Content"))?.Contains('_') == true);
     }
 
@@ -267,5 +448,12 @@ public sealed class SceltaDellaSuoneriaTests : IDisposable
 
         Assert.Matches(new Regex(@"SelectByTag\(RingtoneList,\s*settings\.EffectiveRingtone\(\)\.ToString\(\)\)"), codice);
         Assert.Matches(new Regex(@"Ringtone\s*=\s*SelectedRingtone\(\)"), codice);
+
+        // Gli interni si aprono su quello che suona davvero, anche quando seguono gli
+        // esterni, e si salvano con la loro scelta e il loro file.
+        Assert.Matches(new Regex(@"SelectByTag\(InternalRingtoneList,\s*settings\.EffectiveInternalRingtone\(\)\.ToString\(\)\)"), codice);
+        Assert.Matches(new Regex(@"InternalRingtonePath\.Text\s*=\s*settings\.EffectiveInternalRingtonePath\(\)"), codice);
+        Assert.Matches(new Regex(@"InternalRingtone\s*=\s*SelectedInternalRingtone\(\)"), codice);
+        Assert.Matches(new Regex(@"InternalRingtonePath\s*=\s*NullIfEmpty\(InternalRingtonePath\.Text\)"), codice);
     }
 }

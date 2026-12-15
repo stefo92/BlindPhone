@@ -170,7 +170,7 @@ public sealed class SuoneriaSuUnaSolaStradaTests
     {
         var h = new Harness();
 
-        h.Engine.SimulateIncoming("7122");
+        h.Engine.SimulateIncoming("0612347122");
 
         // Subito e non dopo quattro secondi: il primo squillo non lo suona piu'
         // l'annuncio, e la ripetizione che lo aspettava non deve aspettarlo.
@@ -185,7 +185,7 @@ public sealed class SuoneriaSuUnaSolaStradaTests
     {
         var h = new Harness();
 
-        h.Engine.SimulateIncoming("7122");
+        h.Engine.SimulateIncoming("0612347122");
 
         var arrivo = Assert.Single(h.Announcer.Annunci);
         Assert.Equal(AnnouncementPriority.Critical, arrivo.Priority);
@@ -212,8 +212,8 @@ public sealed class SuoneriaSuUnaSolaStradaTests
     public async Task RispondendoAllaPrimaLaSecondaRiprendeDopoLaPausa()
     {
         var h = new Harness();
-        h.Engine.SimulateIncoming("7122");
-        h.Engine.SimulateIncoming("7123");
+        h.Engine.SimulateIncoming("0612347122");
+        h.Engine.SimulateIncoming("0612347123");
 
         await h.Calls.AnswerAsync();
 
@@ -228,7 +228,7 @@ public sealed class SuoneriaSuUnaSolaStradaTests
     public void LaChiusuraFermaLaSuoneriaUnaVoltaSola()
     {
         var h = new Harness();
-        var id = h.Engine.SimulateIncoming("7122");
+        var id = h.Engine.SimulateIncoming("0612347122");
 
         h.Engine.SimulateProgress(id, CallTrigger.RemoteHangUp, CallEndReason.RemoteHangUp);
 
@@ -250,7 +250,7 @@ public sealed class SuoneriaSuUnaSolaStradaTests
         for (var giro = 0; giro < 200; giro++)
         {
             var h = new Harness();
-            var vecchia = h.Engine.SimulateIncoming("7122");
+            var vecchia = h.Engine.SimulateIncoming("0612347122");
             using var via = new Barrier(2);
 
             var chiusura = Task.Run(() =>
@@ -262,7 +262,7 @@ public sealed class SuoneriaSuUnaSolaStradaTests
             var arrivo = Task.Run(() =>
             {
                 via.SignalAndWait();
-                h.Engine.SimulateIncoming("7123");
+                h.Engine.SimulateIncoming("0612347123");
             });
 
             await Task.WhenAll(chiusura, arrivo).WaitAsync(Attesa);

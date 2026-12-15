@@ -2794,6 +2794,23 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>
+    /// Risponde alla chiamata che squilla per conto di un'altra finestra di BlindPhone.
+    /// </summary>
+    /// <remarks>
+    /// La chiama <see cref="RispostaDaUnAltraFinestra"/> quando il tasto di
+    /// <i>Rispondi</i> arriva alla rubrica o alla finestra di un contatto (D14 di
+    /// docs/ANALISI-RUBRICA-PERSONALE.md). La postazione viene davanti prima di
+    /// rispondere: dopo la risposta il cursore va nel campo di composizione, ed e' da
+    /// li' che F3 chiude e F9 trasferisce.
+    /// </remarks>
+    internal void RispondiDaUnAltraFinestra()
+    {
+        _log.LogInformation("Rispondi premuto in un'altra finestra: la postazione viene davanti e risponde");
+        RestoreWindow(null);
+        _ = ExecuteCommandAsync(HotkeyCommand.Answer, CommandOrigin.Keyboard);
+    }
+
     private void OnGlobalHotkeyPressed(object? sender, HotkeyCommand command)
         => Dispatcher.Invoke(() =>
         {
@@ -3026,6 +3043,10 @@ public partial class MainWindow : Window
 
                 case HotkeyCommand.OpenContacts:
                     OpenContacts();
+                    break;
+
+                case HotkeyCommand.AddPersonalContact:
+                    AddPersonalContact();
                     break;
 
                 case HotkeyCommand.OpenCallHistory:
@@ -4804,6 +4825,59 @@ public partial class MainWindow : Window
             _announcer.Announce(Announcement.CommandResponse(
                 "Impossibile aprire la rubrica", DateTimeOffset.Now));
         }
+    }
+
+    /// <summary>
+    /// Apre la finestra <i>Nuovo contatto</i> della rubrica personale, con il numero già scritto.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Il numero è quello del campo di composizione, se è un numero. Con il campo vuoto è
+    /// quello di chi è in linea o della chiamata più vicina, scelto come lo sceglie la
+    /// copia del numero (Alt C): chi ha appena parlato con qualcuno e vuole salvarlo non
+    /// deve ricopiarne il numero a orecchio (docs/ANALISI-RUBRICA-PERSONALE.md, §4.3).
+    /// </para>
+    /// <para>
+    /// Un nome scritto nel campo non diventa niente: la finestra si apre vuota. Il campo
+    /// serve anche a cercare, e indovinare se un testo è un nome o una ricerca a metà
+    /// riempirebbe il contatto di frammenti.
+    /// </para>
+    /// </remarks>
+    private void AddPersonalContact()
+    {
+        try
+        {
+            var numero = NumeroPerIlNuovoContatto();
+
+            _log.LogInformation(
+                "Nuovo contatto personale dalla postazione, {Numero}",
+                numero is null ? "senza numero" : "con un numero gia' scritto");
+
+            PersonalContactWindow.Apri(
+                _serviceProvider.GetRequiredService<PersonalContactWindow>, null, numero, this, null);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Apertura della finestra del nuovo contatto non riuscita");
+            _announcer.Announce(Announcement.CommandResponse(
+                "Impossibile aprire la finestra del nuovo contatto", DateTimeOffset.Now));
+        }
+    }
+
+    private string? NumeroPerIlNuovoContatto()
+    {
+        var scritto = DialerBox.Text.Trim();
+
+        if (scritto.Length > 0) return PersonalContacts.IsValidNumber(scritto) ? scritto : null;
+
+        var candidate = CallerNumberCopy.Choose(
+            CallsInEar(),
+            _calls.RingingCall,
+            _calls.OutgoingCall,
+            _calls.WaitingCalls,
+            _lastReceivedCall);
+
+        return candidate is null ? null : CallerNumberCopy.CopyText(candidate.Call.RemoteParty);
     }
 
     private async Task RedialAsync()

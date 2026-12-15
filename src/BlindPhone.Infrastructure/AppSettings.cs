@@ -1572,6 +1572,75 @@ public sealed record AppSettings
     public RingtoneChoice EffectiveRingtone()
         => Ringtone ?? (string.IsNullOrWhiteSpace(RingtonePath) ? DefaultRingtone : RingtoneChoice.Custom);
 
+    /// <summary>
+    /// Quale suoneria suona per le chiamate degli interni, scelta nel pannello. Vuota, la
+    /// decide <see cref="EffectiveInternalRingtone"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Da qui in poi <see cref="Ringtone"/> vale per le chiamate esterne, e questa per
+    /// quelle degli interni: un numero con non più cifre della soglia della scheda
+    /// Chiamate e senza il più davanti (docs/ANALISI-RUBRICA-PERSONALE.md, §5).
+    /// </para>
+    /// <para>
+    /// <b>Vuota finché non si salva il pannello</b>, per la stessa ragione di
+    /// <see cref="Ringtone"/>: un valore di partenza cambierebbe il suono anche a chi
+    /// aveva scelto la propria suoneria.
+    /// </para>
+    /// </remarks>
+    public RingtoneChoice? InternalRingtone { get; init; }
+
+    /// <summary>
+    /// File audio da usare per gli interni quando la scelta è
+    /// <see cref="RingtoneChoice.Custom"/>.
+    /// </summary>
+    /// <remarks>
+    /// Come <see cref="RingtonePath"/>: resta salvato anche quando si sceglie un'altra
+    /// suoneria, e un percorso di rete non si apre mai. Se il file non suona, suona la
+    /// suoneria predefinita degli interni.
+    /// </remarks>
+    public string? InternalRingtonePath { get; init; }
+
+    /// <summary>La suoneria installata che suona per gli interni quando nessuno ne ha scelta un'altra.</summary>
+    public const RingtoneChoice DefaultInternalRingtone = RingtoneChoice.Bundled1;
+
+    /// <summary>
+    /// Se gli interni suonano come le chiamate esterne perché nessuno ha ancora scelto
+    /// la loro suoneria.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Le postazioni già installate (D18).</b> Dove la suoneria non era stata cambiata
+    /// — la Suoneria 3, scelta o di partenza — gli interni hanno la Suoneria 1. Dove era
+    /// stata cambiata — un'altra suoneria, il segnale breve o un file — gli interni
+    /// suonano come prima, cioè come gli esterni, finché non se ne sceglie un'altra:
+    /// nessuna postazione cambia suono all'aggiornamento se l'operatore aveva deciso
+    /// qualcosa.
+    /// </para>
+    /// <para>
+    /// Si guarda la suoneria che suona davvero e non la sola presenza di
+    /// <see cref="Ringtone"/>, che dalla 1.0.28.1 si scrive a ogni salvataggio del
+    /// pannello anche da chi non l'ha mai toccata.
+    /// </para>
+    /// </remarks>
+    public bool InternalRingtoneFollowsExternal()
+        => InternalRingtone is null && EffectiveRingtone() != DefaultRingtone;
+
+    /// <summary>
+    /// La suoneria che suona davvero per gli interni: quella scelta, oppure quella degli
+    /// esterni se la postazione li segue, oppure la Suoneria 1.
+    /// </summary>
+    public RingtoneChoice EffectiveInternalRingtone()
+        => InternalRingtone
+           ?? (InternalRingtoneFollowsExternal() ? EffectiveRingtone() : DefaultInternalRingtone);
+
+    /// <summary>
+    /// Il file della suoneria degli interni: il loro, oppure quello degli esterni se la
+    /// postazione li segue.
+    /// </summary>
+    public string? EffectiveInternalRingtonePath()
+        => InternalRingtoneFollowsExternal() ? RingtonePath : InternalRingtonePath;
+
     /// <summary>Dispositivo e volume degli annunci vocali.</summary>
     public AudioRouteSettings Announcements { get; init; } = new(null, null);
 

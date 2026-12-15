@@ -22,12 +22,16 @@ namespace BlindPhone.Core.Tests;
 /// </remarks>
 public sealed class EarconRoutingTests
 {
-    [Fact]
-    public void LaSuoneriaEsceDalDispositivoDellaSuoneria()
+    [Theory]
+    [InlineData(EarconKind.IncomingCall)]
+    [InlineData(EarconKind.IncomingInternalCall)]
+    public void LaSuoneriaEsceDalDispositivoDellaSuoneria(EarconKind suoneria)
     {
         // Su un posto operatore la chiamata successiva arriva mentre la precedente e'
-        // ancora in corso: uno squillo nell'orecchio coprirebbe l'interlocutore.
-        Assert.Equal(AudioRoute.Ringer, EarconRouting.RouteFor(EarconKind.IncomingCall));
+        // ancora in corso: uno squillo nell'orecchio coprirebbe l'interlocutore. Vale
+        // per tutte e due le suonerie, esterne e interni.
+        Assert.Equal(AudioRoute.Ringer, EarconRouting.RouteFor(suoneria));
+        Assert.Equal(EarconCategory.Call, suoneria.Category());
     }
 
     [Theory]

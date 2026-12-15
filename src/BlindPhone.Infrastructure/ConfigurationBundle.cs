@@ -547,6 +547,13 @@ public sealed class ConfigurationBundleService
                     // precedente non la porta, e lasciandola vuota decide il percorso,
                     // come decideva allora.
                     Ringtone = origine.Ringtone,
+
+                    // La suoneria degli interni viaggia come l'altra, e il suo file
+                    // passa dallo stesso controllo. Un pacchetto di una versione che non
+                    // la conosceva la lascia vuota, e decide la regola delle postazioni
+                    // gia' installate: vedi AppSettings.EffectiveInternalRingtone.
+                    InternalRingtonePath = AcceptLocalRingtone(origine.InternalRingtonePath, risultato.InternalRingtonePath),
+                    InternalRingtone = origine.InternalRingtone,
                     Audio = origine.Audio,
 
                     // Fa parte della sezione Audio come il resto: un reparto che ha

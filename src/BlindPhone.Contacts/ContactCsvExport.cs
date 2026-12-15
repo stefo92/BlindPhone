@@ -34,6 +34,13 @@ namespace BlindPhone.Contacts;
 /// Resta fuori anche lo stato di presenza, che vale solo per un istante. Le ragioni
 /// sono in docs/ANALISI-ESPORTAZIONE-RUBRICA.md, §3.
 /// </para>
+/// <para>
+/// <b>I campi supplementari della rubrica personale vengono dopo «Provenienza»</b>,
+/// una colonna per campo con il suo nome per titolo (D22 di
+/// docs/ANALISI-RUBRICA-PERSONALE.md): le colonne di sempre restano le stesse e
+/// nello stesso ordine, e chi ha un foglio di Excel costruito su questo file non se
+/// le ritrova spostate. Il titolo di un campo numero finisce con «(numero)».
+/// </para>
 /// </remarks>
 public static class ContactCsvExport
 {
@@ -77,8 +84,11 @@ public static class ContactCsvExport
     /// <remarks>
     /// È quello che <see cref="CsvColumnMapping.Guess"/> ricava da <see cref="Headers"/>,
     /// scritto per esteso: la rubrica cifrata lo usa senza passare dal riconoscimento,
-    /// perché il formato è nostro e non c'è niente da indovinare. «Altri numeri», «Note»
-    /// e «Provenienza» non si rileggono.
+    /// perché il formato è nostro e non c'è niente da indovinare. «Altri numeri» e
+    /// «Provenienza» non si rileggono come campi; la provenienza dice solo se il file è
+    /// un salvataggio della rubrica personale (<see cref="IsPersonalBookExport"/>). Le
+    /// note tornano indietro dalla rubrica personale in poi (D2 di
+    /// docs/ANALISI-RUBRICA-PERSONALE.md).
     /// </remarks>
     public static CsvColumnMapping ReadMapping { get; } = new()
     {
@@ -98,20 +108,252 @@ public static class ContactCsvExport
         Email = "Email",
         PhoneticName = "Pronuncia",
         ShortCodeFlag = "Numero breve",
+        Notes = "Note",
     };
+
+    /// <summary>Il titolo della colonna con la provenienza di ogni voce.</summary>
+    public const string ProvenanceHeader = "Provenienza";
+
+    /// <summary>
+    /// Se le colonne sono quelle di un file esportato da BlindPhone.
+    /// </summary>
+    /// <param name="columns">I titoli delle colonne del file.</param>
+    /// <remarks>
+    /// Tutte devono esserci, in qualunque ordine e senza badare alle maiuscole: Excel
+    /// riordina le colonne a chi le sposta, e non per questo il file smette di essere
+    /// nostro.
+    /// </remarks>
+    public static bool IsExportLayout(IReadOnlyCollection<string> columns)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+
+        var presenti = columns.Select(c => c.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Headers.All(presenti.Contains);
+    }
+
+    /// <summary>
+    /// Completa l'abbinamento scelto a schermo con le colonne del formato che lo schermo non mostra.
+    /// </summary>
+    /// <param name="fromScreen">L'abbinamento delle caselle della scheda Rubrica.</param>
+    /// <remarks>
+    /// <para>
+    /// La procedura guidata chiede solo le colonne che la rubrica dell'ente dichiara:
+    /// numero, secondo numero, nome, reparto e poche altre. Un file esportato da
+    /// BlindPhone ne ha di più — cellulare, email, ente, pronuncia, note — e importato
+    /// come un CSV qualunque le perdeva. Per la rubrica personale è inaccettabile: il suo
+    /// salvataggio è proprio un file così (D11 di docs/ANALISI-RUBRICA-PERSONALE.md).
+    /// </para>
+    /// <para>
+    /// Le scelte a schermo vincono: si aggiunge solo quello che è rimasto senza colonna.
+    /// </para>
+    /// </remarks>
+    public static CsvColumnMapping CompleteMapping(CsvColumnMapping fromScreen)
+    {
+        ArgumentNullException.ThrowIfNull(fromScreen);
+
+        var formato = ReadMapping;
+
+        return fromScreen with
+        {
+            DisplayName = fromScreen.DisplayName ?? formato.DisplayName,
+            FirstName = fromScreen.FirstName ?? formato.FirstName,
+            LastName = fromScreen.LastName ?? formato.LastName,
+            MobilePhone = fromScreen.MobilePhone ?? formato.MobilePhone,
+            Email = fromScreen.Email ?? formato.Email,
+            Organization = fromScreen.Organization ?? formato.Organization,
+            JobTitle = fromScreen.JobTitle ?? formato.JobTitle,
+            PhoneticName = fromScreen.PhoneticName ?? formato.PhoneticName,
+            ShortCodeFlag = fromScreen.ShortCodeFlag ?? formato.ShortCodeFlag,
+            Notes = fromScreen.Notes ?? formato.Notes,
+        };
+    }
+
+    /// <summary>
+    /// Se il file è un salvataggio della rubrica personale: un'esportazione di BlindPhone
+    /// in cui ogni voce ha la provenienza della rubrica personale.
+    /// </summary>
+    /// <param name="open">Apre il contenuto del file, in chiaro.</param>
+    /// <remarks>
+    /// Serve a spuntare da sola la casella <i>Aggiungi alla rubrica personale</i>
+    /// dell'importazione. Un file vuoto, uno di un altro formato o uno con anche una
+    /// sola voce dell'ente non lo è: lì la casella la spunta l'operatore, se vuole.
+    /// </remarks>
+    public static bool IsPersonalBookExport(Func<Stream> open)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+
+        try
+        {
+            using var reader = new StreamReader(open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+            {
+                Delimiter = Delimiter,
+                HasHeaderRecord = true,
+                MissingFieldFound = null,
+                BadDataFound = null,
+            });
+
+            if (!csv.Read() || !csv.ReadHeader() || csv.HeaderRecord is not { } titoli) return false;
+            if (!IsExportLayout(titoli)) return false;
+
+            var colonna = Array.FindIndex(
+                titoli, t => string.Equals(t.Trim(), ProvenanceHeader, StringComparison.OrdinalIgnoreCase));
+
+            var righe = 0;
+
+            while (csv.Read())
+            {
+                var provenienza = csv.GetField(colonna)?.Trim();
+                if (!string.Equals(provenienza, Contact.PersonalSource, StringComparison.Ordinal)) return false;
+                righe++;
+            }
+
+            return righe > 0;
+        }
+        catch (Exception ex) when (ex is IOException or CsvHelperException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Le colonne di un file che, importato nella rubrica personale, diventano campi
+    /// supplementari: quelle che non sono abbinate a un campo di sempre (D22).
+    /// </summary>
+    /// <param name="columns">I titoli delle colonne del file.</param>
+    /// <param name="mapping">L'abbinamento delle colonne.</param>
+    /// <param name="declared">L'elenco dei campi delle Impostazioni, che dice il tipo dei nomi che conosce.</param>
+    /// <remarks>
+    /// <para>
+    /// Restano fuori le colonne di <see cref="Headers"/>, anche quelle che non si
+    /// rileggono — «Altri numeri» e «Provenienza» — e i titoli che non possono essere il
+    /// nome di un campo. Due colonne con lo stesso nome di campo ne danno uno: vince la
+    /// prima, come nel riconoscimento delle colonne.
+    /// </para>
+    /// <para>
+    /// Al massimo tanti campi quanti ne possono avere un contatto e l'elenco insieme:
+    /// un foglio di cinquanta colonne non diventa una finestra di cinquanta campi.
+    /// </para>
+    /// </remarks>
+    public static IReadOnlyList<PersonalFieldColumn> PersonalFieldColumns(
+        IEnumerable<string> columns,
+        CsvColumnMapping mapping,
+        IReadOnlyList<PersonalFieldDefinition> declared)
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(mapping);
+        ArgumentNullException.ThrowIfNull(declared);
+
+        var esclusi = mapping.MappedColumns().Concat(Headers).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var nomi = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var risultato = new List<PersonalFieldColumn>();
+
+        foreach (var colonna in columns)
+        {
+            if (string.IsNullOrWhiteSpace(colonna) || esclusi.Contains(colonna.Trim())) continue;
+            if (PersonalFields.FromColumnTitle(colonna, declared) is not { } campo) continue;
+            if (!nomi.Add(campo.Name)) continue;
+
+            risultato.Add(new PersonalFieldColumn(colonna, campo));
+
+            if (risultato.Count == PersonalFields.MaxDeclared + PersonalFields.MaxPerContact) break;
+        }
+
+        return risultato;
+    }
+
+    /// <summary>I titoli delle colonne di un CSV scritto da qui, o di un CSV che gli somiglia.</summary>
+    /// <param name="open">Apre il contenuto, in chiaro.</param>
+    /// <returns>I titoli; vuoto se il contenuto non si legge.</returns>
+    public static IReadOnlyList<string> HeadersOf(Func<Stream> open)
+    {
+        ArgumentNullException.ThrowIfNull(open);
+
+        try
+        {
+            using var reader = new StreamReader(open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            using var csv = new CsvReader(reader, new CsvConfiguration(CultureInfo.InvariantCulture)
+            {
+                Delimiter = Delimiter,
+                HasHeaderRecord = true,
+                MissingFieldFound = null,
+                BadDataFound = null,
+            });
+
+            return csv.Read() && csv.ReadHeader() && csv.HeaderRecord is { } titoli ? titoli : [];
+        }
+        catch (Exception ex) when (ex is IOException or CsvHelperException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Le colonne dei campi supplementari di un'esportazione: una per nome e tipo
+    /// compilato in almeno una voce.
+    /// </summary>
+    /// <param name="contacts">Le voci da scrivere.</param>
+    /// <param name="declared">
+    /// L'elenco delle Impostazioni: i suoi campi vengono prima e nel suo ordine, poi gli
+    /// altri nell'ordine in cui si incontrano.
+    /// </param>
+    public static IReadOnlyList<PersonalFieldDefinition> FieldColumns(
+        IEnumerable<Contact> contacts,
+        IReadOnlyList<PersonalFieldDefinition>? declared = null)
+    {
+        ArgumentNullException.ThrowIfNull(contacts);
+
+        var usati = contacts
+            .SelectMany(PersonalFields.StoredFields)
+            .Select(f => new PersonalFieldDefinition(f.Name, f.Kind))
+            .ToList();
+
+        var risultato = new List<PersonalFieldDefinition>();
+
+        foreach (var campo in (declared ?? []).Concat(usati))
+        {
+            var compilato = usati.FirstOrDefault(u => u.Kind == campo.Kind
+                && string.Equals(u.Name, campo.Name, StringComparison.OrdinalIgnoreCase));
+
+            if (compilato is null) continue;
+
+            if (risultato.Any(r => r.Kind == campo.Kind
+                    && string.Equals(r.Name, campo.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            risultato.Add(compilato);
+        }
+
+        return risultato;
+    }
+
+    /// <summary>Il valore di un campo supplementare in una voce, o <c>null</c>.</summary>
+    internal static string? FieldValue(Contact contact, PersonalFieldDefinition field)
+        => PersonalFields.StoredFields(contact)
+            .FirstOrDefault(f => f.Kind == field.Kind && string.Equals(f.Name, field.Name, StringComparison.OrdinalIgnoreCase))
+            ?.Value;
 
     /// <summary>Scrive la rubrica in un flusso.</summary>
     /// <param name="contacts">Le voci da scrivere.</param>
     /// <param name="output">Flusso di destinazione; resta aperto.</param>
+    /// <param name="declared">L'elenco dei campi delle Impostazioni, per l'ordine delle loro colonne.</param>
     /// <remarks>
     /// Le voci escono in ordine di nominativo, poi di numero: chi apre il file in Excel
     /// lo trova già in ordine alfabetico, e due esportazioni della stessa rubrica danno
     /// lo stesso file.
     /// </remarks>
-    public static void Write(IEnumerable<Contact> contacts, Stream output)
+    public static void Write(
+        IEnumerable<Contact> contacts,
+        Stream output,
+        IReadOnlyList<PersonalFieldDefinition>? declared = null)
     {
         ArgumentNullException.ThrowIfNull(contacts);
         ArgumentNullException.ThrowIfNull(output);
+
+        var voci = contacts as IReadOnlyList<Contact> ?? [.. contacts];
+        var campi = FieldColumns(voci, declared);
 
         using var writer = new StreamWriter(output, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true), leaveOpen: true);
         using var csv = new CsvWriter(writer, new CsvConfiguration(CultureInfo.InvariantCulture)
@@ -128,15 +370,17 @@ public static class ContactCsvExport
         });
 
         foreach (var titolo in Headers) csv.WriteField(titolo);
+        foreach (var campo in campi) csv.WriteField(GuardFormula(PersonalFields.ColumnTitle(campo.Name, campo.Kind)));
         csv.NextRecord();
 
         var ordine = StringComparer.Create(CultureInfo.GetCultureInfo("it-IT"), CompareOptions.IgnoreCase);
 
-        foreach (var voce in contacts
+        foreach (var voce in voci
                      .OrderBy(c => c.EffectiveDisplayName, ordine)
                      .ThenBy(c => c.PrimaryNumber ?? string.Empty, StringComparer.Ordinal))
         {
             foreach (var campo in Fields(voce)) csv.WriteField(GuardFormula(campo));
+            foreach (var campo in campi) csv.WriteField(GuardFormula(FieldValue(voce, campo)));
             csv.NextRecord();
         }
 
@@ -146,11 +390,12 @@ public static class ContactCsvExport
 
     /// <summary>Scrive la rubrica in memoria.</summary>
     /// <param name="contacts">Le voci da scrivere.</param>
+    /// <param name="declared">L'elenco dei campi delle Impostazioni, per l'ordine delle loro colonne.</param>
     /// <returns>Il contenuto del file, BOM compreso.</returns>
-    public static byte[] ToBytes(IEnumerable<Contact> contacts)
+    public static byte[] ToBytes(IEnumerable<Contact> contacts, IReadOnlyList<PersonalFieldDefinition>? declared = null)
     {
         using var memoria = new MemoryStream();
-        Write(contacts, memoria);
+        Write(contacts, memoria, declared);
 
         return memoria.ToArray();
     }
@@ -163,6 +408,7 @@ public static class ContactCsvExport
     /// L'importazione legge un interno, un telefono e un cellulare: sono le tre colonne
     /// che tornano indietro. Gli altri — casa, fax, «altro», il secondo interno della
     /// stessa voce — vanno in «Altri numeri», che si legge in Excel ma non si reimporta.
+    /// I campi numero della rubrica personale no: hanno la loro colonna.
     /// </para>
     /// <para>
     /// I campi escono come sono in archivio, non come si pronunciano: il nominativo è
@@ -185,6 +431,7 @@ public static class ContactCsvExport
         // Per riferimento e non per valore: PhoneNumber e' un record, e due recapiti
         // identici sarebbero lo stesso per l'uguaglianza di valore.
         var altri = contact.Numbers
+            .Where(n => string.IsNullOrWhiteSpace(n.Label))
             .Where(n => !ReferenceEquals(n, interno) && !ReferenceEquals(n, telefono) && !ReferenceEquals(n, cellulare))
             .Select(n => n.Number)
             .Where(n => !string.IsNullOrWhiteSpace(n) && usati.Add(n));

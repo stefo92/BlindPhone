@@ -3,7 +3,7 @@
 Le novità di ogni versione, dalla più recente alla prima, una per riga. Sono le righe
 che BlindPhone mostra nella finestra Aggiornamenti prima di installare una versione, prese
 dalle note di versione: per ogni versione vale l'ultima stesura, cioè la nota
-1.0.28.1 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
+1.0.29 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
 arm64 della stessa versione hanno lo stesso testo, e qui compaiono una volta sola.
 
 Note e firme di ogni versione sono allegate alla sua
@@ -18,6 +18,23 @@ e la versione attuale può comportarsi in modo diverso.
 
 Come si aggiunge una versione nuova è in
 [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md#10-firma-digitale).
+
+## 1.0.29 — 14 dicembre 2026
+
+- Nuova rubrica personale: oltre alla rubrica dell'ente puoi tenere i tuoi contatti. Stanno nello stesso archivio cifrato della postazione, si cercano insieme agli altri con F6 e riconoscono chi ti chiama allo stesso modo
+- CONTROL+N dalla finestra principale apre la finestra Nuovo contatto con il numero gia' scritto: quello del campo di composizione o, con il campo vuoto, quello che copierebbe ALT+C. Nella rubrica CONTROL+N, o il pulsante Nuovo contatto, propone il numero che stavi cercando; nelle ultime chiamate salva il numero della riga
+- La finestra ha undici campi: nome, cognome, descrizione, interno, telefono, cellulare, ente o azienda, reparto, email, pronuncia e note. Il numero va da solo nel campo giusto, Invio salva da qualunque campo ed ESC chiude chiedendo conferma se hai scritto qualcosa
+- La finestra non blocca il telefono: se squilla mentre compili rispondi con F2 e ci torni dopo, con quello che avevi scritto. Mentre squilla, F2 risponde anche dalla rubrica
+- Nella rubrica CONTROL+E modifica e CANC elimina, dopo una conferma, i contatti della rubrica personale; le stesse voci sono nel menu contestuale, solo sulle righe personali. L'ultima colonna, Rubrica, dice personale o ente. I contatti dell'ente non si modificano: li riscrive il riallineamento
+- I contatti personali vengono per primi nei risultati e nel riconoscimento del chiamante. Se salvi come personale un numero che e' gia' in rubrica, la voce ti dice con quale nome si annunceranno le sue chiamate
+- Riallineamento, reimportazione e Svuota la rubrica non toccano i contatti personali. Esporta la rubrica offre Solo i contatti personali: e' il salvataggio della tua rubrica, da fare ogni tanto, perche' se l'archivio della postazione riparte vuoto i contatti personali tornano solo da quel file
+- All'importazione la nuova casella Aggiungi alla rubrica personale, ALT+A, rimette i contatti nella rubrica personale senza doppioni, e si spunta da sola per un salvataggio della rubrica personale. Vale anche per un CSV preparato in Excel
+- La colonna Note di un CSV ora si rilegge, con la nuova casella Note nell'abbinamento delle colonne. Un CSV esportato da BlindPhone si reimporta con tutti i suoi campi: prima perdeva cellulare, email, ente e pronuncia
+- Gli interni possono suonare in modo diverso dalle chiamate esterne. In Impostazioni, scheda Audio, l'elenco Suoneria si chiama ora Suoneria delle chiamate esterne, sempre Alt N, e sotto c'e' Suoneria delle chiamate degli interni, Alt H, con le stesse cinque scelte, un tuo file compreso, e il suo pulsante Ascolta
+- Di partenza le chiamate esterne suonano con la Suoneria 3 e gli interni con la Suoneria 1. Se per le esterne avevi scelto un'altra suoneria, il segnale breve o un tuo file, gli interni continuano a suonare cosi' finche' non cambi il nuovo elenco
+- E' interno un numero che non supera la lunghezza scritta in Impostazioni, scheda Chiamate, che di partenza e' di 5 cifre: con interni di tre cifre portala a 3. La stessa soglia decide anche quando la voce dice interno all'arrivo di una chiamata, che prima contava sempre fino a 5 cifre
+- Nella guida, F1, l'argomento La rubrica spiega la rubrica personale, e l'argomento Impostazioni e prima configurazione la suoneria degli interni
+- Per l'assistenza: il registro diagnostico non scrive i nomi dei contatti personali salvati o eliminati, solo il loro identificativo, e il riepilogo diagnostico ricorda di reimportare la rubrica personale quando l'archivio e' ripartito vuoto
 
 ## 1.0.28.1 — 13 dicembre 2026
 

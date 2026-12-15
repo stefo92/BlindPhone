@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using BlindPhone.Core.Abstractions;
+using BlindPhone.Core.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace BlindPhone.Contacts;
@@ -26,6 +27,8 @@ public static class ContactExport
     /// Password della rubrica cifrata, oppure <c>null</c> per il CSV in chiaro.
     /// </param>
     /// <param name="cancellationToken">Token di annullamento.</param>
+    /// <param name="onlyPersonal">Se esportare solo i contatti della rubrica personale.</param>
+    /// <param name="declared">L'elenco dei campi delle Impostazioni, per l'ordine delle loro colonne.</param>
     /// <returns>Quante voci sono state scritte, e in che forma.</returns>
     /// <remarks>
     /// <b>Con la password il CSV in chiaro non tocca mai il disco.</b> Si compone e si
@@ -36,13 +39,20 @@ public static class ContactExport
         IContactRepository contacts,
         string path,
         string? password,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool onlyPersonal = false,
+        IReadOnlyList<PersonalFieldDefinition>? declared = null)
     {
         ArgumentNullException.ThrowIfNull(contacts);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        var voci = await contacts.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        var csv = ContactCsvExport.ToBytes(voci);
+        var tutte = await contacts.GetAllAsync(cancellationToken).ConfigureAwait(false);
+
+        // Solo i contatti personali e' il salvataggio della propria rubrica (D10 di
+        // docs/ANALISI-RUBRICA-PERSONALE.md): la rubrica dell'ente torna con il
+        // riallineamento, quella personale solo da un file come questo.
+        IReadOnlyList<Contact> voci = onlyPersonal ? [.. tutte.Where(c => c.IsPersonal)] : tutte;
+        var csv = ContactCsvExport.ToBytes(voci, declared);
 
         if (password is null)
         {
@@ -162,10 +172,32 @@ public static class ContactExport
     /// <param name="csv">Il CSV decifrato. Resta del chiamante, che lo azzera quando ha finito.</param>
     /// <param name="path">Percorso del file cifrato.</param>
     /// <param name="logger">Log diagnostico.</param>
+    /// <param name="personalFields">
+    /// Per un'importazione nella rubrica personale, l'elenco dei campi delle
+    /// Impostazioni: le colonne dei campi supplementari tornano campi (D22). Senza, si
+    /// rileggono le sole colonne di sempre.
+    /// </param>
     /// <remarks>
     /// L'abbinamento è quello del formato, <see cref="ContactCsvExport.ReadMapping"/>:
     /// il file l'ha scritto BlindPhone, e non c'è niente da chiedere all'operatore.
     /// </remarks>
-    public static CsvContactSource EncryptedSource(byte[] csv, string path, ILogger<CsvContactSource>? logger = null)
-        => CsvContactSource.FromContent(csv, EncryptedSourceName(path), ContactCsvExport.ReadMapping, logger);
+    public static CsvContactSource EncryptedSource(
+        byte[] csv,
+        string path,
+        ILogger<CsvContactSource>? logger = null,
+        IReadOnlyList<PersonalFieldDefinition>? personalFields = null)
+    {
+        var abbinamento = ContactCsvExport.ReadMapping;
+
+        if (personalFields is not null)
+        {
+            var titoli = ContactCsvExport.HeadersOf(() => new MemoryStream(csv, writable: false));
+            abbinamento = abbinamento with
+            {
+                PersonalFieldColumns = ContactCsvExport.PersonalFieldColumns(titoli, abbinamento, personalFields),
+            };
+        }
+
+        return CsvContactSource.FromContent(csv, EncryptedSourceName(path), abbinamento, logger);
+    }
 }

@@ -140,9 +140,9 @@ passa il chiamante.
 - **Guida in linea** con `F1`, sull'argomento in cui ci si trova e con le combinazioni
   configurate, esportabile in testo per la lettura continua o la stampa braille.
 - Le regole che chi tocca il codice deve rispettare sono in
-  [docs/CONTRIBUIRE-ACCESSIBILITA.md](docs/CONTRIBUIRE-ACCESSIBILITA.md); la dichiarazione
-  di conformità EN 301 549, ancora in bozza, è in
-  [docs/CONFORMITA-EN-301-549.md](docs/CONFORMITA-EN-301-549.md).
+  [docs/CONTRIBUIRE-ACCESSIBILITA.md](docs/CONTRIBUIRE-ACCESSIBILITA.md). La dichiarazione
+  di accessibilità, con gli scostamenti dalla norma EN 301 549 e il modo per segnalare un
+  problema, è in [docs/CONFORMITA-EN-301-549.md](docs/CONFORMITA-EN-301-549.md).
 
 ### Limiti noti
 
@@ -232,13 +232,14 @@ powershell -ExecutionPolicy Bypass -File tools\crea-installatore.ps1
 ```
 
 Produce `dist\BlindPhone-<versione>-x64.msi`; con `-Architettura arm64` il pacchetto per
-Windows on ARM, che è distinto e non intercambiabile con quello x64. Serve WiX 5, una
-volta sola. Un pacchetto da distribuire come aggiornamento va firmato con
+Windows on ARM, che è distinto e non intercambiabile con quello x64. Serve WiX 7, una
+volta sola, e lo script ne accetta i termini della quota di manutenzione: chi lo esegue
+li accetta. Un pacchetto da distribuire come aggiornamento va firmato con
 `-ChiaveFirma`, e la chiave non sta nel repository. `dist\` è fuori dal controllo di
 versione: note e firme di ogni versione pubblicata sono allegate alla sua
-[GitHub Release](https://github.com/stefo92/BlindPhone/releases). Costruzione, firma, le
-due cartelle di aggiornamento per x64 e arm64 e la distribuzione su più postazioni sono
-in [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md).
+[GitHub Release](https://github.com/stefo92/BlindPhone/releases). Installazione di WiX,
+termini, costruzione, firma, le due cartelle di aggiornamento per x64 e arm64 e la
+distribuzione su più postazioni sono in [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md).
 
 Per orientarsi nel codice: [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md).
 
@@ -283,7 +284,7 @@ argomento «Licenza e autore».
 
 La scelta ha conseguenze concrete, ed è il motivo per cui è dichiarata qui e non
 lasciata implicita: incide sullo stack SIP — [SIPSorcery](https://github.com/sipsorcery-org/sipsorcery)
-è MIT, quindi compatibile e riusabile senza vincoli aggiuntivi — e sulla risposta alla
+è BSD-3-Clause, quindi compatibile e riusabile senza vincoli aggiuntivi — e sulla risposta alla
 valutazione comparativa dell'art. 68 CAD, che nelle gare della PA arriva sempre. Vedi
 [CONFORMITA-PA-ITALIANA.md §3.2](docs/CONFORMITA-PA-ITALIANA.md).
 
