@@ -3,8 +3,8 @@
   <!--
     BlindPhone.Telephony: implementazione di ITelephonyEngine su SIPSorcery.
 
-    SIPSorcery e' stato scelto per la licenza MIT (ANALISI-BLINDPHONE.md 6.2): non
-    comporta costi ricorrenti e non vincola il modello di distribuzione, decisione
+    SIPSorcery e' stato scelto per la licenza BSD-3-Clause (ANALISI-BLINDPHONE.md 6.2):
+    non comporta costi ricorrenti e non vincola il modello di distribuzione, decisione
     ancora aperta e rilevante per il mercato PA (art. 68 CAD).
 
     PERCHE' LA 10.0.13 E NON LA 8.0.14

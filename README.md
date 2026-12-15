@@ -281,7 +281,7 @@ argomento «Licenza e autore».
 
 La scelta ha conseguenze concrete, ed è il motivo per cui è dichiarata qui e non
 lasciata implicita: incide sullo stack SIP — [SIPSorcery](https://github.com/sipsorcery-org/sipsorcery)
-è MIT, quindi compatibile e riusabile senza vincoli aggiuntivi — e sulla risposta alla
+è BSD-3-Clause, quindi compatibile e riusabile senza vincoli aggiuntivi — e sulla risposta alla
 valutazione comparativa dell'art. 68 CAD, che nelle gare della PA arriva sempre. Vedi
 [CONFORMITA-PA-ITALIANA.md §3.2](docs/CONFORMITA-PA-ITALIANA.md).
 

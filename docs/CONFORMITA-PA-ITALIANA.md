@@ -149,7 +149,7 @@ L'art. 68 del Codice dell'Amministrazione Digitale impone alle PA una valutazion
 
 **La risposta più efficace è fattuale:** se sul mercato non esiste una soluzione accessibile equivalente — e allo stato, per il posto operatore Yeastar, l'alternativa ufficiale è un pannello drag-and-drop inutilizzabile senza vista — la valutazione comparativa si risolve favorevolmente da sé. Conviene preparare una **scheda di analisi delle alternative** da allegare, che elenchi le soluzioni esaminate e il motivo tecnico dell'esclusione. È un documento che l'ente apprezza perché gli risolve un adempimento.
 
-Da valutare come opzione strategica: una **licenza open source per il nucleo** con servizi professionali a pagamento. Neutralizzerebbe del tutto l'art. 68 e sarebbe coerente con la missione del prodotto, ma va deciso presto perché condiziona la scelta dello stack SIP (§6.2 dell'analisi: SIPSorcery MIT rende la strada percorribile, PJSIP in GPL la complicherebbe).
+Da valutare come opzione strategica: una **licenza open source per il nucleo** con servizi professionali a pagamento. Neutralizzerebbe del tutto l'art. 68 e sarebbe coerente con la missione del prodotto, ma va deciso presto perché condiziona la scelta dello stack SIP (§6.2 dell'analisi: SIPSorcery BSD-3-Clause rende la strada percorribile, PJSIP in GPL la complicherebbe).
 
 ### 3.3 Tempistica commerciale
 

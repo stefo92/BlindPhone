@@ -379,12 +379,12 @@ Ogni transizione emette: (a) un evento di dominio, (b) un annuncio con priorità
 
 | Libreria | Licenza | Copertura | Note |
 |---|---|---|---|
-| **SIPSorcery** | MIT | SIP, SDP, RTP, SRTP, ICE, REFER/Replaces, WebRTC | C# nativo, attivamente mantenuto, nessun costo né vincolo di licenza. Media via `SIPSorceryMedia.Windows` (WASAPI) |
+| **SIPSorcery** | BSD-3-Clause | SIP, SDP, RTP, SRTP, ICE, REFER/Replaces, WebRTC | C# nativo, attivamente mantenuto, nessun costo né vincolo di licenza. Media via `SIPSorceryMedia.Windows` (WASAPI) |
 | **PJSIP / pjsua2** | GPLv2+ **o** commerciale | Riferimento del settore: SRTP/TLS, ICE, molti codec, altissima interoperabilità | Wrapper P/Invoke o binding .NET; licenza GPL incompatibile con distribuzione proprietaria → costo licenza commerciale |
 | Ozeki VoIP SDK | Commerciale | .NET nativo, API semplice | Costo per postazione; dipendenza da fornitore singolo |
 | Linphone SDK | GPL/commerciale | Completo | Stessa questione di licenza di PJSIP |
 
-> **Decisione: SIPSorcery come implementazione di default** (licenza MIT, zero costi ricorrenti), **dietro l'interfaccia `ITelephonyEngine`**. Se in fase di interoperabilità emergono problemi con PBX specifici (tipicamente Cisco CUCM o centralini legacy), si aggiunge `PjSipTelephonyEngine` come implementazione alternativa senza modificare una riga del core. Prevedere in budget la licenza commerciale PJSIP come opzione di rischio.
+> **Decisione: SIPSorcery come implementazione di default** (licenza BSD-3-Clause, zero costi ricorrenti), **dietro l'interfaccia `ITelephonyEngine`**. Se in fase di interoperabilità emergono problemi con PBX specifici (tipicamente Cisco CUCM o centralini legacy), si aggiunge `PjSipTelephonyEngine` come implementazione alternativa senza modificare una riga del core. Prevedere in budget la licenza commerciale PJSIP come opzione di rischio.
 
 ### 6.3 Altre componenti
 
@@ -1190,7 +1190,7 @@ L'ultima riga è la più importante e la più spesso omessa: un consulente non v
 | R5 | Latenza degli annunci percepita come inaccettabile | Media | Alto | Budget di latenza definito e misurato in CI; nessun I/O sul thread UI; coda annunci con priorità |
 | R6 | Troppe informazioni vocali → sovraccarico cognitivo | Media | Alto | Livelli di verbosità, earcon al posto della voce, principio P4, test NASA-TLX con utenti reali |
 | R7 | Cambiamenti di comportamento in nuove versioni di JAWS/NVDA | Media | Medio | Test di regressione sulle ultime due versioni di ciascuno; UIA come base standard, bridge diretto solo come potenziamento |
-| R8 | Licenza dello stack SIP (se si passa a PJSIP) | Bassa | Alto | Default MIT (SIPSorcery); valutazione legale prima di qualsiasi cambio |
+| R8 | Licenza dello stack SIP (se si passa a PJSIP) | Bassa | Alto | Default BSD-3-Clause (SIPSorcery); valutazione legale prima di qualsiasi cambio |
 | R9 | Perdita audio per cambio dispositivo a caldo | Media | Alto | Gestione hot-plug con fallback e annuncio P0; test dedicato in matrice |
 | R10 | Difficoltà di reclutamento dei testatori non vedenti | Media | Medio | Accordo anticipato con UICI/I.Ri.Fo.R.; compenso previsto a budget |
 | R11 | Requisiti GDPR sulla registrazione chiamate | Bassa | Medio | Registrazione opzionale e disattivata di default; documentazione per il titolare del trattamento |
@@ -1211,7 +1211,7 @@ L'ultima riga è la più importante e la più spesso omessa: un consulente non v
 Riordinate per urgenza. Le prime tre condizionano lavoro che inizia presto.
 
 1. **RTT (testo in tempo reale): implementare o dichiarare lo scostamento?** *Urgente* — tocca l'architettura media, va deciso prima di F6 e prima della prima offerta in gara.
-2. **Modello di licenza: proprietario, oppure open source con servizi professionali?** *Urgente* — condiziona lo stack SIP (SIPSorcery MIT lo consente, PJSIP in GPL lo complica) e la risposta alla valutazione comparativa dell'art. 68 CAD, che nella PA arriva sempre.
+2. **Modello di licenza: proprietario, oppure open source con servizi professionali?** *Urgente* — condiziona lo stack SIP (SIPSorcery BSD-3-Clause lo consente, PJSIP in GPL lo complica) e la risposta alla valutazione comparativa dell'art. 68 CAD, che nella PA arriva sempre.
 3. **Numero di postazioni BlindPhone previste per singolo PBX.** *Urgente* — Yeastar limita a **8 access token simultanei per applicazione**: oltre quella soglia servono Client ID distinti per postazione, e questo va progettato ora, non dopo.
 4. **Registrazione delle conversazioni:** è richiesta? Implicazioni GDPR e di architettura dello storage.
 5. **Presenza di una figura di supervisore** oltre agli operatori: determina se anticipare le funzioni di supervisione (C10).
