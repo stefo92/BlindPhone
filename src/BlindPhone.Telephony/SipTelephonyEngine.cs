@@ -3886,7 +3886,8 @@ public sealed class SipTelephonyEngine : ITelephonyEngine
                 destination, decisione.Dialed);
         }
 
-        return decisione.Dialed;
+        // Spazi e parentesi non stanno in un numero da comporre: «(06) 1234 5678» non partiva.
+        return DialingRules.RemoveSpacesAndParentheses(decisione.Dialed);
     }
 
     /// <inheritdoc />

@@ -220,6 +220,22 @@ public sealed record DialingRules
     }
 
     /// <summary>
+    /// Toglie spazi e parentesi tonde da un numero scritto a mano, così «(06) 1234 5678»
+    /// parte come «0612345678». Il resto non si tocca.
+    /// </summary>
+    /// <param name="destination">La destinazione come è stata scritta o come esce dalle regole.</param>
+    /// <returns>
+    /// La destinazione ripulita se è un numero di telefono; invariata se è un indirizzo SIP,
+    /// un nome o un codice con asterisco o cancelletto.
+    /// </returns>
+    public static string RemoveSpacesAndParentheses(string destination)
+    {
+        if (string.IsNullOrEmpty(destination) || !TryCompact(destination, out _)) return destination;
+
+        return string.Concat(destination.Where(c => c is not (' ' or '(' or ')')));
+    }
+
+    /// <summary>
     /// Forma nazionale: <c>+39</c> e <c>0039</c> si tolgono, gli altri prefissi
     /// internazionali si scrivono con <c>00</c>.
     /// </summary>
