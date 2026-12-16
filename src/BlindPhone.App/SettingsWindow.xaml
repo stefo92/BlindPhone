@@ -3104,6 +3104,12 @@
                                   Checked="OnTraySettingChanged"
                                   Unchecked="OnTraySettingChanged" />
 
+                        <CheckBox x:Name="KeepNumLockOn"
+                                  Content="Tieni sempre acceso il _blocco numerico"
+                                  Margin="0,8,0,0"
+                                  AutomationProperties.Name="Tieni sempre acceso il blocco numerico del tastierino"
+                                  AutomationProperties.HelpText="Finché BlindPhone è in esecuzione, se il blocco numerico si spegne viene riacceso subito. Togli la spunta se ti serve usare il tastierino come frecce." />
+
                         <TextBlock x:Name="TrayHint"
                                    TextWrapping="Wrap"
                                    Margin="0,8,0,0"

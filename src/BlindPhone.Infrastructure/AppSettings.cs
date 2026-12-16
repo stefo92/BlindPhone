@@ -1050,6 +1050,11 @@ public sealed record TraySettings
     /// </para>
     /// </remarks>
     public bool RestoreOnIncomingCall { get; init; } = true;
+
+    /// <summary>
+    /// Se tenere sempre acceso il blocco numerico del tastierino finché BlindPhone è in esecuzione.
+    /// </summary>
+    public bool KeepNumLockOn { get; init; } = true;
 }
 
 /// <summary>Impostazioni relative alle chiamate e al trasferimento.</summary>

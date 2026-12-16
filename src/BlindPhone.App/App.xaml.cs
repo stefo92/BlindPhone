@@ -110,6 +110,7 @@ public partial class App : Application
 
     /// <summary>Servizio che applica il tema dei colori. Vive quanto l'applicazione.</summary>
     private ThemeService? _theme;
+    private NumLockKeeper? _numLockKeeper;
 
     /// <summary>Se raccogliere i rapporti, secondo la configurazione.</summary>
     private bool _collectCrashReports = true;
@@ -207,6 +208,12 @@ public partial class App : Application
         // Il tema segue l'impostazione senza riavviare: cambiarlo mentre si e' in
         // linea non deve costare la chiamata in corso.
         settingsService.SettingsChanged += (_, aggiornate) => _theme?.Apply(aggiornate.Accessibility.Theme);
+
+        // Il blocco numerico resta acceso finché il programma gira, se l'operatore lo vuole;
+        // spuntare o togliere la casella ha effetto subito, senza riavviare.
+        _numLockKeeper = new NumLockKeeper();
+        _numLockKeeper.SetEnabled(settings.Tray.KeepNumLockOn);
+        settingsService.SettingsChanged += (_, aggiornate) => _numLockKeeper?.SetEnabled(aggiornate.Tray.KeepNumLockOn);
 
         // Prima riga del registro: dice dove sta il registro stesso. Serve a chi
         // dovra' andarlo a prendere dopo una segnalazione.

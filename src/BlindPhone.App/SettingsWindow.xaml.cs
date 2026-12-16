@@ -1094,6 +1094,7 @@ public partial class SettingsWindow : Window
         TrayEnabled.IsChecked = settings.Tray.Enabled;
         TrayMinimizeOnClose.IsChecked = settings.Tray.MinimizeToTrayOnClose;
         TrayRestoreOnCall.IsChecked = settings.Tray.RestoreOnIncomingCall;
+        KeepNumLockOn.IsChecked = settings.Tray.KeepNumLockOn;
         UpdateTrayHint();
 
         // Ultime chiamate. Il valore letto viene ricondotto a una delle quattro scelte:
@@ -4072,6 +4073,7 @@ public partial class SettingsWindow : Window
                 Enabled = trayEnabled,
                 MinimizeToTrayOnClose = trayMinimize,
                 RestoreOnIncomingCall = TrayRestoreOnCall.IsChecked == true,
+                KeepNumLockOn = KeepNumLockOn.IsChecked == true,
             },
             Calls = current.Calls with
             {
