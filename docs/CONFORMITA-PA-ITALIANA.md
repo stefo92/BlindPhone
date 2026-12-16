@@ -89,14 +89,14 @@ Il capitolo 6 si applica a qualsiasi ICT che fornisca comunicazione vocale bidir
 
 > **Conseguenza:** nell'analisi generale (§7.2) il G.722 figurava tra i codec supportati come miglioria di qualità. **Diventa un requisito di conformità**, e va verificato che sia abilitato anche sugli interni del PBX Yeastar (voce 12 della checklist nel documento di integrazione). Va inoltre esposto nell'interfaccia: l'operatore deve poter sapere, con una scorciatoia, che la chiamata in corso è a banda larga — è un'informazione che oggi manca in tutti i softphone.
 
-**§6.2 — Testo in tempo reale (RTT).** La norma richiede, per l'ICT che fornisce comunicazione vocale bidirezionale, il supporto del testo in tempo reale. **Questo è un potenziale scostamento di conformità da affrontare consapevolmente.**
+**§6.2 — Testo in tempo reale (RTT).** La norma richiede, per l'ICT che fornisce comunicazione vocale bidirezionale, il supporto del testo in tempo reale. **Questo è uno scostamento di conformità, deciso e dichiarato: l'RTT non sarà realizzato.**
 
-Tre considerazioni:
+**Decisione (dicembre 2026).** BlindPhone è destinato a centralinisti ipovedenti e non vedenti, e per loro il testo in tempo reale non è funzionale. Non si realizza e lo scostamento si dichiara, con questa motivazione, nell'Accessibility Conformance Report e nella dichiarazione di accessibilità.
+
+Le considerazioni che lo sostenevano restano valide:
 - Il requisito è formulato al livello del sistema di comunicazione. Per un endpoint di centralino è discutibile se ricada sul client o sull'infrastruttura PBX/operatore telefonico.
 - L'implementazione RTT (RFC 4103, T.140 su RTP) è tecnicamente fattibile ma non banale, e richiede supporto lato PBX e lato controparte per essere realmente utile.
-- **Va deciso in anticipo, non in sede di gara.** Le due opzioni oneste sono: (a) implementare RTT e dichiarare conformità piena; (b) non implementarlo e **dichiararlo esplicitamente come scostamento motivato** nell'Accessibility Conformance Report, con la motivazione dell'ambito.
-
-Raccomandazione: opzione (b) per la v1.0, con RTT in roadmap. Un ACR che dichiara con precisione uno scostamento motivato è più credibile in gara di uno che tace, e la reticenza su un punto verificabile compromette la fiducia su tutto il resto del documento.
+- **Va dichiarato in anticipo, non scoperto in sede di gara.** Si è scelta l'opzione che dichiara **esplicitamente lo scostamento motivato** nell'Accessibility Conformance Report, con la motivazione dell'utenza. Non è in roadmap. Un ACR che dichiara con precisione uno scostamento motivato è più credibile in gara di uno che tace, e la reticenza su un punto verificabile compromette la fiducia su tutto il resto del documento.
 
 **§6.3 — Identificazione del chiamante.** Dove l'ICT fornisce l'identificazione del chiamante, questa deve essere disponibile in forma testuale e programmaticamente determinabile. **Già pienamente soddisfatto** dal progetto (§9.4 dell'analisi).
 
@@ -200,12 +200,12 @@ Modifiche da recepire nei documenti di progetto:
 |---|---|
 | §4.7 Conformità | EN 301 549 diventa **requisito contrattuale**, non riferimento. Aggiungere i capitoli 6 e 12 all'ambito |
 | §7.2 Codec | **G.722 obbligatorio** per EN 301 549 §6.1. Aggiungere l'indicazione all'operatore dello stato banda larga della chiamata |
-| §7.2 / roadmap | Valutare **RTT (RFC 4103)** — decisione da prendere prima di F6 |
+| §7.2 / roadmap | **RTT (RFC 4103)** non sarà realizzato (decisione di dicembre 2026): scostamento dichiarato nell'ACR |
 | §13 Impostazioni | Aggiungere il rispetto delle preferenze di accessibilità di piattaforma (EN §11.7), già in §4.6 ma da formalizzare come requisito |
 | §17 Test | Il collaudo EN 301 549 diventa **criterio di uscita bloccante**, con evidenze documentali per ogni criterio |
 | §18.3 Deliverable | Aggiungere ACR/VPAT, scheda per capitolato, analisi alternative, piano di supporto accessibile |
 | §18 Roadmap | Anticipare l'abilitazione MEPA e il contatto UICI: sono attività commerciali con tempi lunghi, da avviare in parallelo a F0 |
-| §19 Rischi | Nuovo rischio: scostamento RTT rilevato in gara. Mitigazione: dichiararlo in anticipo nell'ACR |
+| §19 Rischi | Nuovo rischio: scostamento RTT rilevato in gara. Mitigazione: RTT non realizzato per decisione, scostamento dichiarato in anticipo nell'ACR |
 | §15 Sicurezza | Nessuna componente cloud nella configurazione PA (§3.4) |
 
 ---
@@ -216,7 +216,7 @@ Indipendenti dallo sviluppo, con tempi lunghi, e per questo da far partire ora e
 
 1. **Abilitazione MEPA come fornitore.** Procedura amministrativa con tempi propri. Senza, la PA non può comprare, per quanto buono sia il prodotto.
 2. **Contatto con UICI / I.Ri.Fo.R.** Serve sia per reclutare i testatori previsti in §17.3 sia per costruire la validazione di §4.1. Entrambe le cose funzionano meglio se l'associazione è coinvolta dall'inizio come partner e non interpellata alla fine come certificatore.
-3. **Decisione sull'RTT e sul modello di licenza.** Sono le due scelte che, se prese tardi, costringono a rifare lavoro: l'RTT tocca l'architettura media, la licenza tocca lo stack SIP.
+3. **Modello di licenza.** È la scelta che, se presa tardi, costringe a rifare lavoro: tocca lo stack SIP. La decisione sull'RTT è già presa: non si realizza.
 
 ---
 

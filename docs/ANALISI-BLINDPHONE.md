@@ -65,7 +65,7 @@ Va segnalato un vincolo commerciale da verificare subito: **l'API richiede il pi
 
 **Mercato = PA italiana.** Qui l'analisi porta a un risultato che va oltre la conformità tecnica: **il mercato è creato dalla legge**. La *Legge 113/1985* obbliga i datori pubblici ad assumere un centralinista non vedente per ogni ufficio, sede o stabilimento dotato di posto operatore; la *Legge 4/2004 art. 4 comma 4* obbliga il datore, pubblico e privato, a fornire al dipendente con disabilità *"la strumentazione hardware e software e la tecnologia assistiva adeguata alla specifica disabilità... in relazione alle mansioni effettivamente svolte"*. Due obblighi indipendenti che convergono su questo prodotto.
 
-Sul piano tecnico ne discendono requisiti cogenti, non facoltativi: **EN 301 549 capitoli 5, 6, 11 e 12**, richiamati dalle Linee guida AgID, il cui ambito comprende espressamente *il software e la postazione di lavoro del dipendente con disabilità*. Due conseguenze immediate sul progetto: il **G.722 diventa obbligatorio** (§6.1 della norma, banda ≥ 7000 Hz) e il **testo in tempo reale (RTT)** richiede una decisione consapevole prima della gara. Dettagli in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md).
+Sul piano tecnico ne discendono requisiti cogenti, non facoltativi: **EN 301 549 capitoli 5, 6, 11 e 12**, richiamati dalle Linee guida AgID, il cui ambito comprende espressamente *il software e la postazione di lavoro del dipendente con disabilità*. Due conseguenze immediate sul progetto: il **G.722 diventa obbligatorio** (§6.1 della norma, banda ≥ 7000 Hz) e il **testo in tempo reale (RTT)** non sarà realizzato (decisione di dicembre 2026) e si dichiara come scostamento motivato. Dettagli in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md).
 
 ---
 
@@ -257,7 +257,7 @@ Con il mercato PA come riferimento, questa sezione passa da *"buone pratiche"* a
 
 **I due capitoli che vengono regolarmente dimenticati:**
 
-- **Cap. 6** — si applica a qualsiasi ICT con comunicazione vocale bidirezionale, quindi a pieno titolo a un posto operatore. Ne discendono il **G.722 obbligatorio** (§6.1, banda ≥ 7000 Hz) e la questione **RTT** (§6.2), da decidere consapevolmente.
+- **Cap. 6** — si applica a qualsiasi ICT con comunicazione vocale bidirezionale, quindi a pieno titolo a un posto operatore. Ne discendono il **G.722 obbligatorio** (§6.1, banda ≥ 7000 Hz) e la questione **RTT** (§6.2), decisa: non sarà realizzato, scostamento dichiarato e motivato.
 - **Cap. 12** — la documentazione e i **servizi di supporto** devono essere a loro volta accessibili. Ha una conseguenza organizzativa, non solo editoriale: il personale di assistenza va formato.
 
 **Deliverable richiesti:** *Dichiarazione di conformità EN 301 549* (capitoli 5, 6, 11, 12) + *ACR/VPAT 2.5* con scostamenti motivati. Analisi completa in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md).
@@ -1074,7 +1074,7 @@ L'integrazione Yeastar cambia il rapporto costi/benefici di diverse voci. Nuove 
 
 1. **M6 — Voce interna su dispositivo dedicato.** Resta il differenziale numero uno: risolve la sovrapposizione fra voce dello screen reader e conversazione, problema quotidiano che nessun concorrente affronta. Non dipende dal PBX.
 2. **S1 — Controllo cuffia HID.** Con la presenza (S2) ormai quasi gratuita, questa sale al secondo posto per valore percepito: il pulsante fisico della cuffia è più rapido e più sicuro di qualunque scorciatoia.
-3. **RTT (testo in tempo reale, EN 301 549 §6.2).** Non è una funzionalità desiderabile ma una **decisione di conformità**: implementarlo oppure dichiararlo come scostamento motivato nell'ACR. Va deciso prima della fase F6, perché tocca l'architettura media. Vedi [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §2.3.
+3. **RTT (testo in tempo reale, EN 301 549 §6.2).** **Decisione presa (dicembre 2026): non sarà realizzato**, perché non è funzionale ai centralinisti ipovedenti e non vedenti a cui BlindPhone è destinato. Resta dichiarato come scostamento motivato nell'ACR. Vedi [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §2.3.
 
 ---
 
@@ -1182,7 +1182,7 @@ L'ultima riga è la più importante e la più spesso omessa: un consulente non v
 | **R1a** | **Il cliente ha il piano Yeastar Standard, senza API** | Media | **Bloccante** | **Verifica pre-vendita obbligatoria** (checklist in [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) §13). Costo licenza Enterprise a preventivo. Nota attenuante: il piano Enterprise serve comunque al cliente per avere l'Operator Panel, quindi con un posto operatore attivo è probabile che ci sia già |
 | **R1b** | **Correlazione errata fra chiamata SIP locale e `call_id` Yeastar** | Media | Alto | Strategia a tre livelli (evento 30008 → `channel_id` → ordine temporale) e **degrado sicuro**: in caso di ambiguità l'annuncio omette il riferimento specifico anziché rischiare un'informazione errata. 5 gg pianificati |
 | **R1c** | **Il prelievo selettivo dalla coda non è esposto nell'Open API** | Media | Medio | Ipotesi implementativa via `call/transfer` verso il proprio interno, **da verificare per prima cosa su PBX di prova**. Se non fattibile, la coda resta in sola lettura: il requisito di capitolato ("visualizzare e conoscere il numero") resta soddisfatto, ma **va comunicato al cliente prima della firma** |
-| **R1d** | **Scostamento di conformità su RTT (EN 301 549 §6.2) rilevato in gara** | Media | Alto | Decisione anticipata: implementare oppure dichiarare lo scostamento motivato nell'ACR. Un ACR che tace su un punto verificabile compromette la credibilità dell'intero documento |
+| **R1d** | **Scostamento di conformità su RTT (EN 301 549 §6.2) rilevato in gara** | Media | Alto | Decisione presa: RTT non sarà realizzato, lo scostamento è dichiarato e motivato nell'ACR. Un ACR che tace su un punto verificabile compromette la credibilità dell'intero documento |
 | **R1e** | **Piano Standard / modello PBX non supportato scoperto dopo la firma** | Bassa | Alto | Le 12 verifiche della checklist pre-vendita richiedono mezza giornata e vanno fatte **prima del preventivo**, non dopo |
 | R2 | Conflitti tra scorciatoie globali e screen reader / altre applicazioni | Alta | Medio | Rilevamento conflitti a tre livelli, tabella tasti riservati manutenuta, default scelti prudentemente |
 | R3 | Sovrapposizione tra voce screen reader e audio della chiamata | Alta | Alto | Voce interna su dispositivo dedicato (M6) + ducking + principio P4 |
@@ -1204,13 +1204,13 @@ L'ultima riga è la più importante e la più spesso omessa: un consulente non v
 | # | Decisione | Conseguenze recepite |
 |---|---|---|
 | ~~1~~ | **PBX = Yeastar P-Series** | `YeastarQueueProvider` primario (§9.3); rischio R1 chiuso; S2 e S3 promosse a v1.0; nuove voci di rischio R1a–R1c. Progetto in [YEASTAR-INTEGRAZIONE.md](YEASTAR-INTEGRAZIONE.md) |
-| ~~3~~ | **Mercato = PA italiana** | EN 301 549 capp. 5, 6, 11, 12 come requisito contrattuale; G.722 obbligatorio (§7.2); RTT da decidere; nessuna componente cloud; deliverable di gara in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) |
+| ~~3~~ | **Mercato = PA italiana** | EN 301 549 capp. 5, 6, 11, 12 come requisito contrattuale; G.722 obbligatorio (§7.2); RTT non realizzato, scostamento motivato; nessuna componente cloud; deliverable di gara in [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) |
 
 ### 20.2 Decisioni ancora aperte
 
 Riordinate per urgenza. Le prime tre condizionano lavoro che inizia presto.
 
-1. **RTT (testo in tempo reale): implementare o dichiarare lo scostamento?** *Urgente* — tocca l'architettura media, va deciso prima di F6 e prima della prima offerta in gara.
+1. ~~**RTT (testo in tempo reale): implementare o dichiarare lo scostamento?**~~ **Deciso (dicembre 2026): non si realizza**, perché non è funzionale ai centralinisti ipovedenti e non vedenti. Si dichiara lo scostamento motivato.
 2. **Modello di licenza: proprietario, oppure open source con servizi professionali?** *Urgente* — condiziona lo stack SIP (SIPSorcery BSD-3-Clause lo consente, PJSIP in GPL lo complica) e la risposta alla valutazione comparativa dell'art. 68 CAD, che nella PA arriva sempre.
 3. **Numero di postazioni BlindPhone previste per singolo PBX.** *Urgente* — Yeastar limita a **8 access token simultanei per applicazione**: oltre quella soglia servono Client ID distinti per postazione, e questo va progettato ora, non dopo.
 4. **Registrazione delle conversazioni:** è richiesta? Implicazioni GDPR e di architettura dello storage.

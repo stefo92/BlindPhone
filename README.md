@@ -152,8 +152,9 @@ passa il chiamante.
 - I contatti del nuovo Outlook (Microsoft 365) non si leggono: si esportano in CSV da
   Outlook sul web.
 - Manca la cancellazione dell'eco acustica, che serve in viva voce e non con la cuffia.
-- Il testo in tempo reale (RTT, EN 301 549 §6.2) non c'è: va deciso se realizzarlo o
-  dichiarare lo scostamento.
+- Il testo in tempo reale (RTT, EN 301 549 §6.2) non c'è e non sarà realizzato: non serve ai
+  centralinisti ipovedenti e non vedenti a cui BlindPhone è destinato. Resta dichiarato come
+  scostamento motivato.
 - Restano da collaudare sul campo: i pulsanti di più modelli di cuffia, le rubriche LDAP
   e Outlook, i link di chiamata, le statistiche d'uso con un PostHog vero, ICE con un
   centralino in VPN e la segreteria con un centralino reale.

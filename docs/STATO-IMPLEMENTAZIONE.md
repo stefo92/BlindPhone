@@ -99,8 +99,6 @@ Che cosa è completo e collaudato, e che cosa resta da completare.
 - Collaudo delle statistiche d'uso con un PostHog vero: il formato dei lotti, i
   rifiuti e i tentativi sono provati contro un server HTTPS finto sulla postazione,
   non ancora contro PostHog Cloud UE né contro un'istanza propria
-- Decisione su RTT (EN 301 549 §6.2): implementarlo o dichiarare lo scostamento
-  nell'Accessibility Conformance Report
 - Prova di ICE su un centralino reale in VPN: le verifiche, la nomina e lo spostamento
   della voce sono provati fra due sessioni vere sulla postazione, con un candidato che
   non risponde scritto anche nelle righe `c=` e `m=`, non ancora contro un centralino.

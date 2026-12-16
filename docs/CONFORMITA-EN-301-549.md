@@ -129,9 +129,10 @@ Dove la V3.2.1 ha un requisito che la V4.1.1 non ha più, l'allegato B lo valuta
   (requisito 6.0.2), e un computer lo è.
 - **Che cosa comporta.** Una persona sorda, o che non può parlare, non può conversare per
   iscritto con l'operatore, lettera per lettera, durante la chiamata.
-- **Perché non c'è ancora.** Il testo in tempo reale serve solo se lo trasportano anche
-  il centralino e l'apparato della controparte. Non c'è una data: resta da decidere se
-  realizzarlo.
+- **Perché non c'è e non sarà realizzato.** Il manutentore ha deciso di non realizzarlo:
+  BlindPhone è fatto per centralinisti ipovedenti e non vedenti, e per loro il testo in
+  tempo reale non serve. Servirebbe inoltre il supporto del centralino e dell'apparato
+  della controparte. È uno scostamento dichiarato e motivato, non una funzione in attesa.
 - **Alternativa.** Fra colleghi c'è la chat di BlindPhone, che però manda messaggi
   completi (SIP MESSAGE) e non lettera per lettera. Verso l'esterno restano i canali
   scritti dell'ente, come la posta elettronica.
@@ -343,7 +344,7 @@ I nomi delle prove sono quelli delle classi in `tests/BlindPhone.Core.Tests` e
 | 6.1.2 Banda audio per acquisizione e presentazione | Soddisfatto | G.722 e Opus coprono la banda da 250 a 7 000 Hz. La voce si acquisisce alla frequenza del dispositivo, di solito 44,1 o 48 kHz, e si converte a 16 kHz per G.722 (`SipAudioEndPoint.cs`). La prova `CodecPredefinitiTests` impedisce di togliere G.722 dall'elenco predefinito, e le impostazioni avvisano se nessun codec a banda larga è attivo. Con l'ordine predefinito la chiamata reale può essere in banda stretta: vedi 7.1 |
 | 6.1.3 Presentazione nelle cuffie collegate (raccomandazione) | Non valutato | Dipende dalla cuffia |
 | 6.1.4 Sincronizzazione dei sottotitoli (raccomandazione) | Non applicabile | Niente sottotitoli |
-| 6.2.1.1 – 6.2.10 Testo in tempo reale | **Non soddisfatto** | Sezione 3.1 |
+| 6.2.1.1 – 6.2.10 Testo in tempo reale | **Non soddisfatto** | Sezione 3.1: scostamento motivato, non sarà realizzato |
 | 6.3 Identificazione del chiamante | Soddisfatto | Numero e nome compaiono come testo nella finestra, e sono annunciati a voce e sulla riga braille (`CallAnnouncementMapper.cs`). Prove: `CallerIdentityTests`, `CallerIdentityNormalizationTests` |
 | 6.4 Alternative ai servizi basati sulla voce | Non applicabile | Nessuna segreteria né risponditore automatico propri: sezione 3.3 |
 | 6.5 Comunicazione video | Non applicabile | Solo voce (`AudioOnlyMediaSession.cs`) |
