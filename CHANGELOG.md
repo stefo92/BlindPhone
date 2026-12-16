@@ -3,7 +3,7 @@
 Le novità di ogni versione, dalla più recente alla prima, una per riga. Sono le righe
 che BlindPhone mostra nella finestra Aggiornamenti prima di installare una versione, prese
 dalle note di versione: per ogni versione vale l'ultima stesura, cioè la nota
-1.0.29 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
+1.0.29.1 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
 arm64 della stessa versione hanno lo stesso testo, e qui compaiono una volta sola.
 
 Note e firme di ogni versione sono allegate alla sua
@@ -18,6 +18,11 @@ e la versione attuale può comportarsi in modo diverso.
 
 Come si aggiunge una versione nuova è in
 [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md#10-firma-digitale).
+
+## 1.0.29.1 — 16 dicembre 2026
+
+- Se scrivi un numero con spazi o parentesi, per esempio (06) 1234 5678, la chiamata ora parte: BlindPhone li toglie prima di comporre
+- Il blocco numerico del tastierino resta sempre acceso finche' BlindPhone e' in esecuzione, anche se lo spegni. In Impostazioni, scheda Accessibilita', la casella Tieni sempre acceso il blocco numerico, Alt U, lo disattiva se ti serve il tastierino come frecce
 
 ## 1.0.29 — 14 dicembre 2026
 
