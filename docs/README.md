@@ -65,6 +65,7 @@ Ognuna è stata scritta prima dello sviluppo, con le decisioni prese con il comm
 | [Impostazioni da remoto](ANALISI-IMPOSTAZIONI-DA-REMOTO.md) | Come cambiare le impostazioni delle postazioni già installate senza sedersi davanti a ciascuna. Decisioni ancora da prendere | Sviluppatori, committente, tecnici dell'ente |
 | [Parcheggio delle chiamate](ANALISI-PARCHEGGIO-CHIAMATE.md) | Parcheggio su uno stallo del centralino, ripresa dalla stessa postazione o da un collega, ritorno della chiamata non ripresa | Sviluppatori, committente |
 | [Rubrica personale e suoneria degli interni](ANALISI-RUBRICA-PERSONALE.md) | Contatti propri dell'operatore, consultati insieme alla rubrica dell'ente, e una suoneria per gli interni diversa da quella degli esterni. Decisioni prese e sviluppate il 14 dicembre 2026 | Sviluppatori, committente |
+| [Elenco dei colleghi da un server](ANALISI-ELENCO-COLLEGHI-CLOUD.md) | BlindPhone chiede a un server, dell'autore o dell'ente, quali colleghi sorvegliare: come si riconosce l'ente, che cosa si accetta nell'elenco, privacy e qualificazione cloud per la PA. Decisioni prese il 17 dicembre 2026 | Sviluppatori, committente, tecnici dell'ente |
 | [WiX per l'installatore](ANALISI-WIX.md) | Che cosa dell'installatore dipende da WiX, che cosa comporta restare sulla 5 o salire alla 7, e la quota di manutenzione dalla 6 in poi. Decisione ancora da prendere | Sviluppatori, committente |
 
 ## Analisi dei guasti
