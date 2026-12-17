@@ -5788,6 +5788,8 @@ public partial class SettingsWindow : Window
         ReplaceExisting.Content = $"Sostituisci i contatti importati in precedenza {stessa}";
         System.Windows.Automation.AutomationProperties.SetName(
             ReplaceExisting, $"Sostituisci i contatti gia' importati {stessa} invece di duplicarli");
+
+        AggiornaColleghiDaImportare();
     }
 
     /// <summary>Se il file analizzato ha le colonne di un'esportazione di BlindPhone.</summary>
@@ -7754,7 +7756,11 @@ public partial class SettingsWindow : Window
                 var esito = await rubricaPersonale.AddPersonalAsync(contacts, timeout.Token).ConfigureAwait(true);
                 var totale = await _contacts.CountAsync(timeout.Token).ConfigureAwait(true);
 
-                Report(PersonalContacts.ImportOutcome(esito.Added, esito.AlreadyPresent, totale));
+                // L'elenco dei colleghi viaggia con il file, non con la rubrica in cui
+                // entrano le voci: arriva anche quando vanno nella rubrica personale.
+                var colleghiPersonali = CurrentImport == ImportKind.Encrypted ? ImportaIColleghi() : string.Empty;
+
+                Report(PersonalContacts.ImportOutcome(esito.Added, esito.AlreadyPresent, totale) + colleghiPersonali);
 
                 if (CurrentImport == ImportKind.Encrypted) ForgetEncryptedContacts();
 
@@ -7768,7 +7774,9 @@ public partial class SettingsWindow : Window
 
             var total = await _contacts.CountAsync(timeout.Token).ConfigureAwait(true);
 
-            Report($"Importati {ContactsSyncService.Describe(contacts)}. In rubrica ci sono {total} voci");
+            var colleghi = CurrentImport == ImportKind.Encrypted ? ImportaIColleghi() : string.Empty;
+
+            Report($"Importati {ContactsSyncService.Describe(contacts)}. In rubrica ci sono {total} voci{colleghi}");
 
             // Importata, la rubrica cifrata non deve restare in chiaro nella memoria
             // delle impostazioni: per importarla di nuovo si richiede la password.
@@ -7924,6 +7932,124 @@ public partial class SettingsWindow : Window
     private string? _encryptedPath;
 
     /// <summary>
+    /// L'elenco dei colleghi della rubrica cifrata aperta, se il file lo porta; si
+    /// dimentica con il CSV.
+    /// </summary>
+    private string? _encryptedColleagues;
+
+    /// <summary>Quanti colleghi porta la rubrica cifrata aperta.</summary>
+    private int ColleaguesInFile => ColleagueRoster.Parse(_encryptedColleagues).Count;
+
+    /// <summary>Quanti colleghi ha adesso l'elenco della scheda Colleghi.</summary>
+    private int ColleaguesHere => ColleagueRoster.Parse(ColleaguesMonitored.Text).Count;
+
+    /// <summary>
+    /// Mostra la casella dell'elenco dei colleghi quando la rubrica cifrata aperta lo
+    /// porta, e ne scrive l'effetto.
+    /// </summary>
+    /// <param name="preset">
+    /// Se spuntarla secondo la regola di partenza (E3): solo quando si apre un file, non
+    /// a ogni ridisegno dei passi, che cancellerebbe la scelta dell'operatore.
+    /// </param>
+    /// <remarks>
+    /// Modalità E di docs/ANALISI-ELENCO-COLLEGHI-CLOUD.md, §13.5. Spuntata di partenza
+    /// solo dove la postazione non ha ancora un elenco: l'elenco del file prende il posto
+    /// di quello che c'è (E2), e sostituirlo resta una scelta deliberata.
+    /// </remarks>
+    private void AggiornaColleghiDaImportare(bool preset = false)
+    {
+        // Durante InitializeComponent la casella puo' non esserci ancora.
+        if (ImportColleagues is null || ImportColleaguesText is null || ColleaguesMonitored is null) return;
+
+        var nelFile = ColleaguesInFile;
+        var visibile = nelFile > 0
+                       && CurrentImport == ImportKind.Encrypted
+                       && SelectedContactsMode() == ContactsMode.LocalFile;
+
+        ImportColleagues.Visibility = visibile ? Visibility.Visible : Visibility.Collapsed;
+        ImportColleaguesText.Visibility = ImportColleagues.Visibility;
+
+        if (!visibile) return;
+
+        var qui = ColleaguesHere;
+
+        if (preset)
+        {
+            _aggiornandoIColleghi = true;
+            try { ImportColleagues.IsChecked = qui == 0; }
+            finally { _aggiornandoIColleghi = false; }
+        }
+
+        var etichetta = ColleaguesImportTexts.CheckBoxLabel(nelFile);
+        var effetto = ColleaguesImportTexts.Effect(nelFile, qui, ImportColleagues.IsChecked == true);
+
+        ImportColleagues.Content = etichetta;
+        System.Windows.Automation.AutomationProperties.SetName(ImportColleagues, etichetta);
+        System.Windows.Automation.AutomationProperties.SetHelpText(ImportColleagues, effetto);
+        ImportColleaguesText.Text = effetto;
+    }
+
+    /// <summary>Se si sta spuntando la casella dei colleghi da qui, e non per mano dell'operatore.</summary>
+    private bool _aggiornandoIColleghi;
+
+    private void OnImportColleaguesChanged(object sender, RoutedEventArgs e)
+    {
+        if (_aggiornandoIColleghi) return;
+
+        AggiornaColleghiDaImportare();
+
+        // Chi la cambia sente che cosa ha scelto: il testo accanto non si raggiunge con
+        // Tab, e quanti interni si perdono va detto prima di Importa, non dopo.
+        if (ImportColleaguesText.Visibility == Visibility.Visible) Report(ImportColleaguesText.Text);
+    }
+
+    /// <summary>
+    /// Mette l'elenco dei colleghi della rubrica cifrata al posto di quello della
+    /// postazione, se la casella è spuntata, e dice che cosa è successo.
+    /// </summary>
+    /// <returns>Che cosa aggiungere all'esito dell'importazione; niente se l'elenco non c'era o non era scelto.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Si salva subito</b>, come i contatti, che entrano nell'archivio senza aspettare
+    /// il pulsante Salva: chiudere poi il pannello senza salvare non deve togliere
+    /// l'elenco appena importato insieme alla rubrica. Il salvataggio arriva alla
+    /// finestra principale come ogni altro, e la sezione dei colleghi si ridisegna senza
+    /// riavvio.
+    /// </para>
+    /// <para>
+    /// Si scrive anche nella scheda Colleghi, così un Salva successivo salva lo stesso
+    /// elenco invece di quello di prima. Nel registro finisce quanti colleghi, mai quali.
+    /// </para>
+    /// </remarks>
+    private string ImportaIColleghi()
+    {
+        if (ImportColleagues.Visibility != Visibility.Visible || ImportColleagues.IsChecked != true) return string.Empty;
+
+        var elenco = ColleagueRoster.Parse(_encryptedColleagues);
+        if (elenco.Count == 0) return string.Empty;
+
+        var prima = ColleaguesHere;
+        var testo = ColleagueRoster.Format(elenco);
+        var attuali = _settingsService.Current;
+
+        if (!_settingsService.Save(attuali with { Colleagues = attuali.Colleagues with { Monitored = testo } }))
+        {
+            _log.LogWarning("Elenco dei colleghi della rubrica cifrata non salvato");
+            return ColleaguesImportTexts.NotSaved;
+        }
+
+        ColleaguesMonitored.Text = testo;
+        UpdateColleaguesSourceText();
+
+        _log.LogInformation(
+            "Elenco dei colleghi importato dalla rubrica cifrata: {Colleghi} colleghi, al posto di {Prima}",
+            elenco.Count,
+            prima);
+
+        return ColleaguesImportTexts.Outcome(elenco.Count, prima);
+    }
+
+    /// <summary>
     /// Controlla la rubrica cifrata, chiede la password e mostra l'anteprima.
     /// </summary>
     /// <param name="path">Percorso del file.</param>
@@ -7980,6 +8106,9 @@ public partial class SettingsWindow : Window
 
         _encryptedCsv = csv;
         _encryptedPath = path;
+        _encryptedColleagues = finestra.Colleagues;
+
+        AggiornaColleghiDaImportare(preset: true);
 
         var personale = AllineaLaRubricaPersonale(
             ContactCsvExport.IsPersonalBookExport(() => new MemoryStream(csv, writable: false)));
@@ -7987,7 +8116,9 @@ public partial class SettingsWindow : Window
         var sorgente = ContactExport.EncryptedSource(csv, path, _csvLogger, CampiPerLImportazione());
         await RefreshPreviewAsync((righe, token) => sorgente.PreviewAsync(righe, token)).ConfigureAwait(true);
 
-        Report($"Rubrica cifrata aperta{personale}{ConAvvisoDeiCampi()}. Controlla l'anteprima prima di importare");
+        var colleghi = ColleaguesImportTexts.OnOpen(ColleaguesInFile, ColleaguesHere);
+
+        Report($"Rubrica cifrata aperta{personale}{ConAvvisoDeiCampi()}{colleghi}. Controlla l'anteprima prima di importare");
     }
 
     /// <summary>Azzera e dimentica il contenuto in chiaro della rubrica cifrata aperta.</summary>
@@ -8002,6 +8133,9 @@ public partial class SettingsWindow : Window
 
         _encryptedCsv = null;
         _encryptedPath = null;
+        _encryptedColleagues = null;
+
+        AggiornaColleghiDaImportare();
     }
 
     // -----------------------------------------------------------------------
@@ -8051,7 +8185,14 @@ public partial class SettingsWindow : Window
 
         var personali = await ContaPersonaliAsync().ConfigureAwait(true);
 
-        var scelta = new ExportContactsWindow(totale, _announcer, personali) { Owner = this };
+        // L'elenco dei colleghi e' quello in uso, cioe' quello salvato: una modifica
+        // ancora da salvare nella scheda Colleghi non parte, perche' il file deve dire
+        // quello che la postazione sta usando (modalita' E di
+        // docs/ANALISI-ELENCO-COLLEGHI-CLOUD.md, §13.4).
+        var elencoColleghi = _settingsService.Current.Colleagues.Monitored;
+        var colleghi = ColleagueRoster.Parse(elencoColleghi).Count;
+
+        var scelta = new ExportContactsWindow(totale, _announcer, personali, colleghi) { Owner = this };
 
         if (scelta.ShowDialog() != true)
         {
@@ -8130,19 +8271,31 @@ public partial class SettingsWindow : Window
 
             var campi = _campiPersonali.ToList();
 
+            var conColleghi = scelta.IncludesColleagues ? elencoColleghi : null;
+
             var esito = await Task.Run(
-                () => ContactExport.ExportAsync(_contacts, percorso, scelta.Password, timeout.Token, soloPersonali, campi),
+                () => ContactExport.ExportAsync(
+                    _contacts, percorso, scelta.Password, timeout.Token, soloPersonali, campi, conColleghi),
                 timeout.Token).ConfigureAwait(true);
 
+            // Quanti colleghi, mai quali: i nomi del personale non vanno nel registro.
             _log.LogInformation(
-                "Rubrica esportata: {Voci} voci{Quali}, {Forma}, file {File}",
+                "Rubrica esportata: {Voci} voci{Quali}, {Colleghi} colleghi, {Forma}, file {File}",
                 esito.Count,
                 soloPersonali ? " della rubrica personale" : string.Empty,
+                esito.Colleagues,
                 esito.Encrypted ? "cifrata" : "in chiaro",
                 Path.GetFileName(percorso));
 
+            var eColleghi = esito.Colleagues switch
+            {
+                0 => string.Empty,
+                1 => " e l'elenco dei colleghi, un interno,",
+                _ => $" e l'elenco dei colleghi, {esito.Colleagues} interni,",
+            };
+
             Report(esito.Encrypted
-                ? $"Rubrica esportata: {esito.Count} voci nel file cifrato {Path.GetFileName(percorso)}. "
+                ? $"Rubrica esportata: {esito.Count} voci{eColleghi} nel file cifrato {Path.GetFileName(percorso)}. "
                   + "Comunica la password per un'altra via, mai insieme al file"
                 : $"Rubrica esportata: {esito.Count} voci nel file {Path.GetFileName(percorso)}, in chiaro");
         }

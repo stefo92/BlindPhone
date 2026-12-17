@@ -365,8 +365,10 @@ public sealed class EsportazioneRubricaTests : IDisposable
     [Fact]
     public void UnFileDiUnaVersionePiuRecenteLoDice()
     {
+        // La 2 e' quella con l'elenco dei colleghi (ColleghiNellaRubricaCifrataTests):
+        // la prima che questa versione di BlindPhone non conosce e' la 3.
         var cifrato = EncryptedContactFile.Encrypt([1, 2, 3], "una password lunga", IterazioniDiProva);
-        cifrato[PosizioneIterazioni() - 2] = 2;
+        cifrato[PosizioneIterazioni() - 2] = 3;
 
         var errore = Assert.Throws<EncryptedContactFileException>(() => EncryptedContactFile.Inspect(cifrato));
 

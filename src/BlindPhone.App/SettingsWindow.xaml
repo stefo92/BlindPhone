@@ -2799,6 +2799,29 @@
                                   Checked="OnAddToPersonalBookChanged"
                                   Unchecked="OnAddToPersonalBookChanged" />
 
+                        <!--
+                            L'ELENCO DEI COLLEGHI DALLA RUBRICA CIFRATA (modalita' E di
+                            docs/ANALISI-ELENCO-COLLEGHI-CLOUD.md, §13.5). Compare solo
+                            quando il file aperto lo porta. Spuntata di partenza solo se la
+                            postazione non ha ancora un elenco (E3): sostituire quello che
+                            c'e' (E2) resta una scelta deliberata, e il testo sotto dice
+                            quanti interni si perdono. Senza tasto di accesso, come la
+                            casella Sostituisci: nella scheda restano libere solo J, Q e X.
+                        -->
+                        <CheckBox x:Name="ImportColleagues"
+                                  Content="Importa anche l'elenco dei colleghi"
+                                  Margin="0,8,0,0"
+                                  Visibility="Collapsed"
+                                  AutomationProperties.Name="Importa anche l'elenco dei colleghi"
+                                  Checked="OnImportColleaguesChanged"
+                                  Unchecked="OnImportColleaguesChanged" />
+                        <TextBlock x:Name="ImportColleaguesText"
+                                   Margin="24,2,0,0"
+                                   Opacity="0.85"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed"
+                                   Text="" />
+
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                             <!--
                                 IL NOME NON DICE PIU' "DAL FILE".

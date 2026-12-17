@@ -321,6 +321,18 @@ titolo di un campo numero finisce con «(numero)». Importando nella rubrica per
 colonne del file che non sono abbinate a un campo di sempre diventano campi, e l'analisi
 del file le elenca prima; nella rubrica dell'ente restano fuori, come sempre.
 
+**L'elenco dei colleghi viaggia nella rubrica cifrata.** Se la scheda *Colleghi* ha un
+elenco, *Esporta la rubrica* mostra la casella *Includi l'elenco dei colleghi* (`Alt+I`),
+già spuntata, con il numero di interni. Si esporta l'elenco salvato, e solo nel file
+cifrato: con il CSV in chiaro la casella si spegne. All'importazione di un file che lo
+porta compare *Importa anche l'elenco dei colleghi*: l'elenco del file **sostituisce**
+quello della postazione, e per questo la casella si spunta da sola solo dove l'elenco
+manca. Il testo sotto la casella dice quanti interni ha la postazione adesso, e la
+sezione dei colleghi si aggiorna senza riavviare. Un file senza elenco resta identico a
+prima; uno con l'elenco, aperto da una versione di BlindPhone che non lo conosce, chiede
+di aggiornare. Le ragioni sono nel §13 di
+[ANALISI-ELENCO-COLLEGHI-CLOUD.md](ANALISI-ELENCO-COLLEGHI-CLOUD.md).
+
 ### Importazione
 
 L'importazione da CSV è in quattro passi visibili contemporaneamente, non a

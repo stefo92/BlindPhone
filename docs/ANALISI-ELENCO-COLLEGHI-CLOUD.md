@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Versione** | 1.0, 17 dicembre 2026 |
+| **Versione** | 1.2, 17 dicembre 2026: la modalità E è sviluppata (§13.9). La 1.1 aveva aggiunto la modalità E, l'elenco dei colleghi nella rubrica cifrata (§13) |
 | **Ambito** | Una funzione «cloud»: BlindPhone contatta un server, si presenta con l'indirizzo del centralino e riceve l'elenco dei colleghi della scheda *Colleghi*, invece di farlo scrivere a mano su ogni postazione. Che cosa serve al programma, che cosa serve al server, come si riconosce l'ente, che cosa comporta per la sicurezza e per la PA |
-| **Base di codice BlindPhone** | Ramo `Principale`, commit `763652e` (versione 1.0.29.1): `ColleaguesSettings`, `ColleagueRoster`, `ShiftBoardService`, `PresenceMonitorService`, `MainWindow.ApplyColleaguesSettingsAsync`, `SettingsWindow` (scheda *Colleghi*), `ConfigurationBundle`, `ConfigurationPolicy`, `SecretStore`, `UpdateService`, `PostHogClient`, `ContactsSyncService`, `TelemetryFactsBuilder`. Per questa analisi non è stata scritta né modificata alcuna riga di codice |
-| **Documenti collegati** | [ANALISI-IMPOSTAZIONI-DA-REMOTO.md](ANALISI-IMPOSTAZIONI-DA-REMOTO.md) (la modalità C, «server di configurazione dell'ente», è la parente più vicina di questa funzione); [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §3.4 e §7 |
-| **Stato delle decisioni** | Tutte prese il 17 dicembre 2026, come raccomandato (§11): servizio dell'autore e server dell'ente con lo stesso protocollo, codice dell'ente più indirizzo del centralino, un elenco per centralino con eccezioni per interno, l'elenco del server sostituisce quello scritto a mano, solo interni e niente firma, indirizzo predefinito vuoto finché il servizio dell'autore non è verificato. Prima la fase 0, poi la fase 1; la fase 2 aspetta V1 |
+| **Base di codice BlindPhone** | Ramo `Principale`, commit `763652e` (versione 1.0.29.1): `ColleaguesSettings`, `ColleagueRoster`, `ShiftBoardService`, `PresenceMonitorService`, `MainWindow.ApplyColleaguesSettingsAsync`, `SettingsWindow` (scheda *Colleghi*), `ConfigurationBundle`, `ConfigurationPolicy`, `SecretStore`, `UpdateService`, `PostHogClient`, `ContactsSyncService`, `TelemetryFactsBuilder`; per la modalità E, commit `cedc26b`: `EncryptedContactFile`, `ContactExport`, `ExportContactsWindow`, l'importazione nella scheda *Rubrica* di `SettingsWindow`. Per questa analisi non è stata scritta né modificata alcuna riga di codice |
+| **Documenti collegati** | [ANALISI-IMPOSTAZIONI-DA-REMOTO.md](ANALISI-IMPOSTAZIONI-DA-REMOTO.md) (la modalità C, «server di configurazione dell'ente», è la parente più vicina di questa funzione); [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §3.4 e §7; per la modalità E, [ANALISI-ESPORTAZIONE-RUBRICA.md](ANALISI-ESPORTAZIONE-RUBRICA.md) |
+| **Stato delle decisioni** | Tutte prese il 17 dicembre 2026, come raccomandato (§11): servizio dell'autore e server dell'ente con lo stesso protocollo, codice dell'ente più indirizzo del centralino, un elenco per centralino con eccezioni per interno, l'elenco del server sostituisce quello scritto a mano, solo interni e niente firma, indirizzo predefinito vuoto finché il servizio dell'autore non è verificato. Prima la fase 0, poi la fase 1; la fase 2 aspetta V1. Le decisioni della modalità E, E1–E4, sono prese il 17 dicembre 2026, come raccomandato (§13.8): casella dell'esportazione spuntata, l'elenco importato sostituisce quello della postazione, casella dell'importazione spuntata solo dove l'elenco manca, niente file con i soli colleghi |
 | **Stato dei dati** | Il comportamento di BlindPhone è letto nel codice. Le conclusioni su privacy e qualificazione cloud sono un'analisi tecnica, non un parere legale. I punti marcati **[DA VERIFICARE]** vanno chiariti prima dello sviluppo (§12) |
 
 ---
@@ -27,6 +27,7 @@
 10. [Proposta a fasi](#10-proposta-a-fasi)
 11. [Decisioni](#11-decisioni)
 12. [Verifiche prima dello sviluppo](#12-verifiche-prima-dello-sviluppo)
+13. [Modalità E: l'elenco dei colleghi nella rubrica cifrata](#13-modalità-e-lelenco-dei-colleghi-nella-rubrica-cifrata)
 
 ---
 
@@ -46,7 +47,7 @@ Serve quindi **un codice dell'ente**, consegnato all'installazione, e l'indirizz
 
 **C'è poi una decisione di progetto da riaprire.** [CONFORMITA-PA-ITALIANA.md](CONFORMITA-PA-ITALIANA.md) §3.4 dice che BlindPhone resta interamente in sede, senza componenti SaaS, ed è anche un argomento di vendita. Un server dell'autore che conserva gli elenchi del personale degli enti e li serve per il lavoro quotidiano è un servizio cloud per la PA. Le statistiche d'uso, che già vanno a `telemetry.curti.cloud`, sono un caso diverso: non contengono dati del personale e non servono a lavorare (§8).
 
-Le modalità possibili sono quattro, e non si escludono:
+Le modalità possibili sono cinque, e non si escludono:
 
 | Modalità | Che cosa fa | Che cosa serve | Sforzo (stima) | Raccomandazione |
 |---|---|---|---|---|
@@ -54,8 +55,9 @@ Le modalità possibili sono quattro, e non si escludono:
 | **B.** **Server dell'ente**, stesso protocollo | Come A, ma l'indirizzo è un server web dell'ente: una cartella con un file JSON | Una cartella HTTPS sulla intranet, come per gli aggiornamenti | Lo stesso programma di A, nessun servizio da scrivere | **Sì, insieme ad A**: è lo stesso codice |
 | **C.** **Pacchetto di configurazione** | La sezione *Colleghi* entra nel `.bpcfg` e nel criterio di blocco, e si distribuisce con criteri di gruppo o Intune | Gli strumenti che l'ente ha già | 1–2 giorni | **Sì, subito**: costa poco e non apre niente |
 | **D.** **Dal centralino stesso** | BlindPhone legge l'elenco da un gruppo di interni definito sul centralino, con l'API Yeastar | L'API del centralino, con il suo piano di licenza | 3–5 giorni, solo Yeastar | Da valutare dopo V5 |
+| **E.** **Nella rubrica cifrata** | Chi esporta la rubrica nel file `.bprubrica` ci mette anche l'elenco dei colleghi; chi importa quel file lo riceve (§13) | Niente: il file e la password che si usano già per portare la rubrica | 1,5–2 giorni | **Sì**, decisioni prese: nessun server, ma l'elenco si riporta a mano a ogni cambio |
 
-La proposta (§10) è: **C subito**, poi il programma con il protocollo comune ad **A e B**, e il servizio dell'autore (A) solo dopo che un ufficio legale ha detto se ricade nella qualificazione dei servizi cloud per la PA.
+La proposta (§10) è: **C subito**, poi il programma con il protocollo comune ad **A e B**, e il servizio dell'autore (A) solo dopo che un ufficio legale ha detto se ricade nella qualificazione dei servizi cloud per la PA. La modalità E, aggiunta dopo come alternativa senza cloud, non dipende da nessuna delle altre e si può sviluppare per prima.
 
 ---
 
@@ -413,3 +415,131 @@ Tutte prese il 17 dicembre 2026, come raccomandato: D1, D2, D4 e D5 una per una,
 | **V5** | **[DA VERIFICARE]** L'API Yeastar P-Series dà l'elenco degli interni di un gruppo, o di un reparto, con i nomi? Con quale piano di licenza? | Centralino Yeastar di prova, **non** quello di produzione | D, D14 |
 | **V6** | **[DA VERIFICARE]** Che cosa sentono NVDA e JAWS quando l'elenco cambia mentre il fuoco è nella sezione *Colleghi*, e se rinviare all'uscita del fuoco basta | Postazione di sviluppo, da concordare: la prova sposta il fuoco | §6.2 |
 | **V7** | Quanti centralinisti usano due account SIP su due centralini diversi, e se si aspettano l'elenco che cambia con l'account | Intervista agli enti | D3, D4 |
+
+---
+
+## 13. Modalità E: l'elenco dei colleghi nella rubrica cifrata
+
+Richiesta del 17 dicembre 2026, come alternativa senza cloud: chi esporta la rubrica nel file cifrato `.bprubrica` può metterci anche l'elenco dei colleghi, e chi importa quel file lo riceve sulla sua postazione.
+
+### 13.1 Che cosa risolve, e che cosa no
+
+**Risolve** il caso più frequente dopo l'installazione: preparare una postazione nuova, o quella che sostituisce un PC guasto, con rubrica e colleghi in un gesto solo. Serve anche a passare l'elenco da un centralinista all'altro, e all'assistenza per preparare un file per un comune piccolo senza dominio. Non c'è nessun server, e nessun dato esce dall'ente oltre al file, che è già cifrato e già si usa per la rubrica: le questioni di §4 e §8.3 non si pongono.
+
+**Non risolve** l'aggiornamento: quando cambia il personale si riesporta e si reimporta, a mano, postazione per postazione. Per tenere allineate molte postazioni restano C, con i criteri di gruppo, e A o B, con un server.
+
+### 13.2 Che cosa c'è già
+
+- `src/BlindPhone.Contacts/EncryptedContactFile.cs`. Il file comincia con una riga leggibile, poi un'intestazione con versione (oggi 1), funzione di derivazione, iterazioni, sale, nonce, lunghezza dell'etichetta e **tipo del contenuto** (oggi 1, «CSV di BlindPhone»). Segue il contenuto cifrato con AES-256-GCM, con l'intestazione autenticata insieme a lui. Il contenuto è il CSV di `ContactCsvExport`.
+- **Lettura.** Una versione diversa da 1 si rifiuta con «viene da una versione di BlindPhone più recente: aggiorna BlindPhone e riprova». Un tipo di contenuto sconosciuto, invece, si rifiuta come «danneggiata».
+- **Esportazione** (`ExportContactsWindow`): tutta la rubrica o i soli personali, file cifrato o CSV in chiaro, la password. I tasti di accesso usati sono T, S, C, H, P, G, O, E e L.
+- **Importazione** (scheda *Rubrica* di `SettingsWindow`): il file si riconosce dalla firma, si chiede la password, si va all'anteprima. Ci sono le caselle *Sostituisci i contatti importati in precedenza dallo stesso file* e *Aggiungi alla rubrica personale* (`Alt+A`).
+- [ANALISI-ESPORTAZIONE-RUBRICA.md](ANALISI-ESPORTAZIONE-RUBRICA.md), D4: preferiti, numeri rapidi, VIP e «non trasferire» non si esportano, perché farebbero credere di passare a un'altra postazione. **L'elenco dei colleghi è il caso opposto**: è fatto proprio per passare.
+
+### 13.3 Il formato
+
+- **La versione 2 si scrive solo quando l'elenco c'è.** Un file senza colleghi resta identico a quello di oggi (versione 1, contenuto di tipo 1) e si apre con ogni BlindPhone dalla 1.0.27. Un file con i colleghi ha versione 2 e contenuto di tipo 2. Le postazioni dalla 1.0.27 alla 1.0.29.1 lo rifiutano dicendo di aggiornare BlindPhone, che è vero, invece di dirlo danneggiato o di leggerne metà.
+- **Il contenuto di tipo 2 è una sequenza di parti.** Ognuna ha un tipo (un byte) e una lunghezza (quattro byte). La parte 1 è il CSV, identico a quello di oggi; la parte 2 è l'elenco dei colleghi, testo UTF-8 nella forma di `ColleagueRoster.Format`: una riga per collega, «4021 Mario Rossi». Una parte di tipo sconosciuto si salta, così una parte aggiunta in futuro non richiede un'altra versione.
+- **Tutto sta dentro la cifratura**: l'elenco è protetto come la rubrica, dalla stessa password, e un file alterato non si apre.
+- **L'elenco si rilegge con `ColleagueRoster.Parse`**, con le stesse regole della scheda: righe con `#` saltate, doppioni tolti, al più 50 voci.
+- **Viaggia solo l'elenco**, non l'intervallo delle verifiche: quello è una regolazione della postazione (§3.3).
+- **Solo nel file cifrato.** Il CSV in chiaro non ha un posto per l'elenco senza diventare un file che Excel apre male, e un elenco del personale in chiaro è proprio quello che il file cifrato serve a evitare (§8.1).
+
+### 13.4 Esportazione
+
+- Nella finestra *Esporta la rubrica*, sotto la scelta della forma, c'è la casella **Includi l'elenco dei colleghi, 14 interni** (`Alt+I`, libero nella finestra). Compare solo se la postazione ha un elenco. Con il CSV in chiaro si spegne, e il testo accanto dice perché. Spuntata o no di partenza: E1.
+- **Si esporta l'elenco in uso**, cioè quello salvato. Una modifica ancora da salvare nella scheda *Colleghi* non parte: il file deve dire quello che la postazione sta usando.
+- Il riepilogo della finestra e l'esito lo dicono: «Rubrica esportata: 230 voci e 14 colleghi nel file cifrato *nome del file*. Comunica la password per un'altra via, mai insieme al file».
+- Nel registro diagnostico finisce quanti colleghi, mai quali.
+- Vale anche con *Solo i contatti personali*. Un file con i soli colleghi, senza contatti, è E4.
+
+### 13.5 Importazione
+
+- **L'anteprima lo dice**, dopo la password: «Il file contiene anche l'elenco dei colleghi: 14 interni».
+- **Compare la casella *Importa anche l'elenco dei colleghi***, con l'effetto scritto accanto: «sostituisce i 9 interni di questa postazione», oppure «questa postazione non ha ancora un elenco». Spuntata o no di partenza: E3. Il tasto di accesso si sceglie fra quelli liberi della scheda *Rubrica*.
+- **Con *Importa***, insieme ai contatti, l'elenco si scrive nelle impostazioni e si salva. La scheda *Colleghi* si aggiorna e la finestra principale riconfigura la sezione senza riavvio, con `ApplyColleaguesSettingsAsync`, che già parte a ogni salvataggio. L'esito lo dice: «Importati 230 contatti e l'elenco dei colleghi, 14 interni».
+- **Se la postazione ha già un elenco**, che cosa succede è E2.
+- **Il blocco.** L'importazione segue già il blocco della scheda *Rubrica*. La scheda *Colleghi* oggi non si blocca; con la fase 0 (D15) lo potrà fare, e allora la casella si spegne quando la sezione *Colleghi* è bloccata.
+- **Con un servizio attivo** (A o B, D5 = R1) l'elenco della postazione è quello del servizio: la casella si spegne e dice che l'elenco arriva dal servizio dell'ente. Vale quando quelle modalità ci saranno.
+- Importare due volte lo stesso file riscrive lo stesso elenco: non ci sono doppioni da temere.
+
+### 13.6 Che cosa cambia per le postazioni installate
+
+Niente, finché nessuno spunta la casella: un file senza colleghi ha la stessa forma di quello di oggi, e l'importazione di un file di versione 1 non mostra la casella nuova. L'unica differenza visibile è la casella nella finestra di esportazione, solo dove c'è un elenco dei colleghi.
+
+### 13.7 Sforzo
+
+1,5–2 giorni, prove comprese. Le prove riguardano il formato (scrittura e lettura delle due versioni, parti sconosciute saltate, file alterato, elenco oltre le 50 voci), l'esportazione e l'importazione dall'archivio al file e ritorno, e l'applicazione alla postazione. Più l'argomento *La rubrica* della guida in linea, la scheda dei tasti rapidi per `Alt+I`, il manuale e le note di versione. Un giorno in più se si sceglie E4 (b).
+
+### 13.8 Decisioni della modalità E
+
+Prese il 17 dicembre 2026, tutte come raccomandato. Che l'elenco viaggi solo nel file cifrato non è stato chiesto: lo dice la richiesta.
+
+| # | Decisione | Opzioni | Raccomandazione | Stato |
+|---|---|---|---|---|
+| **E1** | La casella *Includi l'elenco dei colleghi* all'apertura della finestra di esportazione | (a) spuntata, quando c'è un elenco; (b) non spuntata | (a): il caso tipico è preparare un'altra postazione dello stesso ufficio, e chi importa decide comunque se applicarlo (E3) | **Presa: (a)** |
+| **E2** | All'importazione, se la postazione ha già un elenco | (a) lo sostituisce, come dice il testo accanto alla casella; (b) aggiunge in coda i soli interni nuovi; (c) chiede ogni volta se sostituire o aggiungere | (a): è il modello di D5, e la casella dice prima quanti interni si perdono | **Presa: (a)** |
+| **E3** | La casella *Importa anche l'elenco dei colleghi* all'apertura dell'anteprima | (a) sempre spuntata; (b) mai spuntata; (c) spuntata solo se la postazione non ha ancora un elenco | (c): su una postazione nuova arriva da solo, mentre sostituire un elenco che c'è già resta una scelta deliberata | **Presa: (c)** |
+| **E4** | Un file con i soli colleghi, senza contatti | (a) no: l'elenco viaggia con la rubrica, come chiesto; (b) sì, con una terza scelta *Solo l'elenco dei colleghi* | (a) per ora; (b) se serve passare l'elenco senza toccare la rubrica di chi lo riceve | **Presa: (a)** |
+
+### 13.9 Che cosa è stato sviluppato
+
+Sviluppata il 17 dicembre 2026, con le decisioni E1–E4 come prese. Dove lo sviluppo si scosta da §13.3–§13.5 lo dice il punto.
+
+**Il formato**, in `EncryptedContactFile`:
+
+- `Encrypt(csv, colleagues, password)` scrive la versione 1 quando l'elenco è vuoto, nullo o di soli spazi, e la versione 2 altrimenti. `Encrypt(payload, password)` resta com'era.
+- `Open(content, password)` restituisce un `ContactFileContent`: il CSV e l'elenco, oppure `null` come elenco quando il file non lo porta. `Decrypt` resta, e dà il solo CSV anche da un file di versione 2.
+- `ReadHeader` accetta la versione 1 con il contenuto di tipo 1 e la versione 2 con il tipo 2. Un abbinamento diverso è «danneggiata»; dalla versione 3 in su, «aggiorna BlindPhone».
+- Dopo la password, una parte di tipo sconosciuto si salta. Sono invece «danneggiata»: un CSV che manca, una parte ripetuta, una lunghezza negativa o che sfora, un'intestazione di parte a metà, un elenco che non è UTF-8 valido. Il contenuto decifrato si azzera appena separato nelle sue parti.
+
+**L'esportazione:**
+
+- `ContactExport.ExportAsync` ha il parametro facoltativo `colleagues`. L'elenco si rilegge con `ColleagueRoster.Parse`, quindi le regole sono quelle della scheda: righe con `#` saltate, doppioni tolti, al più 50 colleghi. Un elenco fatto solo di righe messe da parte lascia il file di versione 1. Nel CSV in chiaro l'elenco non va.
+- `ContactExportResult` ha `Colleagues`, il numero di colleghi scritti.
+- La finestra *Esporta la rubrica* ha la casella **_Includi l'elenco dei colleghi, 14 interni** (`Alt+I`). Compare solo se l'elenco salvato non è vuoto, ed è spuntata di partenza (E1).
+  - Con il CSV in chiaro la casella si spegne e la spunta si toglie. Una casella spenta ma spuntata lo screen reader la legge «selezionata, non disponibile», e farebbe credere che l'elenco parta lo stesso. Tornando al file cifrato, la casella riprende la scelta dell'operatore. Il testo sotto la casella dice che cosa comporta.
+  - L'annuncio all'apertura della finestra dice che con il file cifrato parte anche l'elenco, e quanti interni contiene.
+- L'esito è «Rubrica esportata: 230 voci e l'elenco dei colleghi, 14 interni, nel file cifrato *nome*. Comunica la password per un'altra via, mai insieme al file». Nel registro diagnostico finisce il numero dei colleghi, mai i nomi.
+
+**L'importazione:**
+
+- `ContactsPasswordWindow` restituisce anche `Colleagues`.
+- Nella scheda *Rubrica*, sotto *Aggiungi alla rubrica personale*, compare **Importa anche l'elenco dei colleghi, 14 interni**. Compare solo con una rubrica cifrata aperta che porta l'elenco, ed è spuntata di partenza solo se la scheda *Colleghi* è vuota (E3). L'operatore la può cambiare, e la spunta si ricalcola solo all'apertura di un altro file.
+  - **Non ha un tasto di accesso.** Nella scheda restano libere solo J, Q e X, che le sue parole non contengono. La casella *Sostituisci* sta allo stesso modo. Si raggiunge con Tab, subito dopo *Aggiungi alla rubrica personale*.
+  - Il testo sotto la casella dice l'effetto: «L'elenco del file, 14 interni, prende il posto di quello di questa postazione, che ha 9 interni.», oppure «Questa postazione non ha ancora un elenco dei colleghi: arriva insieme alla rubrica.». Cambiando la spunta lo si sente dire.
+- All'apertura del file, l'annuncio aggiunge: «Contiene anche l'elenco dei colleghi, 14 interni: per sostituire quello di questa postazione, che ha 9 interni, spunta Importa anche l'elenco dei colleghi, sotto l'anteprima». Con la scheda *Colleghi* vuota dice invece che l'elenco arriverà insieme alla rubrica.
+- **Con *Importa*, l'elenco si salva subito**, dopo che i contatti sono entrati, come i contatti entrano nell'archivio senza aspettare *Salva*. Senza questo, chiudere il pannello senza salvare toglierebbe l'elenco appena importato.
+  - Il salvataggio parte dalle impostazioni correnti e cambia solo l'elenco. Le altre modifiche ancora da salvare nel pannello restano dove sono.
+  - La scheda *Colleghi* si aggiorna, così un *Salva* successivo salva lo stesso elenco. La finestra principale riceve il salvataggio come ogni altro e riconfigura la sezione senza riavvio.
+  - Vale anche importando nella rubrica personale.
+- L'esito aggiunge «Importato anche l'elenco dei colleghi: 14 interni, al posto dei 9 di prima». Se il salvataggio non riesce lo dice, e i contatti restano importati.
+- I testi stanno in `ColleaguesImportTexts`, in `BlindPhone.Core/Speech`.
+
+**Guida e documenti.** L'argomento *La rubrica* della guida in linea spiega casella ed effetto, e l'argomento *I colleghi* rimanda a questo modo di passare l'elenco. Sono aggiornati anche [GUIDA-FUNZIONI.md](GUIDA-FUNZIONI.md) e il §11.2 di [ANALISI-ESPORTAZIONE-RUBRICA.md](ANALISI-ESPORTAZIONE-RUBRICA.md). Le note di versione si scrivono con la versione.
+
+**Prove automatiche:**
+
+- `ColleghiNellaRubricaCifrataTests`, 28 casi:
+  - senza elenco il file resta di versione 1, della stessa lunghezza;
+  - con l'elenco è di versione 2 e restituisce rubrica ed elenco;
+  - `Decrypt` dà la sola rubrica;
+  - nel file non si leggono i nomi;
+  - con la password sbagliata o un byte cambiato il file non si apre;
+  - una versione oltre la 2 dice di aggiornare;
+  - versione e tipo del contenuto devono andare insieme;
+  - le parti sconosciute si saltano, e l'ordine delle parti non conta;
+  - sette guasti delle parti si dicono «danneggiata»;
+  - l'esportazione dall'archivio applica le regole della scheda e il limite dei 50 colleghi;
+  - un elenco di sole righe messe da parte lascia il file di versione 1;
+  - il CSV in chiaro non porta l'elenco;
+  - i testi della casella, dell'apertura e dell'esito.
+- In `EsportazioneRubricaTests`, la prova della versione più recente usa ora la 3, perché la 2 esiste.
+
+**Non verificato:** le finestre davanti allo screen reader, perché nessuna prova automatica apre una finestra WPF. La build di debug serve a questo. Le cose da provare sono:
+
+- esportare con e senza la casella;
+- passare dal file cifrato al CSV in chiaro e tornare;
+- importare su una postazione senza elenco e su una con l'elenco;
+- importare nella rubrica personale;
+- aprire il file con la 1.0.29.1, che deve dire di aggiornare BlindPhone.

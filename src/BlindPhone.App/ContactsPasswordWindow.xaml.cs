@@ -54,6 +54,12 @@ public partial class ContactsPasswordWindow : Window
     /// <summary>Il CSV della rubrica, dopo l'apertura; <c>null</c> se la finestra è stata chiusa senza aprire.</summary>
     public byte[]? Csv { get; private set; }
 
+    /// <summary>
+    /// L'elenco dei colleghi, se il file lo porta; <c>null</c> se non lo porta o se la
+    /// finestra è stata chiusa senza aprire.
+    /// </summary>
+    public string? Colleagues { get; private set; }
+
     /// <summary>La password scritta, dalla casella visibile in quel momento.</summary>
     private string Typed => ShowPasswordCheck.IsChecked == true ? PasswordText.Text : PasswordBox.Password;
 
@@ -96,13 +102,13 @@ public partial class ContactsPasswordWindow : Window
         OpenButton.IsEnabled = false;
         LiveRegion.Update(StatusText, "Apertura in corso");
 
-        byte[]? csv;
+        ContactFileContent? aperto;
 
         try
         {
             // Ogni forma della password costa una derivazione lenta, circa mezzo
             // secondo: fuori dal filo dell'interfaccia lo screen reader non resta muto.
-            csv = await Task.Run(() => EncryptedContactFile.Decrypt(_content, password)).ConfigureAwait(true);
+            aperto = await Task.Run(() => EncryptedContactFile.Open(_content, password)).ConfigureAwait(true);
         }
         catch (EncryptedContactFileException ex)
         {
@@ -116,7 +122,7 @@ public partial class ContactsPasswordWindow : Window
             OpenButton.IsEnabled = true;
         }
 
-        if (csv is null)
+        if (aperto is null)
         {
             // La casella si svuota e riprende il fuoco: chi non vede lo schermo
             // altrimenti ricomincia a scrivere in coda a quello che aveva gia' scritto.
@@ -133,7 +139,8 @@ public partial class ContactsPasswordWindow : Window
             return;
         }
 
-        Csv = csv;
+        Csv = aperto.Csv;
+        Colleagues = aperto.Colleagues;
         DialogResult = true;
     }
 

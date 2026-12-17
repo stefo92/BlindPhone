@@ -492,6 +492,8 @@ public static class HelpBook
 
         Quali interni sorvegliare lo decidi tu, in Impostazioni, scheda Colleghi: una riga per collega, prima l'interno e poi il nominativo se vuoi scriverlo a mano. Senza nominativo il nome viene cercato in rubrica. Una riga che comincia con il cancelletto viene ignorata, cosi' puoi mettere da parte chi e' in ferie senza cancellarlo. Finche' l'elenco e' vuoto la sezione non compare nella finestra e non parte nessuna verifica.
 
+        Per dare lo stesso elenco a un'altra postazione non serve ricopiarlo: esporta la rubrica nel file cifrato con la casella «Includi l'elenco dei colleghi», e sull'altra postazione importala spuntando «Importa anche l'elenco dei colleghi». Lo trovi spiegato nell'argomento sulla rubrica.
+
         Da dove arriva l'informazione, e perche' conta saperlo.
 
         Con il collegamento all'API del centralino attivo lo stato e' completo: dice anche se il collega sta parlando, ed e' la strada migliore.
@@ -614,7 +616,11 @@ public static class HelpBook
 
         La password va comunicata per un'altra via, per esempio a voce al telefono, e mai nello stesso messaggio del file. Il pulsante «Copia la password» la mette negli appunti chiedendo a Windows di non tenerla nella cronologia degli appunti.
 
+        Se nella scheda Colleghi c'è un elenco di colleghi da sorvegliare, il file cifrato può portarlo con sé: la casella «Includi l'elenco dei colleghi», Alt I, è già spuntata e dice quanti interni contiene. Si esporta l'elenco salvato, non una modifica ancora da salvare. Nel CSV in chiaro l'elenco non va mai: scegliendolo la casella si spegne, e torna com'era se torni al file cifrato. Il file con l'elenco si apre soltanto con una versione di BlindPhone che lo conosce: le versioni precedenti dicono di aggiornare BlindPhone. Senza elenco il file resta quello di sempre, e lo apre anche una postazione non aggiornata.
+
         Per importare il file cifrato si sceglie come un CSV, al passo «File da importare»: BlindPhone lo riconosce dal contenuto e chiede la password. Una password generata si può scrivere anche senza trattini e con le maiuscole. Se la password non apre il file, o è sbagliata o il file è stato modificato dopo l'esportazione: le due cose non si distinguono, ed è voluto. L'abbinamento delle colonne non serve, perché il file l'ha scritto BlindPhone: dopo la password si passa all'anteprima.
+
+        Se il file porta anche l'elenco dei colleghi, all'apertura lo senti dire, e sotto la casella della rubrica personale compare «Importa anche l'elenco dei colleghi». L'elenco del file prende il posto di quello della postazione, non si aggiunge: per questo la casella è spuntata da sola solo se la postazione non ha ancora un elenco, e il testo sotto dice quanti interni hai adesso. Importando, l'elenco arriva insieme alla rubrica, anche nella rubrica personale, e la sezione dei colleghi della finestra principale si aggiorna senza riavviare.
 
         Per rimettere i contatti nella rubrica personale, spunta «Aggiungi alla rubrica personale», Alt A, prima di importare. Per un salvataggio della rubrica personale si spunta da sola, e lo senti dire. I contatti già presenti non si aggiungono una seconda volta, e l'esito dice quanti erano. Vale anche per un CSV preparato in Excel: è il modo più rapido per caricare una rubrica personale già scritta altrove. «Svuota la rubrica» toglie tutto il resto e lascia i contatti personali. Importando nella rubrica personale, le colonne del file che non sono campi di sempre diventano campi in più, e l'analisi del file te le elenca prima. L'esportazione scrive ogni campo in una sua colonna, dopo quelle di sempre; il titolo di un campo numero finisce con «(numero)».
 

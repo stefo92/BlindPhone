@@ -8,7 +8,8 @@ namespace BlindPhone.Contacts;
 /// <summary>Esito di un'esportazione della rubrica.</summary>
 /// <param name="Count">Voci scritte nel file.</param>
 /// <param name="Encrypted">Se il file è la rubrica cifrata di BlindPhone.</param>
-public sealed record ContactExportResult(int Count, bool Encrypted);
+/// <param name="Colleagues">Colleghi dell'elenco scritti nel file; zero se l'elenco non c'è.</param>
+public sealed record ContactExportResult(int Count, bool Encrypted, int Colleagues = 0);
 
 /// <summary>
 /// Esporta la rubrica della postazione in un file, in chiaro o cifrato, e prepara la
@@ -29,11 +30,22 @@ public static class ContactExport
     /// <param name="cancellationToken">Token di annullamento.</param>
     /// <param name="onlyPersonal">Se esportare solo i contatti della rubrica personale.</param>
     /// <param name="declared">L'elenco dei campi delle Impostazioni, per l'ordine delle loro colonne.</param>
-    /// <returns>Quante voci sono state scritte, e in che forma.</returns>
+    /// <param name="colleagues">
+    /// L'elenco dei colleghi della scheda Colleghi, da mettere nel file cifrato; <c>null</c>
+    /// o vuoto per la sola rubrica. Nel CSV in chiaro non va mai.
+    /// </param>
+    /// <returns>Quante voci e quanti colleghi sono stati scritti, e in che forma.</returns>
     /// <remarks>
+    /// <para>
     /// <b>Con la password il CSV in chiaro non tocca mai il disco.</b> Si compone e si
     /// cifra in memoria, e la copia in chiaro si azzera appena cifrata: sul disco arriva
     /// soltanto il file cifrato.
+    /// </para>
+    /// <para>
+    /// <b>L'elenco dei colleghi si riscrive come lo legge la scheda</b>, con
+    /// <see cref="ColleagueRoster"/>: righe messe da parte con il cancelletto e doppioni
+    /// restano fuori, e il file porta al più cinquanta colleghi, come la scheda.
+    /// </para>
     /// </remarks>
     public static async Task<ContactExportResult> ExportAsync(
         IContactRepository contacts,
@@ -41,7 +53,8 @@ public static class ContactExport
         string? password,
         CancellationToken cancellationToken,
         bool onlyPersonal = false,
-        IReadOnlyList<PersonalFieldDefinition>? declared = null)
+        IReadOnlyList<PersonalFieldDefinition>? declared = null,
+        string? colleagues = null)
     {
         ArgumentNullException.ThrowIfNull(contacts);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -60,11 +73,15 @@ public static class ContactExport
             return new ContactExportResult(voci.Count, Encrypted: false);
         }
 
+        var elenco = ColleagueRoster.Parse(colleagues);
         byte[] cifrato;
 
         try
         {
-            cifrato = EncryptedContactFile.Encrypt(csv, password);
+            cifrato = EncryptedContactFile.Encrypt(
+                csv,
+                elenco.Count > 0 ? ColleagueRoster.Format(elenco) : null,
+                password);
         }
         finally
         {
@@ -73,7 +90,7 @@ public static class ContactExport
 
         WriteReplacing(path, cifrato);
 
-        return new ContactExportResult(voci.Count, Encrypted: true);
+        return new ContactExportResult(voci.Count, Encrypted: true, elenco.Count);
     }
 
     /// <summary>
