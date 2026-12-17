@@ -670,7 +670,7 @@ public static class HelpBook
         $"""
         Sono i comandi con cui si riprende il filo, per esempio dopo essersi allontanati dalla postazione. Non cambiano nulla: chiedono soltanto.
 
-        - Riepilogo completo: {K(profile, HotkeyCommand.AnnounceStatusSummary)}. Dice registrazione, chiamata attiva, chiamate in attesa, coda e stato agente, e i messaggi nuovi in segreteria quando ce ne sono.
+        - Riepilogo completo: {K(profile, HotkeyCommand.AnnounceStatusSummary)}. Dice registrazione, chiamata attiva con nome e numero di chi è in linea, chiamate in attesa, coda e stato agente, e i messaggi nuovi in segreteria quando ce ne sono.
         - Durata della chiamata: {K(profile, HotkeyCommand.AnnounceCallDuration)}
         - Qualità della linea e cifratura: {K(profile, HotkeyCommand.AnnounceLineQuality)}
         - Chiamate in coda: {K(profile, HotkeyCommand.AnnounceQueueCount)}

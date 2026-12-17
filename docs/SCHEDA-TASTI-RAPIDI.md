@@ -163,7 +163,7 @@ sola delle due linee senza che si possa dire quale.
 
 - Numero di chiamate in coda — Locale: F12 — Globale: Control Maiusc F12
 - Elenco completo dei chiamanti in coda — F12 premuto due volte rapidamente
-- Riepilogo completo dello stato — Locale: Control F5 — Globale: Control Alt F5
+- Riepilogo completo dello stato — Locale: Control F5 — Globale: Control Alt F5. Di chi è in linea dice nome e numero
 - Durata della chiamata corrente — Locale: Control T
 - Qualità della linea — Locale: Control Q
 - Aggiungi alla rubrica — Locale: Control N. Apre la finestra *Nuovo contatto* della
