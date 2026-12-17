@@ -249,4 +249,54 @@ public sealed class CopiaDelNumeroTests
             HotkeyCommand.FocusColleagues,
             profilo.Resolve("C", HotkeyModifiers.Alt, HotkeyScope.Local));
     }
+
+    // -----------------------------------------------------------------------
+    // Il numero nel riepilogo dello stato (Control F5)
+    // -----------------------------------------------------------------------
+
+    private static string Riepilogo(Call? attiva, DigitGrouping raggruppamento = DigitGrouping.Single)
+    {
+        var registrato = new SipRegistrationState(RegistrationStatus.Registered, "test");
+        var provider = new DisabledQueueProvider();
+
+        return AnnouncementTexts.StatusSummary(
+            attiva, [], provider.CurrentSnapshot, provider.AgentState, registrato, Now,
+            queueLinked: false, digitGrouping: raggruppamento);
+    }
+
+    [Fact]
+    public void IlRiepilogoDiceIlNumeroDiChiEInLineaDopoIlNome()
+    {
+        var testo = Riepilogo(Chiamata("0612345678", "Mario Rossi"));
+
+        Assert.Contains("In linea con Mario Rossi, numero ", testo);
+        Assert.Contains(SpeechFormatter.Digits("0612345678", DigitGrouping.Single), testo);
+    }
+
+    [Fact]
+    public void SenzaNomeIlNumeroNonSiRipete()
+    {
+        var testo = Riepilogo(Chiamata("0612345678"));
+        var cifre = SpeechFormatter.Digits("0612345678", DigitGrouping.Single);
+
+        Assert.StartsWith($"In linea con {cifre} da", testo);
+        Assert.DoesNotContain("numero", testo);
+    }
+
+    [Fact]
+    public void IlRiepilogoRispettaIlRaggruppamentoDelleCifre()
+    {
+        var testo = Riepilogo(Chiamata("0612345678", "Mario Rossi"), DigitGrouping.Pairs);
+
+        Assert.Contains(SpeechFormatter.Digits("0612345678", DigitGrouping.Pairs), testo);
+    }
+
+    [Fact]
+    public void ConIlNumeroNascostoIlRiepilogoNonDiceNumero()
+    {
+        var testo = Riepilogo(Chiamata("anonymous", "Mario Rossi"));
+
+        Assert.Contains("In linea con Mario Rossi da", testo);
+        Assert.DoesNotContain("numero", testo);
+    }
 }

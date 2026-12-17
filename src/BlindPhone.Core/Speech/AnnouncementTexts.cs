@@ -1235,7 +1235,8 @@ public static class AnnouncementTexts
         DateTimeOffset now,
         IReadOnlyList<Call>? conferencedCalls = null,
         MessageSummary? voicemail = null,
-        bool queueLinked = true)
+        bool queueLinked = true,
+        DigitGrouping digitGrouping = DigitGrouping.Single)
     {
         var parts = new List<string>();
 
@@ -1248,7 +1249,17 @@ public static class AnnouncementTexts
         }
         else if (activeCall is not null)
         {
-            parts.Add($"In linea con {activeCall.RemoteParty.SpeechName} da "
+            // Il numero si dice una volta sola: se la persona non ha un nome, il «nome» e'
+            // il numero stesso e non si ripete. Con il numero nascosto non c'e' nulla da dire.
+            var party = activeCall.RemoteParty;
+            var cifre = Domain.CallerIdentity.Normalize(party.Number);
+            var chi = cifre.Length == 0
+                ? party.SpeechName
+                : party.HasName
+                    ? $"{party.SpeechName}, numero {SpeechFormatter.Digits(cifre, digitGrouping)},"
+                    : SpeechFormatter.Digits(cifre, digitGrouping);
+
+            parts.Add($"In linea con {chi} da "
                       + SpeechFormatter.Duration(activeCall.TalkDuration(now)));
         }
         else

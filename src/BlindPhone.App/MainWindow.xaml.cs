@@ -3978,7 +3978,8 @@ public partial class MainWindow : Window
             DateTimeOffset.Now,
             _calls.ConferencedCalls,
             _voicemail?.Current,
-            queueLinked: QueueLinked);
+            queueLinked: QueueLinked,
+            digitGrouping: _settingsService.Current.Accessibility.DigitGrouping);
 
         // I messaggi dei colleghi si nominano solo quando ce n'e' da leggere, come la
         // segreteria: «nessun messaggio» a ogni riepilogo sarebbe una frase in piu' da
