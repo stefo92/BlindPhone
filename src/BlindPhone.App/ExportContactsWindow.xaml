@@ -36,6 +36,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0"
@@ -105,7 +106,28 @@
             </StackPanel>
         </GroupBox>
 
-        <StackPanel Grid.Row="3" x:Name="PasswordPanel" Margin="0,12,0,0">
+        <!--
+            L'ELENCO DEI COLLEGHI (modalita' E di docs/ANALISI-ELENCO-COLLEGHI-CLOUD.md).
+            Compare solo se la postazione ha un elenco, ed e' spuntata di partenza (E1):
+            il caso tipico e' preparare un'altra postazione dello stesso ufficio, e chi
+            importa decide comunque se applicarlo. Viaggia solo nel file cifrato: con il
+            CSV in chiaro si spegne, e il testo sotto dice perche'.
+        -->
+        <StackPanel Grid.Row="3" x:Name="ColleaguesPanel" Margin="0,12,0,0" Visibility="Collapsed">
+            <CheckBox x:Name="IncludeColleagues"
+                      IsChecked="True"
+                      Content="_Includi l'elenco dei colleghi"
+                      Checked="OnIncludeColleaguesChanged"
+                      Unchecked="OnIncludeColleaguesChanged"
+                      AutomationProperties.HelpText="Chi importa il file puo' ricevere anche i colleghi della scheda Colleghi di questa postazione. Solo nel file cifrato." />
+            <TextBlock x:Name="ColleaguesText"
+                       Margin="24,2,0,0"
+                       Opacity="0.85"
+                       TextWrapping="Wrap"
+                       Text="" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="4" x:Name="PasswordPanel" Margin="0,12,0,0">
             <Label Target="{Binding ElementName=PasswordText}" Content="_Password del file" Padding="0,0,0,4" />
             <TextBox x:Name="PasswordText"
                      FontSize="20"
@@ -125,7 +147,7 @@
             </StackPanel>
         </StackPanel>
 
-        <TextBlock Grid.Row="4"
+        <TextBlock Grid.Row="5"
                    x:Name="EffectText"
                    Margin="0,12,0,0"
                    TextWrapping="Wrap"
@@ -133,7 +155,7 @@
                    AutomationProperties.Name="Effetto della scelta"
                    AutomationProperties.LiveSetting="Assertive" />
 
-        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="ExportButton" Content="_Esporta..." IsDefault="True" Margin="0,0,8,0" MinWidth="120"
                     AutomationProperties.Name="Esporta e scegli dove salvare il file"
                     Click="OnExportClick" />

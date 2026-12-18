@@ -182,6 +182,10 @@ public partial class SettingsWindow : Window
         // senza salvare va tolto. Vedi OnMicGainChanged.
         Closed += (_, _) => RestoreMicGainPreview();
 
+        // Anche i volumi delle uscite, con il segnale al nuovo livello. Vedi OnVolumeChanged.
+        _segnaleDelVolume.Tick += OnSegnaleDelVolumeTick;
+        Closed += (_, _) => RestoreVolumePreview();
+
         // Lo stesso per il livello del registro. Vedi RestoreLogLevelIfNotSaved.
         Closed += (_, _) => RestoreLogLevelIfNotSaved();
 
@@ -1048,9 +1052,20 @@ public partial class SettingsWindow : Window
         SelectByTag(RingerDevice, settings.Ringer.DeviceId);
         SelectByTag(AnnouncementDevice, settings.Announcements.DeviceId);
 
-        ConversationVolume.Value = AudioRouteSettings.ToPercent(settings.Conversation.Volume);
-        RingerVolume.Value = AudioRouteSettings.ToPercent(settings.Ringer.Volume);
-        AnnouncementVolume.Value = AudioRouteSettings.ToPercent(settings.Announcements.Volume);
+        // Senza applicarli e senza segnale: sono i volumi salvati, gia' sul motore. Vedi
+        // OnVolumeChanged.
+        _caricandoVolumi = true;
+
+        try
+        {
+            CaricaVolume(ConversationVolume, settings.Conversation.Volume);
+            CaricaVolume(RingerVolume, settings.Ringer.Volume);
+            CaricaVolume(AnnouncementVolume, settings.Announcements.Volume);
+        }
+        finally
+        {
+            _caricandoVolumi = false;
+        }
 
         // L'elaborazione del microfono si carica prima di agganciare il commento
         // sull'effetto: la casella e l'elenco lo aggiornano a ogni cambio, e a finestra
@@ -2864,12 +2879,10 @@ public partial class SettingsWindow : Window
             // state salvate. Chiudendo senza salvare torna quello salvato.
             ProvaDispositivo(AudioRoute.Ringer, SelectedTag(RingerDevice));
 
-            var segnali = _serviceProvider.GetRequiredService<ToneEarconPlayer>();
-            var suonata = false;
-
-            await ConVolumeDelPannelloAsync(
-                AudioRoute.Ringer,
-                async () => suonata = await segnali.PlayRingtonePreviewAsync(suono, CancellationToken.None));
+            // Al livello del cursore, che il motore ha gia': il cursore vale mentre lo si
+            // sposta. Vedi OnVolumeChanged.
+            var suonata = await _serviceProvider.GetRequiredService<ToneEarconPlayer>()
+                .PlayRingtonePreviewAsync(suono, CancellationToken.None);
 
             Report(suonata
                 ? "Suoneria riprodotta sul dispositivo della suoneria. "
@@ -4011,19 +4024,19 @@ public partial class SettingsWindow : Window
             {
                 DeviceId = SelectedTag(ConversationDevice),
                 DeviceName = SelectedName(ConversationDevice),
-                Volume = AudioRouteSettings.FromPercent(ConversationVolume.Value),
+                Volume = VolumeDelCursore(ConversationVolume),
             },
             Ringer = current.Ringer with
             {
                 DeviceId = SelectedTag(RingerDevice),
                 DeviceName = SelectedName(RingerDevice),
-                Volume = AudioRouteSettings.FromPercent(RingerVolume.Value),
+                Volume = VolumeDelCursore(RingerVolume),
             },
             Announcements = current.Announcements with
             {
                 DeviceId = SelectedTag(AnnouncementDevice),
                 DeviceName = SelectedName(AnnouncementDevice),
-                Volume = AudioRouteSettings.FromPercent(AnnouncementVolume.Value),
+                Volume = VolumeDelCursore(AnnouncementVolume),
             },
             Ringtone = SelectedRingtone(),
             RingtonePath = NullIfEmpty(RingtonePath.Text),
@@ -4543,7 +4556,7 @@ public partial class SettingsWindow : Window
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Il volume provato tornava già com'era (vedi <see cref="ConVolumeDelPannelloAsync"/>),
+    /// Il volume provato tornava già com'era (vedi <see cref="RestoreVolumePreview"/>),
     /// il dispositivo no: chi provava un altro dispositivo per la suoneria e chiudeva
     /// con Annulla restava con la suoneria sul dispositivo provato fino al riavvio,
     /// mentre il pannello mostrava quello salvato.
@@ -4682,17 +4695,21 @@ public partial class SettingsWindow : Window
         ProvaDispositivo(route, deviceId);
         Report($"Suono di prova sulla via {label}");
 
-        await ConVolumeDelPannelloAsync(route, async () =>
-        {
-            // Direttamente dal riproduttore e non dagli annunci: la prova deve suonare
-            // anche con i segnali acustici spenti, o sembrerebbe un dispositivo guasto.
-            _serviceProvider.GetRequiredService<ToneEarconPlayer>().PlayPreview(route == AudioRoute.Ringer
-                ? EarconKind.QueueCallArrived
-                : EarconKind.CallAnswered);
+        // Al livello del cursore, che il motore ha gia': vedi OnVolumeChanged.
+        SuonaSegnaleDiProva(route);
 
-            await Task.Delay(900).ConfigureAwait(true);
-        }).ConfigureAwait(true);
+        await Task.Delay(900).ConfigureAwait(true);
     }
+
+    /// <summary>Il segnale breve con cui si prova una via: lo stesso del pulsante e del cursore.</summary>
+    /// <remarks>
+    /// Direttamente dal riproduttore e non dagli annunci: la prova deve suonare anche con
+    /// i segnali acustici spenti, o sembrerebbe un dispositivo guasto.
+    /// </remarks>
+    private void SuonaSegnaleDiProva(AudioRoute route)
+        => _serviceProvider.GetRequiredService<ToneEarconPlayer>().PlayPreview(route == AudioRoute.Ringer
+            ? EarconKind.QueueCallArrived
+            : EarconKind.CallAnswered);
 
     /// <summary>
     /// Fa parlare la voce di BlindPhone sul dispositivo e al volume scelti nel pannello.
@@ -4718,70 +4735,183 @@ public partial class SettingsWindow : Window
 
         ProvaDispositivo(AudioRoute.Announcements, SelectedTag(AnnouncementDevice));
 
-        // Come per le altre vie, il volume del cursore vale per la prova e poi torna
-        // quello salvato.
-        var salvato = _speech.InternalVoiceVolume;
-        _speech.InternalVoiceVolume = AudioRouteSettings.ToPercent(AudioRouteSettings.FromPercent(AnnouncementVolume.Value));
+        // Al volume del cursore, che la voce ha gia': vedi OnVolumeChanged.
+        _speech.SpeakWithInternalVoice("Questa è la voce degli annunci");
+        await Task.Delay(2500).ConfigureAwait(true);
+    }
+
+    // -----------------------------------------------------------------------
+    // Volumi delle uscite
+    // -----------------------------------------------------------------------
+
+    /// <summary>Il volume letto dal file per ciascun cursore, all'apertura o all'importazione.</summary>
+    private readonly Dictionary<Slider, float> _volumiCaricati = [];
+
+    /// <summary>Le vie il cui volume è stato cambiato dal cursore e non ancora salvato.</summary>
+    private readonly HashSet<AudioRoute> _volumiProvati = [];
+
+    /// <summary>Vero mentre i cursori ricevono i volumi salvati: non si applicano e non suonano.</summary>
+    private bool _caricandoVolumi;
+
+    /// <summary>
+    /// Aspetta che le frecce si fermino prima del segnale al nuovo livello. Vedi
+    /// <see cref="OnSegnaleDelVolumeTick"/>.
+    /// </summary>
+    private readonly DispatcherTimer _segnaleDelVolume = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    /// <summary>La via del cursore spostato per ultimo, che il segnale deve far sentire.</summary>
+    private AudioRoute? _viaDelSegnale;
+
+    /// <summary>Mette sul cursore il volume salvato, e se lo ricorda.</summary>
+    private void CaricaVolume(Slider cursore, float volume)
+    {
+        _volumiCaricati[cursore] = volume;
+        cursore.Value = AudioRouteSettings.ToSliderPosition(volume);
+    }
+
+    /// <summary>
+    /// Il volume che il cursore indica: quello del file, finché il cursore resta dove il
+    /// file lo aveva messo.
+    /// </summary>
+    /// <remarks>
+    /// Serve sia al salvataggio sia all'applicazione dal vivo: aprire il pannello,
+    /// spostare un cursore e riportarlo dov'era non deve lasciare il volume di un
+    /// soffio diverso da quello salvato. Vedi
+    /// <see cref="AudioRouteSettings.FromSliderPosition(double, float)"/>.
+    /// </remarks>
+    private float VolumeDelCursore(Slider cursore)
+        => _volumiCaricati.TryGetValue(cursore, out var caricato)
+            ? AudioRouteSettings.FromSliderPosition(cursore.Value, caricato)
+            : AudioRouteSettings.FromSliderPosition(cursore.Value);
+
+    /// <summary>
+    /// Applica subito il volume del cursore, anche alla chiamata in corso, e prepara il
+    /// segnale al nuovo livello.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Vale mentre lo si sposta</b>, come il guadagno del microfono. Prima valeva solo
+    /// da Salva, che chiude la finestra: chi abbassava la conversazione durante una
+    /// chiamata non sentiva niente cambiare, e concludeva che il cursore non fosse
+    /// collegato. La conversazione rilegge il volume a ogni pacchetto, quindi la voce
+    /// dell'interlocutore cambia entro venti millisecondi.
+    /// </para>
+    /// <para>
+    /// <b>Chiudendo senza salvare torna il volume salvato, sempre</b>: vedi
+    /// <see cref="RestoreVolumePreview"/>. Una suoneria abbassata al minimo per prova e
+    /// lasciata lì con Annulla resterebbe al minimo mentre il pannello, riaperto,
+    /// mostrerebbe il valore di prima: è il genere di guasto che fa perdere chiamate
+    /// senza lasciare traccia.
+    /// </para>
+    /// </remarks>
+    private void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        // Durante la costruzione e il caricamento i cursori ricevono i volumi salvati,
+        // che il motore ha gia'.
+        if (!IsLoaded || _caricandoVolumi || sender is not Slider cursore) return;
+
+        var route = ViaDelCursore(cursore);
+
+        ApplicaVolume(route, VolumeDelCursore(cursore));
+        _volumiProvati.Add(route);
+
+        // La voce degli annunci si prova con il pulsante: una frase a ogni freccia si
+        // sovrapporrebbe alla lettura del valore da parte dello screen reader.
+        if (route == AudioRoute.Announcements) return;
+
+        _viaDelSegnale = route;
+        _segnaleDelVolume.Stop();
+        _segnaleDelVolume.Start();
+    }
+
+    /// <summary>La via di cui un cursore regola il volume.</summary>
+    private AudioRoute ViaDelCursore(Slider cursore)
+        => cursore == ConversationVolume ? AudioRoute.Conversation
+            : cursore == RingerVolume ? AudioRoute.Ringer
+            : AudioRoute.Announcements;
+
+    /// <summary>Porta un volume sul motore e, per gli annunci, sulla voce di BlindPhone.</summary>
+    /// <remarks>
+    /// La voce degli annunci esce dalla sintesi e non dal motore: il volume della via,
+    /// da solo, non la raggiunge. Le stesse due righe dell'avvio e del salvataggio.
+    /// </remarks>
+    private void ApplicaVolume(AudioRoute route, float volume)
+    {
+        _audio.SetVolume(route, volume);
+
+        if (route == AudioRoute.Announcements) _speech.InternalVoiceVolume = AudioRouteSettings.ToPercent(volume);
+    }
+
+    /// <summary>
+    /// Fa sentire il nuovo livello con un segnale breve, mezzo secondo dopo l'ultima freccia.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Dopo e non a ogni freccia</b>: lo screen reader legge il valore a ogni
+    /// pressione, e un segnale insieme a ogni lettura la coprirebbe. Chi tiene premuta la
+    /// freccia sente un segnale solo, al livello dove si è fermato.
+    /// </para>
+    /// <para>
+    /// Sul dispositivo scelto nell'elenco della via, anche se non ancora salvato, come i
+    /// pulsanti di prova: chiudendo senza salvare torna quello salvato.
+    /// </para>
+    /// <para>
+    /// <b>Mai con una chiamata in corso, in squillo o in attesa.</b> La voce
+    /// dell'interlocutore fa già sentire il livello, e un segnale nell'orecchio la
+    /// coprirebbe; sugli altoparlanti lo sentirebbe anche chi è in linea, attraverso il
+    /// microfono.
+    /// </para>
+    /// </remarks>
+    private void OnSegnaleDelVolumeTick(object? sender, EventArgs e)
+    {
+        _segnaleDelVolume.Stop();
+
+        if (_viaDelSegnale is not { } route) return;
+        _viaDelSegnale = null;
+
+        if (_serviceProvider.GetService<CallSessionManager>()?.LiveCalls.Count > 0) return;
 
         try
         {
-            _speech.SpeakWithInternalVoice("Questa è la voce degli annunci");
-            await Task.Delay(2500).ConfigureAwait(true);
+            ProvaDispositivo(route, SelectedTag(route == AudioRoute.Ringer ? RingerDevice : ConversationDevice));
+            SuonaSegnaleDiProva(route);
         }
-        finally
+        catch (Exception ex)
         {
-            _speech.InternalVoiceVolume = salvato;
+            // Il volume e' gia' applicato: un segnale che non parte non deve dire il
+            // contrario. Lo dice il registro.
+            _log.LogWarning(ex, "Segnale al nuovo volume della via {Route} non riprodotto", route);
         }
     }
 
     /// <summary>
-    /// Esegue una prova al volume che il cursore del pannello indica in quel momento,
-    /// poi rimette il volume salvato.
+    /// Rimette sul motore e sulla voce i volumi salvati, per le vie cambiate dal cursore.
     /// </summary>
-    /// <param name="route">Via provata: conversazione o suoneria.</param>
-    /// <param name="prova">La riproduzione di prova.</param>
     /// <remarks>
-    /// <para>
-    /// Si prova al livello del cursore e non a quello salvato: chi sposta il cursore e
-    /// preme il pulsante vuole sentire il livello nuovo prima di decidere se tenerlo.
-    /// </para>
-    /// <para>
-    /// <b>Il volume salvato si rimette sempre</b>, anche se la prova non riesce. Una
-    /// suoneria provata al minimo e poi lasciata li' chiudendo con Annulla resterebbe al
-    /// minimo fino al riavvio, mentre il pannello continuerebbe a mostrare il valore di
-    /// prima: è il genere di guasto che fa perdere chiamate senza lasciare traccia.
-    /// </para>
+    /// Alla chiusura, comunque avvenga: Salva, Annulla, Esc o la crocetta. Dopo un
+    /// salvataggio non cambia niente, perché i volumi salvati sono quelli dei cursori;
+    /// dopo un Annulla toglie la prova.
     /// </remarks>
-    private async Task ConVolumeDelPannelloAsync(AudioRoute route, Func<Task> prova)
+    private void RestoreVolumePreview()
     {
-        var impostazioni = _settingsService.Current;
+        _segnaleDelVolume.Stop();
+        _viaDelSegnale = null;
 
-        (Slider Cursore, float Salvato)? via = route switch
-        {
-            AudioRoute.Conversation => (ConversationVolume, impostazioni.Conversation.Volume),
-            AudioRoute.Ringer => (RingerVolume, impostazioni.Ringer.Volume),
-            AudioRoute.Announcements => (AnnouncementVolume, impostazioni.Announcements.Volume),
-            _ => null,
-        };
+        if (_volumiProvati.Count == 0) return;
 
-        // Il microfono non ha un volume di via: il suo guadagno si prova da solo, mentre
-        // si sposta il cursore (OnMicGainChanged). La prova qui va com'e'.
-        if (via is not (Slider cursore, float salvato))
+        var salvate = _settingsService.Current;
+
+        foreach (var route in _volumiProvati)
         {
-            await prova().ConfigureAwait(true);
-            return;
+            ApplicaVolume(route, route switch
+            {
+                AudioRoute.Conversation => salvate.Conversation.Volume,
+                AudioRoute.Ringer => salvate.Ringer.Volume,
+                _ => salvate.Announcements.Volume,
+            });
         }
 
-        _audio.SetVolume(route, AudioRouteSettings.FromPercent(cursore.Value));
-
-        try
-        {
-            await prova().ConfigureAwait(true);
-        }
-        finally
-        {
-            _audio.SetVolume(route, salvato);
-        }
+        _volumiProvati.Clear();
     }
 
     // -----------------------------------------------------------------------
@@ -5788,6 +5918,8 @@ public partial class SettingsWindow : Window
         ReplaceExisting.Content = $"Sostituisci i contatti importati in precedenza {stessa}";
         System.Windows.Automation.AutomationProperties.SetName(
             ReplaceExisting, $"Sostituisci i contatti gia' importati {stessa} invece di duplicarli");
+
+        AggiornaColleghiDaImportare();
     }
 
     /// <summary>Se il file analizzato ha le colonne di un'esportazione di BlindPhone.</summary>
@@ -7754,7 +7886,11 @@ public partial class SettingsWindow : Window
                 var esito = await rubricaPersonale.AddPersonalAsync(contacts, timeout.Token).ConfigureAwait(true);
                 var totale = await _contacts.CountAsync(timeout.Token).ConfigureAwait(true);
 
-                Report(PersonalContacts.ImportOutcome(esito.Added, esito.AlreadyPresent, totale));
+                // L'elenco dei colleghi viaggia con il file, non con la rubrica in cui
+                // entrano le voci: arriva anche quando vanno nella rubrica personale.
+                var colleghiPersonali = CurrentImport == ImportKind.Encrypted ? ImportaIColleghi() : string.Empty;
+
+                Report(PersonalContacts.ImportOutcome(esito.Added, esito.AlreadyPresent, totale) + colleghiPersonali);
 
                 if (CurrentImport == ImportKind.Encrypted) ForgetEncryptedContacts();
 
@@ -7768,7 +7904,9 @@ public partial class SettingsWindow : Window
 
             var total = await _contacts.CountAsync(timeout.Token).ConfigureAwait(true);
 
-            Report($"Importati {ContactsSyncService.Describe(contacts)}. In rubrica ci sono {total} voci");
+            var colleghi = CurrentImport == ImportKind.Encrypted ? ImportaIColleghi() : string.Empty;
+
+            Report($"Importati {ContactsSyncService.Describe(contacts)}. In rubrica ci sono {total} voci{colleghi}");
 
             // Importata, la rubrica cifrata non deve restare in chiaro nella memoria
             // delle impostazioni: per importarla di nuovo si richiede la password.
@@ -7924,6 +8062,124 @@ public partial class SettingsWindow : Window
     private string? _encryptedPath;
 
     /// <summary>
+    /// L'elenco dei colleghi della rubrica cifrata aperta, se il file lo porta; si
+    /// dimentica con il CSV.
+    /// </summary>
+    private string? _encryptedColleagues;
+
+    /// <summary>Quanti colleghi porta la rubrica cifrata aperta.</summary>
+    private int ColleaguesInFile => ColleagueRoster.Parse(_encryptedColleagues).Count;
+
+    /// <summary>Quanti colleghi ha adesso l'elenco della scheda Colleghi.</summary>
+    private int ColleaguesHere => ColleagueRoster.Parse(ColleaguesMonitored.Text).Count;
+
+    /// <summary>
+    /// Mostra la casella dell'elenco dei colleghi quando la rubrica cifrata aperta lo
+    /// porta, e ne scrive l'effetto.
+    /// </summary>
+    /// <param name="preset">
+    /// Se spuntarla secondo la regola di partenza (E3): solo quando si apre un file, non
+    /// a ogni ridisegno dei passi, che cancellerebbe la scelta dell'operatore.
+    /// </param>
+    /// <remarks>
+    /// Modalità E di docs/ANALISI-ELENCO-COLLEGHI-CLOUD.md, §13.5. Spuntata di partenza
+    /// solo dove la postazione non ha ancora un elenco: l'elenco del file prende il posto
+    /// di quello che c'è (E2), e sostituirlo resta una scelta deliberata.
+    /// </remarks>
+    private void AggiornaColleghiDaImportare(bool preset = false)
+    {
+        // Durante InitializeComponent la casella puo' non esserci ancora.
+        if (ImportColleagues is null || ImportColleaguesText is null || ColleaguesMonitored is null) return;
+
+        var nelFile = ColleaguesInFile;
+        var visibile = nelFile > 0
+                       && CurrentImport == ImportKind.Encrypted
+                       && SelectedContactsMode() == ContactsMode.LocalFile;
+
+        ImportColleagues.Visibility = visibile ? Visibility.Visible : Visibility.Collapsed;
+        ImportColleaguesText.Visibility = ImportColleagues.Visibility;
+
+        if (!visibile) return;
+
+        var qui = ColleaguesHere;
+
+        if (preset)
+        {
+            _aggiornandoIColleghi = true;
+            try { ImportColleagues.IsChecked = qui == 0; }
+            finally { _aggiornandoIColleghi = false; }
+        }
+
+        var etichetta = ColleaguesImportTexts.CheckBoxLabel(nelFile);
+        var effetto = ColleaguesImportTexts.Effect(nelFile, qui, ImportColleagues.IsChecked == true);
+
+        ImportColleagues.Content = etichetta;
+        System.Windows.Automation.AutomationProperties.SetName(ImportColleagues, etichetta);
+        System.Windows.Automation.AutomationProperties.SetHelpText(ImportColleagues, effetto);
+        ImportColleaguesText.Text = effetto;
+    }
+
+    /// <summary>Se si sta spuntando la casella dei colleghi da qui, e non per mano dell'operatore.</summary>
+    private bool _aggiornandoIColleghi;
+
+    private void OnImportColleaguesChanged(object sender, RoutedEventArgs e)
+    {
+        if (_aggiornandoIColleghi) return;
+
+        AggiornaColleghiDaImportare();
+
+        // Chi la cambia sente che cosa ha scelto: il testo accanto non si raggiunge con
+        // Tab, e quanti interni si perdono va detto prima di Importa, non dopo.
+        if (ImportColleaguesText.Visibility == Visibility.Visible) Report(ImportColleaguesText.Text);
+    }
+
+    /// <summary>
+    /// Mette l'elenco dei colleghi della rubrica cifrata al posto di quello della
+    /// postazione, se la casella è spuntata, e dice che cosa è successo.
+    /// </summary>
+    /// <returns>Che cosa aggiungere all'esito dell'importazione; niente se l'elenco non c'era o non era scelto.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Si salva subito</b>, come i contatti, che entrano nell'archivio senza aspettare
+    /// il pulsante Salva: chiudere poi il pannello senza salvare non deve togliere
+    /// l'elenco appena importato insieme alla rubrica. Il salvataggio arriva alla
+    /// finestra principale come ogni altro, e la sezione dei colleghi si ridisegna senza
+    /// riavvio.
+    /// </para>
+    /// <para>
+    /// Si scrive anche nella scheda Colleghi, così un Salva successivo salva lo stesso
+    /// elenco invece di quello di prima. Nel registro finisce quanti colleghi, mai quali.
+    /// </para>
+    /// </remarks>
+    private string ImportaIColleghi()
+    {
+        if (ImportColleagues.Visibility != Visibility.Visible || ImportColleagues.IsChecked != true) return string.Empty;
+
+        var elenco = ColleagueRoster.Parse(_encryptedColleagues);
+        if (elenco.Count == 0) return string.Empty;
+
+        var prima = ColleaguesHere;
+        var testo = ColleagueRoster.Format(elenco);
+        var attuali = _settingsService.Current;
+
+        if (!_settingsService.Save(attuali with { Colleagues = attuali.Colleagues with { Monitored = testo } }))
+        {
+            _log.LogWarning("Elenco dei colleghi della rubrica cifrata non salvato");
+            return ColleaguesImportTexts.NotSaved;
+        }
+
+        ColleaguesMonitored.Text = testo;
+        UpdateColleaguesSourceText();
+
+        _log.LogInformation(
+            "Elenco dei colleghi importato dalla rubrica cifrata: {Colleghi} colleghi, al posto di {Prima}",
+            elenco.Count,
+            prima);
+
+        return ColleaguesImportTexts.Outcome(elenco.Count, prima);
+    }
+
+    /// <summary>
     /// Controlla la rubrica cifrata, chiede la password e mostra l'anteprima.
     /// </summary>
     /// <param name="path">Percorso del file.</param>
@@ -7980,6 +8236,9 @@ public partial class SettingsWindow : Window
 
         _encryptedCsv = csv;
         _encryptedPath = path;
+        _encryptedColleagues = finestra.Colleagues;
+
+        AggiornaColleghiDaImportare(preset: true);
 
         var personale = AllineaLaRubricaPersonale(
             ContactCsvExport.IsPersonalBookExport(() => new MemoryStream(csv, writable: false)));
@@ -7987,7 +8246,9 @@ public partial class SettingsWindow : Window
         var sorgente = ContactExport.EncryptedSource(csv, path, _csvLogger, CampiPerLImportazione());
         await RefreshPreviewAsync((righe, token) => sorgente.PreviewAsync(righe, token)).ConfigureAwait(true);
 
-        Report($"Rubrica cifrata aperta{personale}{ConAvvisoDeiCampi()}. Controlla l'anteprima prima di importare");
+        var colleghi = ColleaguesImportTexts.OnOpen(ColleaguesInFile, ColleaguesHere);
+
+        Report($"Rubrica cifrata aperta{personale}{ConAvvisoDeiCampi()}{colleghi}. Controlla l'anteprima prima di importare");
     }
 
     /// <summary>Azzera e dimentica il contenuto in chiaro della rubrica cifrata aperta.</summary>
@@ -8002,6 +8263,9 @@ public partial class SettingsWindow : Window
 
         _encryptedCsv = null;
         _encryptedPath = null;
+        _encryptedColleagues = null;
+
+        AggiornaColleghiDaImportare();
     }
 
     // -----------------------------------------------------------------------
@@ -8051,7 +8315,14 @@ public partial class SettingsWindow : Window
 
         var personali = await ContaPersonaliAsync().ConfigureAwait(true);
 
-        var scelta = new ExportContactsWindow(totale, _announcer, personali) { Owner = this };
+        // L'elenco dei colleghi e' quello in uso, cioe' quello salvato: una modifica
+        // ancora da salvare nella scheda Colleghi non parte, perche' il file deve dire
+        // quello che la postazione sta usando (modalita' E di
+        // docs/ANALISI-ELENCO-COLLEGHI-CLOUD.md, §13.4).
+        var elencoColleghi = _settingsService.Current.Colleagues.Monitored;
+        var colleghi = ColleagueRoster.Parse(elencoColleghi).Count;
+
+        var scelta = new ExportContactsWindow(totale, _announcer, personali, colleghi) { Owner = this };
 
         if (scelta.ShowDialog() != true)
         {
@@ -8130,19 +8401,31 @@ public partial class SettingsWindow : Window
 
             var campi = _campiPersonali.ToList();
 
+            var conColleghi = scelta.IncludesColleagues ? elencoColleghi : null;
+
             var esito = await Task.Run(
-                () => ContactExport.ExportAsync(_contacts, percorso, scelta.Password, timeout.Token, soloPersonali, campi),
+                () => ContactExport.ExportAsync(
+                    _contacts, percorso, scelta.Password, timeout.Token, soloPersonali, campi, conColleghi),
                 timeout.Token).ConfigureAwait(true);
 
+            // Quanti colleghi, mai quali: i nomi del personale non vanno nel registro.
             _log.LogInformation(
-                "Rubrica esportata: {Voci} voci{Quali}, {Forma}, file {File}",
+                "Rubrica esportata: {Voci} voci{Quali}, {Colleghi} colleghi, {Forma}, file {File}",
                 esito.Count,
                 soloPersonali ? " della rubrica personale" : string.Empty,
+                esito.Colleagues,
                 esito.Encrypted ? "cifrata" : "in chiaro",
                 Path.GetFileName(percorso));
 
+            var eColleghi = esito.Colleagues switch
+            {
+                0 => string.Empty,
+                1 => " e l'elenco dei colleghi, un interno,",
+                _ => $" e l'elenco dei colleghi, {esito.Colleagues} interni,",
+            };
+
             Report(esito.Encrypted
-                ? $"Rubrica esportata: {esito.Count} voci nel file cifrato {Path.GetFileName(percorso)}. "
+                ? $"Rubrica esportata: {esito.Count} voci{eColleghi} nel file cifrato {Path.GetFileName(percorso)}. "
                   + "Comunica la password per un'altra via, mai insieme al file"
                 : $"Rubrica esportata: {esito.Count} voci nel file {Path.GetFileName(percorso)}, in chiaro");
         }

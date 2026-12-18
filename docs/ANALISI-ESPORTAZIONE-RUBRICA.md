@@ -373,6 +373,7 @@ Estensione `.bprubrica`. Il contenuto è il CSV del §3, lo stesso che si esport
 - **Password sbagliata e file alterato non si distinguono**, ed è una proprietà della cifratura autenticata: la voce dice entrambe le possibilità.
 - **La password si normalizza** in forma composta prima della derivazione: la stessa «à» scritta in due modi apre lo stesso file. Una password che ha la forma di una generata si accetta anche senza trattini e con le maiuscole; le password scelte si rispettano lettera per lettera.
 - **Il CSV in chiaro non tocca il disco**: si compone e si cifra in memoria, e all'importazione si decifra in memoria e si legge da lì (`CsvContactSource.FromContent`). I vettori di byte in chiaro si azzerano dopo l'uso; le voci lette restano stringhe, che non si possono azzerare.
+- **La versione 2 porta anche l'elenco dei colleghi**, e si scrive solo quando l'elenco c'è: versione del formato 2, tipo del contenuto 2 = sequenza di parti, ognuna con un byte di tipo, quattro di lunghezza e il valore. La parte 1 è il CSV di sempre, la 2 l'elenco dei colleghi in UTF-8, una riga per collega. Una parte di tipo sconosciuto si salta. Senza elenco il file resta di versione 1, byte per byte come prima. Le ragioni sono nel §13 di [ANALISI-ELENCO-COLLEGHI-CLOUD.md](ANALISI-ELENCO-COLLEGHI-CLOUD.md).
 
 ### 11.3 Il CSV
 

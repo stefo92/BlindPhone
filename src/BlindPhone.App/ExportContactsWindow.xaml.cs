@@ -35,13 +35,32 @@ public partial class ExportContactsWindow : Window
     /// non c'e' niente da scegliere, e con soli personali le due scelte danno lo stesso
     /// file.
     /// </param>
-    public ExportContactsWindow(int count, IAnnouncer announcer, int personalCount = 0)
+    /// <param name="colleagueCount">
+    /// Quanti colleghi ha l'elenco della postazione. Con zero la casella dell'elenco non
+    /// compare: non c'e' niente da includere.
+    /// </param>
+    public ExportContactsWindow(int count, IAnnouncer announcer, int personalCount = 0, int colleagueCount = 0)
     {
         InitializeComponent();
 
         _announcer = announcer;
         _count = count;
         _personalCount = personalCount;
+        _colleagueCount = colleagueCount;
+
+        if (colleagueCount > 0)
+        {
+            ColleaguesPanel.Visibility = Visibility.Visible;
+            IncludeColleagues.Content = colleagueCount == 1
+                ? "_Includi l'elenco dei colleghi, un interno"
+                : $"_Includi l'elenco dei colleghi, {colleagueCount} interni";
+            System.Windows.Automation.AutomationProperties.SetName(
+                IncludeColleagues,
+                colleagueCount == 1
+                    ? "Includi l'elenco dei colleghi, un interno"
+                    : $"Includi l'elenco dei colleghi, {colleagueCount} interni");
+            UpdateColleagues();
+        }
 
         var conScelta = personalCount > 0 && personalCount < count;
 
@@ -66,19 +85,39 @@ public partial class ExportContactsWindow : Window
 
             UpdateEffect();
 
+            // L'elenco si nomina solo se c'e': e' una casella in piu' sul percorso, e chi
+            // ascolta deve sapere che parte se non la tocca.
+            var colleghi = colleagueCount switch
+            {
+                0 => string.Empty,
+                1 => "Con il file cifrato parte anche l'elenco dei colleghi, un interno. ",
+                _ => $"Con il file cifrato parte anche l'elenco dei colleghi, {colleagueCount} interni. ",
+            };
+
             _announcer.Announce(Announcement.CommandResponse(
                 conScelta
-                    ? $"Esportazione della rubrica, {count} voci, di cui {personalCount} personali. "
+                    ? $"Esportazione della rubrica, {count} voci, di cui {personalCount} personali. {colleghi}"
                       + "Frecce per scegliere se esportare tutta la rubrica o solo i contatti personali, "
                       + "Tab per la forma del file e la password, poi Invio"
                     : $"Esportazione della rubrica, {count} voci. Proposto il file cifrato di BlindPhone, "
-                      + "con una password generata. Frecce per scegliere la forma, Tab per la password, poi Invio",
+                      + $"con una password generata. {colleghi}Frecce per scegliere la forma, Tab per la password, poi Invio",
                 DateTimeOffset.Now));
         };
     }
 
     private readonly int _count;
     private readonly int _personalCount;
+    private readonly int _colleagueCount;
+
+    /// <summary>La scelta fatta sulla casella dell'elenco, da ritrovare tornando al file cifrato.</summary>
+    private bool _includeColleaguesChoice = true;
+
+    /// <summary>Se si sta cambiando la casella dell'elenco da qui, e non per mano dell'operatore.</summary>
+    private bool _syncingColleagues;
+
+    /// <summary>Se l'elenco dei colleghi andrà nel file.</summary>
+    /// <remarks>Solo nel file cifrato, e solo se la postazione ne ha uno.</remarks>
+    public bool IncludesColleagues => _colleagueCount > 0 && Encrypted && IncludeColleagues.IsChecked == true;
 
     /// <summary>Se l'operatore ha scelto di esportare solo i contatti personali.</summary>
     public bool OnlyPersonal => ScopeGroup.Visibility == Visibility.Visible && PersonalOption.IsChecked == true;
@@ -117,10 +156,52 @@ public partial class ExportContactsWindow : Window
         if (PasswordPanel is null || EffectText is null) return;
 
         PasswordPanel.IsEnabled = Encrypted;
+        UpdateColleagues();
 
         LiveRegion.Update(EffectText, Encrypted
             ? "Il file si apre solo da BlindPhone, con la password."
             : "Il file non sara' protetto: chi lo apre legge nomi, numeri e note.");
+    }
+
+    /// <summary>
+    /// Accende la casella dell'elenco solo per il file cifrato, e dice che cosa comporta.
+    /// </summary>
+    /// <remarks>
+    /// <b>Con il CSV in chiaro la spunta si toglie, e torna con il file cifrato.</b> Una
+    /// casella spenta ma spuntata lo screen reader la legge «selezionata, non
+    /// disponibile», che fa credere che l'elenco parta lo stesso. La scelta
+    /// dell'operatore si ricorda, e si ritrova tornando al file cifrato.
+    /// </remarks>
+    private void UpdateColleagues()
+    {
+        if (IncludeColleagues is null || ColleaguesText is null || _colleagueCount == 0) return;
+
+        _syncingColleagues = true;
+
+        try
+        {
+            IncludeColleagues.IsEnabled = Encrypted;
+            IncludeColleagues.IsChecked = Encrypted && _includeColleaguesChoice;
+        }
+        finally
+        {
+            _syncingColleagues = false;
+        }
+
+        ColleaguesText.Text = !Encrypted
+            ? "L'elenco dei colleghi viaggia solo nel file cifrato: nel CSV in chiaro non va."
+            : IncludeColleagues.IsChecked == true
+                ? "Chi importa il file sceglie se ricevere anche i colleghi: l'elenco prende il posto del suo."
+                : "Il file conterra' solo la rubrica.";
+    }
+
+    private void OnIncludeColleaguesChanged(object sender, RoutedEventArgs e)
+    {
+        // Durante InitializeComponent il primo Checked puo' arrivare prima del campo.
+        if (_syncingColleagues || IncludeColleagues is null) return;
+
+        _includeColleaguesChoice = IncludeColleagues.IsChecked == true;
+        UpdateColleagues();
     }
 
     private void OnGenerateClick(object sender, RoutedEventArgs e)

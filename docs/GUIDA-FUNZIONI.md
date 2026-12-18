@@ -321,6 +321,18 @@ titolo di un campo numero finisce con «(numero)». Importando nella rubrica per
 colonne del file che non sono abbinate a un campo di sempre diventano campi, e l'analisi
 del file le elenca prima; nella rubrica dell'ente restano fuori, come sempre.
 
+**L'elenco dei colleghi viaggia nella rubrica cifrata.** Se la scheda *Colleghi* ha un
+elenco, *Esporta la rubrica* mostra la casella *Includi l'elenco dei colleghi* (`Alt+I`),
+già spuntata, con il numero di interni. Si esporta l'elenco salvato, e solo nel file
+cifrato: con il CSV in chiaro la casella si spegne. All'importazione di un file che lo
+porta compare *Importa anche l'elenco dei colleghi*: l'elenco del file **sostituisce**
+quello della postazione, e per questo la casella si spunta da sola solo dove l'elenco
+manca. Il testo sotto la casella dice quanti interni ha la postazione adesso, e la
+sezione dei colleghi si aggiorna senza riavviare. Un file senza elenco resta identico a
+prima; uno con l'elenco, aperto da una versione di BlindPhone che non lo conosce, chiede
+di aggiornare. Le ragioni sono nel §13 di
+[ANALISI-ELENCO-COLLEGHI-CLOUD.md](ANALISI-ELENCO-COLLEGHI-CLOUD.md).
+
 ### Importazione
 
 L'importazione da CSV è in quattro passi visibili contemporaneamente, non a
@@ -880,6 +892,22 @@ precedente è ancora in corso.
 Dispositivi e volumi si applicano **all'avvio e a ogni salvataggio**, senza riavviare.
 Fa eccezione il percorso audio di una chiamata già in corso, che prende i dispositivi
 all'apertura e non si sposta a metà conversazione.
+
+**I volumi valgono mentre si sposta il cursore**, anche sulla chiamata in corso e
+senza salvare: la voce dell'interlocutore cambia subito. Fuori dalle chiamate, mezzo
+secondo dopo l'ultima freccia, un segnale breve fa sentire il nuovo livello della
+conversazione o della suoneria, sul dispositivo scelto nell'elenco. Salva per tenerli;
+chiudendo senza salvare tornano quelli salvati. La voce degli annunci non parla a ogni
+freccia, per non coprire lo screen reader: la si prova con il pulsante del suono di
+prova.
+
+**Ogni freccia cambia il volume della stessa quantità**, circa 1 dB, e a 50 si sente
+circa la metà. Gli estremi sono quelli di sempre: 100 è il volume pieno, 10 un decimo
+(-20 dB). Nel file di configurazione il campo `volume` resta la frazione da 0 a 1 che
+il motore audio moltiplica; il pannello la mostra al passo più vicino, e salvando
+senza toccare il cursore la frazione non cambia. Per questo una postazione aggiornata
+suona come prima, ma può mostrare un numero diverso: 0,4, che era il 40 %, compare
+come 65 %.
 
 **Il dispositivo scelto non si perde.** Se non risponde — gli altoparlanti del monitor
 in standby, una cuffia USB staccata, un altro programma che lo tiene in uso esclusivo —
