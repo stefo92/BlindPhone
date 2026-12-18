@@ -75,10 +75,14 @@ public static class AudioSettingsApplier
         audio.AssignDevice(route, via.DeviceId);
         audio.SetVolume(route, via.Volume);
 
+        // La posizione del cursore e non la frazione: e' il numero che l'operatore ha
+        // sentito dallo screen reader, e quello che dira' all'assistenza. I decibel
+        // accanto sono quello che il motore applica davvero.
         log?.LogInformation(
-            "Via audio {Route}: dispositivo {Device}, volume {Volume:P0}",
+            "Via audio {Route}: dispositivo {Device}, volume {Position} % del cursore ({Decibels})",
             route,
             via.DeviceName ?? "predefinito di sistema",
-            via.Volume);
+            AudioRouteSettings.ToSliderPosition(via.Volume),
+            AudioRouteSettings.DescribeDecibels(via.Volume));
     }
 }

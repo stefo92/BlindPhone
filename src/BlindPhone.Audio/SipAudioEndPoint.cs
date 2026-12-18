@@ -1808,33 +1808,68 @@ public sealed class SipAudioEndPoint : IAudioSource, IAudioSink, IDisposable, IP
             var produced = resampler.ResampleOut(_renderFloat, needed, _renderSamplesPerFrame, 1);
             if (produced < _renderSamplesPerFrame) return;
 
-            // 3) da mono in virgola mobile al formato del dispositivo. Il canale si
-            //    replica su tutte le uscite: la telefonia e' monofonica, e mandare
-            //    la voce su un solo altoparlante di una cuffia stereo e' un difetto
-            //    di accessibilita' prima che di fedelta'.
-            var index = 0;
-
-            for (var i = 0; i < _renderSamplesPerFrame; i++)
-            {
-                var value = Math.Clamp(_renderFloat[i] * volume, -1f, 1f);
-
-                for (var channel = 0; channel < format.Channels; channel++)
-                {
-                    if (isFloat)
-                    {
-                        BitConverter.TryWriteBytes(_renderBytes.AsSpan(index), value);
-                    }
-                    else
-                    {
-                        BitConverter.TryWriteBytes(_renderBytes.AsSpan(index), ToPcm16(value));
-                    }
-
-                    index += bytesPerSample;
-                }
-            }
+            // 3) da mono in virgola mobile al formato del dispositivo, al volume della
+            //    conversazione.
+            var index = WriteRenderFrame(
+                _renderFloat.AsSpan(0, _renderSamplesPerFrame), volume, format.Channels, bytesPerSample, isFloat, _renderBytes);
 
             buffer.AddSamples(_renderBytes, 0, index);
         }
+    }
+
+    /// <summary>
+    /// Scrive un blocco di voce mono nel formato del dispositivo, al volume dato.
+    /// </summary>
+    /// <param name="mono">Campioni in virgola mobile, da -1 a 1.</param>
+    /// <param name="volume">Volume della conversazione, da 0 a 1.</param>
+    /// <param name="channels">Canali del dispositivo.</param>
+    /// <param name="bytesPerSample">Byte per campione del dispositivo: 4 in virgola mobile, 2 in PCM.</param>
+    /// <param name="isFloat">Se il dispositivo vuole la virgola mobile.</param>
+    /// <param name="destination">Dove scrivere; deve bastare per tutti i canali.</param>
+    /// <returns>I byte scritti.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>È l'ultimo passo prima della scheda audio, e l'unico che applica il volume.</b>
+    /// Sta in un metodo a sé perché una prova possa misurarlo senza aprire una cuffia: il
+    /// volume della conversazione è già stato «salvato, mostrato e ignorato», e una
+    /// prova che legge il motore non basta a dire che la voce si abbassa.
+    /// </para>
+    /// <para>
+    /// Il canale si replica su tutte le uscite: la telefonia è monofonica, e mandare la
+    /// voce su un solo altoparlante di una cuffia stereo è un difetto di accessibilità
+    /// prima che di fedeltà.
+    /// </para>
+    /// </remarks>
+    internal static int WriteRenderFrame(
+        ReadOnlySpan<float> mono,
+        float volume,
+        int channels,
+        int bytesPerSample,
+        bool isFloat,
+        byte[] destination)
+    {
+        var index = 0;
+
+        foreach (var sample in mono)
+        {
+            var value = Math.Clamp(sample * volume, -1f, 1f);
+
+            for (var channel = 0; channel < channels; channel++)
+            {
+                if (isFloat)
+                {
+                    BitConverter.TryWriteBytes(destination.AsSpan(index), value);
+                }
+                else
+                {
+                    BitConverter.TryWriteBytes(destination.AsSpan(index), ToPcm16(value));
+                }
+
+                index += bytesPerSample;
+            }
+        }
+
+        return index;
     }
 
     // -----------------------------------------------------------------------

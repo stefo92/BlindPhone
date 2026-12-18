@@ -22,15 +22,110 @@ namespace BlindPhone.Infrastructure;
 /// </para>
 /// <para>
 /// Il volume resta nel file come frazione da 0 a 1, che è quello che il motore audio
-/// moltiplica; il pannello lo mostra in percentuale intera, che è quello che lo screen
-/// reader legge sul cursore. Le due conversioni stanno qui, una volta sola, perché la
-/// stessa percentuale serve anche alla voce interna, che ragiona da 0 a 100.
+/// moltiplica. Le conversioni stanno qui, una volta sola: verso la percentuale lineare
+/// che la voce interna vuole da 0 a 100, e verso la posizione del cursore del pannello,
+/// che va a passi uguali in decibel.
+/// </para>
+/// <para>
+/// <b>Il cursore non è la frazione in percentuale, ed era il difetto.</b> Con la scala
+/// lineare le prime frecce da 100 non si sentivano: a 80 la voce calava di 2 dB, a 55
+/// di 5, e gli ultimi passi verso il 10 erano i più forti. Chi abbassava la
+/// conversazione di qualche passo concludeva che il cursore non funzionasse. Adesso
+/// ogni passo di 5 vale lo stesso, circa 1,1 dB, e gli estremi restano quelli di prima:
+/// 100 è il volume pieno e 10 è un decimo, cioè -20 dB.
+/// </para>
+/// <para>
+/// <b>Il file non cambia significato</b>: resta la frazione che il motore moltiplica.
+/// Una postazione già installata suona come prima, e cambia solo il numero che il
+/// pannello mostra: 0,4 era il 40 % e diventa il 65 %.
 /// </para>
 /// </remarks>
 public sealed record AudioRouteSettings(string? DeviceId, string? DeviceName, float Volume = 1f)
 {
-    /// <summary>Il volume in percentuale intera, da 0 a 100.</summary>
+    /// <summary>Posizione più bassa del cursore del volume, in percentuale.</summary>
+    /// <remarks>Lo stesso minimo dello stile <c>VolumeSlider</c>: una suoneria muta fa perdere le chiamate.</remarks>
+    public const int MinSliderPosition = 10;
+
+    /// <summary>Passo del cursore del volume: quello delle frecce e delle tacche.</summary>
+    public const int SliderStep = 5;
+
+    /// <summary>Attenuazione alla posizione più bassa del cursore, in decibel.</summary>
+    /// <remarks>
+    /// -20 dB è un decimo: lo stesso livello che il 10 % dava con la scala lineare, così
+    /// il minimo non diventa più basso di prima.
+    /// </remarks>
+    public const double MinSliderDecibels = -20;
+
+    /// <summary>Il volume più basso che il cursore può dare, da 0 a 1.</summary>
+    public static readonly float MinSliderVolume = FromSliderPosition(MinSliderPosition);
+
+    /// <summary>
+    /// La posizione del cursore del pannello per un volume, a passi di <see cref="SliderStep"/>.
+    /// </summary>
+    /// <param name="volume">Volume da 0 a 1, come nel file.</param>
+    /// <returns>Da <see cref="MinSliderPosition"/> a 100.</returns>
+    /// <remarks>
+    /// Arrotondata al passo, come le tacche: lo screen reader legge «65», non «64», e la
+    /// freccia successiva porta a 70. Lo scarto è al più di 0,3 dB, e non si salva
+    /// finché il cursore non si muove: vedi <see cref="FromSliderPosition(double, float)"/>.
+    /// Un volume illeggibile si mostra pieno e non muto.
+    /// </remarks>
+    public static int ToSliderPosition(float volume)
+    {
+        if (float.IsNaN(volume) || volume >= 1f) return 100;
+        if (volume <= 0f) return MinSliderPosition;
+
+        var decibel = 20 * Math.Log10(volume);
+        var posizione = 100 + decibel / -MinSliderDecibels * (100 - MinSliderPosition);
+        var alPasso = Math.Round(posizione / SliderStep, MidpointRounding.AwayFromZero) * SliderStep;
+
+        return (int)Math.Clamp(alPasso, MinSliderPosition, 100);
+    }
+
+    /// <summary>Il volume da 0 a 1 per una posizione del cursore.</summary>
+    /// <param name="position">Da <see cref="MinSliderPosition"/> a 100; i valori fuori intervallo vengono limitati.</param>
+    public static float FromSliderPosition(double position)
+    {
+        if (double.IsNaN(position)) return 1f;
+
+        var posizione = Math.Clamp(position, MinSliderPosition, 100);
+        var decibel = (100 - posizione) / (100 - MinSliderPosition) * MinSliderDecibels;
+
+        return (float)Math.Pow(10, decibel / 20);
+    }
+
+    /// <summary>
+    /// Il volume per una posizione del cursore, che resta quello del file se il cursore
+    /// è ancora dove il file lo aveva messo.
+    /// </summary>
+    /// <param name="position">Posizione del cursore.</param>
+    /// <param name="loadedVolume">Volume letto dal file all'apertura del pannello.</param>
+    /// <remarks>
+    /// Aprire il pannello e salvare senza toccare il cursore non deve spostare il volume:
+    /// 0,4 si mostra al 65 %, e il 65 % vale 0,408. Un volume fuori dall'intervallo del
+    /// cursore si porta invece dentro, come faceva la scala lineare: una suoneria sotto
+    /// il minimo, scritta a mano nel file, al primo salvataggio torna udibile.
+    /// </remarks>
+    public static float FromSliderPosition(double position, float loadedVolume)
+        => loadedVolume >= MinSliderVolume && loadedVolume <= 1f && position == ToSliderPosition(loadedVolume)
+            ? loadedVolume
+            : FromSliderPosition(position);
+
+    /// <summary>Il volume in decibel, per il registro: «-7,8 dB», o «0 dB» se pieno.</summary>
+    /// <param name="volume">Volume da 0 a 1.</param>
+    public static string DescribeDecibels(float volume)
+        => float.IsNaN(volume) || volume >= 1f
+            ? "0 dB"
+            : volume <= 0f
+                ? "muto"
+                : $"{20 * Math.Log10(volume):0.0} dB";
+
+    /// <summary>Il volume in percentuale lineare intera, da 0 a 100.</summary>
     /// <param name="volume">Volume da 0 a 1; i valori fuori intervallo vengono limitati.</param>
+    /// <remarks>
+    /// È la scala della voce interna, che moltiplica come il motore audio. Non è la
+    /// posizione del cursore: per quella c'è <see cref="ToSliderPosition"/>.
+    /// </remarks>
     public static int ToPercent(float volume)
         => float.IsNaN(volume)
             ? 100

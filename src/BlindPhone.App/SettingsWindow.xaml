@@ -1444,6 +1444,15 @@
                             Il cursore si muove con le frecce, che e' quello che lo screen
                             reader dichiara arrivandoci; il numero accanto e' per chi
                             guarda, e non e' focalizzabile.
+
+                            VALGONO MENTRE LI SI SPOSTA, come il guadagno del microfono, e
+                            mezzo secondo dopo l'ultima freccia un segnale breve fa sentire
+                            il nuovo livello, fuori dalle chiamate. Chiudendo senza salvare
+                            torna il volume salvato: vedi OnVolumeChanged.
+
+                            A PASSI UGUALI IN DECIBEL, circa 1,1 per freccia: con la scala
+                            lineare le prime frecce da 100 non si sentivano. Il file tiene
+                            la frazione di sempre: vedi AudioRouteSettings.ToSliderPosition.
                         -->
                         <Label Target="{Binding ElementName=ConversationVolume}" Content="Volume della conversazione" />
                         <Grid>
@@ -1453,7 +1462,8 @@
                             </Grid.ColumnDefinitions>
                             <Slider x:Name="ConversationVolume" Style="{StaticResource VolumeSlider}"
                                     AutomationProperties.Name="Volume della conversazione"
-                                    AutomationProperties.HelpText="La voce dell'interlocutore, e i segnali che escono dallo stesso dispositivo. Da 10 a 100 per cento: freccia su o destra alza di 5, freccia giu' o sinistra abbassa di 5, Pagina su e Pagina giu' di 20, Inizio e Fine portano al minimo e al massimo. Vale dal salvataggio, anche sulla chiamata in corso." />
+                                    AutomationProperties.HelpText="La voce dell'interlocutore, e i segnali che escono dallo stesso dispositivo. Da 10 a 100 per cento: freccia su o destra alza di 5, freccia giu' o sinistra abbassa di 5, Pagina su e Pagina giu' di 20, Inizio e Fine portano al minimo e al massimo. Ogni freccia cambia il volume della stessa quantita', e a 50 si sente circa la meta'. Vale subito, anche sulla chiamata in corso; fuori dalle chiamate un segnale breve fa sentire il nuovo livello. Se chiudi senza salvare torna com'era."
+                                    ValueChanged="OnVolumeChanged" />
                             <TextBlock Grid.Column="1" MinWidth="48" Margin="12,0,0,0"
                                        VerticalAlignment="Center" TextAlignment="Right"
                                        Text="{Binding Value, ElementName=ConversationVolume, StringFormat={}{0:0}%}" />
@@ -1472,7 +1482,8 @@
                             </Grid.ColumnDefinitions>
                             <Slider x:Name="RingerVolume" Style="{StaticResource VolumeSlider}"
                                     AutomationProperties.Name="Volume di suoneria e segnali di coda"
-                                    AutomationProperties.HelpText="Lo squillo delle chiamate in arrivo e i segnali della coda. Da 10 a 100 per cento: freccia su o destra alza di 5, freccia giu' o sinistra abbassa di 5, Pagina su e Pagina giu' di 20, Inizio e Fine portano al minimo e al massimo. Non scende sotto il 10 per cento, perche' una suoneria muta fa perdere le chiamate. I pulsanti di prova la fanno sentire gia' a questo livello, anche prima di salvare." />
+                                    AutomationProperties.HelpText="Lo squillo delle chiamate in arrivo e i segnali della coda. Da 10 a 100 per cento: freccia su o destra alza di 5, freccia giu' o sinistra abbassa di 5, Pagina su e Pagina giu' di 20, Inizio e Fine portano al minimo e al massimo. Non scende sotto il 10 per cento, perche' una suoneria muta fa perdere le chiamate. Ogni freccia cambia il volume della stessa quantita'. Vale subito: fuori dalle chiamate un segnale breve fa sentire il nuovo livello, e Ascolta la suoneria la fa sentire intera. Se chiudi senza salvare torna com'era."
+                                    ValueChanged="OnVolumeChanged" />
                             <TextBlock Grid.Column="1" MinWidth="48" Margin="12,0,0,0"
                                        VerticalAlignment="Center" TextAlignment="Right"
                                        Text="{Binding Value, ElementName=RingerVolume, StringFormat={}{0:0}%}" />
@@ -1624,7 +1635,8 @@
                             </Grid.ColumnDefinitions>
                             <Slider x:Name="AnnouncementVolume" Style="{StaticResource VolumeSlider}"
                                     AutomationProperties.Name="Volume della voce degli annunci"
-                                    AutomationProperties.HelpText="La voce di BlindPhone che pronuncia gli annunci. Non cambia il volume dello screen reader, che si regola dallo screen reader stesso. Da 10 a 100 per cento: freccia su o destra alza di 5, freccia giu' o sinistra abbassa di 5, Pagina su e Pagina giu' di 20, Inizio e Fine portano al minimo e al massimo. Vale dal salvataggio, a partire dall'annuncio successivo." />
+                                    AutomationProperties.HelpText="La voce di BlindPhone che pronuncia gli annunci. Non cambia il volume dello screen reader, che si regola dallo screen reader stesso. Da 10 a 100 per cento: freccia su o destra alza di 5, freccia giu' o sinistra abbassa di 5, Pagina su e Pagina giu' di 20, Inizio e Fine portano al minimo e al massimo. Ogni freccia cambia il volume della stessa quantita'. Vale subito, dall'annuncio successivo; il pulsante del suono di prova fa parlare la voce a questo livello. Se chiudi senza salvare torna com'era."
+                                    ValueChanged="OnVolumeChanged" />
                             <TextBlock Grid.Column="1" MinWidth="48" Margin="12,0,0,0"
                                        VerticalAlignment="Center" TextAlignment="Right"
                                        Text="{Binding Value, ElementName=AnnouncementVolume, StringFormat={}{0:0}%}" />

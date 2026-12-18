@@ -893,6 +893,22 @@ Dispositivi e volumi si applicano **all'avvio e a ogni salvataggio**, senza riav
 Fa eccezione il percorso audio di una chiamata già in corso, che prende i dispositivi
 all'apertura e non si sposta a metà conversazione.
 
+**I volumi valgono mentre si sposta il cursore**, anche sulla chiamata in corso e
+senza salvare: la voce dell'interlocutore cambia subito. Fuori dalle chiamate, mezzo
+secondo dopo l'ultima freccia, un segnale breve fa sentire il nuovo livello della
+conversazione o della suoneria, sul dispositivo scelto nell'elenco. Salva per tenerli;
+chiudendo senza salvare tornano quelli salvati. La voce degli annunci non parla a ogni
+freccia, per non coprire lo screen reader: la si prova con il pulsante del suono di
+prova.
+
+**Ogni freccia cambia il volume della stessa quantità**, circa 1 dB, e a 50 si sente
+circa la metà. Gli estremi sono quelli di sempre: 100 è il volume pieno, 10 un decimo
+(-20 dB). Nel file di configurazione il campo `volume` resta la frazione da 0 a 1 che
+il motore audio moltiplica; il pannello la mostra al passo più vicino, e salvando
+senza toccare il cursore la frazione non cambia. Per questo una postazione aggiornata
+suona come prima, ma può mostrare un numero diverso: 0,4, che era il 40 %, compare
+come 65 %.
+
 **Il dispositivo scelto non si perde.** Se non risponde — gli altoparlanti del monitor
 in standby, una cuffia USB staccata, un altro programma che lo tiene in uso esclusivo —
 quel suono si ripete subito sul dispositivo predefinito di Windows, e lo si annuncia

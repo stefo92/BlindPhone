@@ -316,8 +316,190 @@ public sealed class VolumiPerViaTests : IDisposable
 
         // Mostrato e non salvato, o salvato e non mostrato, e' il difetto che questa
         // impostazione ha gia' avuto.
-        Assert.Contains($"{volume}.Value = AudioRouteSettings.ToPercent(", codice, StringComparison.Ordinal);
-        Assert.Contains($"Volume = AudioRouteSettings.FromPercent({volume}.Value)", codice, StringComparison.Ordinal);
+        Assert.Contains($"CaricaVolume({volume}, settings.", codice, StringComparison.Ordinal);
+        Assert.Contains($"Volume = VolumeDelCursore({volume})", codice, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cursori))]
+    public void OgniCursoreValeMentreLoSiSposta(string volume)
+    {
+        // Prima valeva solo da Salva, che chiude la finestra: durante una chiamata il
+        // cursore della conversazione sembrava non collegato a niente.
+        var cursore = PerNome(Finestra(), volume);
+
+        Assert.Equal("OnVolumeChanged", (string?)cursore.Attribute("ValueChanged"));
+    }
+
+    [Fact]
+    public void ChiudendoSenzaSalvareTornanoIVolumiSalvati()
+    {
+        var codice = File.ReadAllText(Percorso("SettingsWindow.xaml.cs"));
+
+        Assert.Contains("Closed += (_, _) => RestoreVolumePreview();", codice, StringComparison.Ordinal);
+
+        // La vecchia prova a volume provvisorio rimetteva il volume letto prima della
+        // prova: salvando mentre la suoneria di prova suonava, tornava quello vecchio.
+        Assert.DoesNotContain("ConVolumeDelPannelloAsync", codice, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
+    // Scala del cursore, in decibel
+    // -----------------------------------------------------------------------
+
+    private static double Decibel(float volume) => 20 * Math.Log10(volume);
+
+    [Fact]
+    public void OgniFrecciaCambiaIlVolumeDellaStessaQuantita()
+    {
+        // Con la scala lineare da 100 a 80 la voce calava di 2 dB, e da 15 a 10 di 3,5:
+        // le prime frecce non si sentivano. Adesso ogni passo vale 20 dB diviso 18.
+        for (var posizione = AudioRouteSettings.MinSliderPosition; posizione < 100; posizione += AudioRouteSettings.SliderStep)
+        {
+            var passo = Decibel(AudioRouteSettings.FromSliderPosition(posizione + AudioRouteSettings.SliderStep))
+                        - Decibel(AudioRouteSettings.FromSliderPosition(posizione));
+
+            Assert.Equal(20.0 / 18, passo, 3);
+        }
+    }
+
+    [Fact]
+    public void GliEstremiDelCursoreRestanoQuelliDiPrima()
+    {
+        // Il massimo e' il volume pieno e il minimo un decimo, come con la scala
+        // lineare: una suoneria al minimo non diventa piu' bassa di prima.
+        Assert.Equal(1f, AudioRouteSettings.FromSliderPosition(100));
+        Assert.Equal(0.1f, AudioRouteSettings.FromSliderPosition(AudioRouteSettings.MinSliderPosition));
+        Assert.Equal(0.1f, AudioRouteSettings.MinSliderVolume);
+
+        // A meta' cursore si sente circa la meta': -11 dB, e non i -6 della scala lineare.
+        Assert.Equal(-11.1, Decibel(AudioRouteSettings.FromSliderPosition(50)), 1);
+    }
+
+    [Fact]
+    public void IlCursoreHaLoStessoMinimoEPassoDelloStile()
+    {
+        var stili = XDocument.Load(Percorso(Path.Combine("Temi", "Stili.xaml")));
+        var stile = stili.Descendants(P + "Style").Single(s => (string?)s.Attribute(X + "Key") == "VolumeSlider");
+
+        string Valore(string proprieta) => (string)stile.Elements(P + "Setter")
+            .Single(s => (string?)s.Attribute("Property") == proprieta).Attribute("Value")!;
+
+        Assert.Equal(AudioRouteSettings.MinSliderPosition.ToString(), Valore("Minimum"));
+        Assert.Equal(AudioRouteSettings.SliderStep.ToString(), Valore("SmallChange"));
+        Assert.Equal(AudioRouteSettings.SliderStep.ToString(), Valore("TickFrequency"));
+    }
+
+    [Fact]
+    public void OgniPosizioneTornaUgualeDopoIlGiroNelFile()
+    {
+        for (var posizione = AudioRouteSettings.MinSliderPosition; posizione <= 100; posizione += AudioRouteSettings.SliderStep)
+        {
+            Assert.Equal(posizione, AudioRouteSettings.ToSliderPosition(AudioRouteSettings.FromSliderPosition(posizione)));
+        }
+    }
+
+    [Theory]
+    [InlineData(1f, 100)]
+    [InlineData(0.8f, 90)]
+    [InlineData(0.55f, 75)]
+    [InlineData(0.4f, 65)]
+    [InlineData(0.1f, 10)]
+    [InlineData(0.05f, 10)]
+    [InlineData(0f, 10)]
+    [InlineData(1.5f, 100)]
+    [InlineData(float.NaN, 100)]
+    public void UnVolumeGiaSalvatoSiMostraAlPassoPiuVicino(float volume, int posizione)
+        => Assert.Equal(posizione, AudioRouteSettings.ToSliderPosition(volume));
+
+    [Theory]
+    [InlineData(0.8f)]
+    [InlineData(0.4f)]
+    [InlineData(0.55f)]
+    [InlineData(0.1f)]
+    [InlineData(1f)]
+    public void UnCursoreNonToccatoSalvaIlVolumeDelFile(float volume)
+    {
+        // Le postazioni installate suonano come prima: 0,4 si mostra al 65 %, che da
+        // solo varrebbe 0,408, ma salvando senza toccare il cursore resta 0,4.
+        var posizione = AudioRouteSettings.ToSliderPosition(volume);
+
+        Assert.Equal(volume, AudioRouteSettings.FromSliderPosition(posizione, volume));
+    }
+
+    [Fact]
+    public void LaSuoneriaPredefinitaResta0Virgola8AncheSulCursoreInDecibel()
+    {
+        var predefinita = new AppSettings().Ringer.Volume;
+
+        Assert.Equal(0.8f, AudioRouteSettings.FromSliderPosition(AudioRouteSettings.ToSliderPosition(predefinita), predefinita));
+    }
+
+    [Fact]
+    public void UnCursoreSpostatoSalvaLaNuovaPosizione()
+        => Assert.Equal(
+            AudioRouteSettings.FromSliderPosition(70),
+            AudioRouteSettings.FromSliderPosition(70, 0.4f));
+
+    [Theory]
+    [InlineData(10, 0.05f, 0.1f)]
+    [InlineData(100, 1.5f, 1f)]
+    [InlineData(100, float.NaN, 1f)]
+    public void UnVolumeFuoriIntervalloSiPortaDentroAlSalvataggio(double posizione, float caricato, float salvato)
+        => Assert.Equal(salvato, AudioRouteSettings.FromSliderPosition(posizione, caricato));
+
+    // -----------------------------------------------------------------------
+    // Voce dell'interlocutore
+    // -----------------------------------------------------------------------
+
+    private static string SorgenteAudio(string file)
+        => File.ReadAllText(Path.Combine(Path.GetDirectoryName(Percorso("SettingsWindow.xaml"))!, "..", "BlindPhone.Audio", file));
+
+    [Theory]
+    [InlineData(true, 4)]
+    [InlineData(false, 2)]
+    public void LaVoceDellInterlocutoreEsceAlVolumeDelCursore(bool virgolaMobile, int byteDelCampione)
+    {
+        // La catena intera senza la cuffia: posizione del cursore, motore, e l'ultimo
+        // passo prima della scheda audio, lo stesso che la chiamata usa a ogni pacchetto.
+        var motore = NuovoMotore();
+        motore.SetVolume(AudioRoute.Conversation, AudioRouteSettings.FromSliderPosition(65));
+
+        float[] voce = [0.5f, -0.5f, 0.25f];
+        var pieno = new byte[voce.Length * 2 * byteDelCampione];
+        var abbassato = new byte[pieno.Length];
+
+        SipAudioEndPoint.WriteRenderFrame(voce, 1f, 2, byteDelCampione, virgolaMobile, pieno);
+        var scritti = SipAudioEndPoint.WriteRenderFrame(
+            voce, motore.GetVolume(AudioRoute.Conversation), 2, byteDelCampione, virgolaMobile, abbassato);
+
+        Assert.Equal(pieno.Length, scritti);
+
+        double Campione(byte[] blocco, int indice) => virgolaMobile
+            ? BitConverter.ToSingle(blocco, indice * byteDelCampione)
+            : BitConverter.ToInt16(blocco, indice * byteDelCampione);
+
+        for (var i = 0; i < voce.Length * 2; i++)
+        {
+            // -7,8 dB su ogni campione e su entrambi i canali, con l'arrotondamento a
+            // 16 bit come sola tolleranza.
+            Assert.Equal(-7.78, 20 * Math.Log10(Campione(abbassato, i) / Campione(pieno, i)), 1);
+        }
+
+        // Il canale si replica: sinistro e destro portano lo stesso campione.
+        Assert.Equal(Campione(abbassato, 0), Campione(abbassato, 1));
+    }
+
+    [Fact]
+    public void LaChiamataRileggeIlVolumeAOgniPacchetto()
+    {
+        var codice = SorgenteAudio("SipAudioEndPoint.cs");
+
+        // Letto a ogni pacchetto e passato all'ultimo passo: e' cosi' che il cursore vale
+        // anche sulla chiamata in corso.
+        Assert.Contains("var volume = _engine.GetVolume(AudioRoute.Conversation);", codice, StringComparison.Ordinal);
+        Assert.Contains("WriteRenderFrame(\n", codice.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.Contains("volume, format.Channels, bytesPerSample, isFloat, _renderBytes);", codice, StringComparison.Ordinal);
     }
 
     [Fact]
