@@ -3,7 +3,7 @@
 Le novità di ogni versione, dalla più recente alla prima, una per riga. Sono le righe
 che BlindPhone mostra nella finestra Aggiornamenti prima di installare una versione, prese
 dalle note di versione: per ogni versione vale l'ultima stesura, cioè la nota
-1.0.29.1 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
+1.0.29.2 dalla 1.0.7 in poi e la nota 1.0.7 per le versioni precedenti. Le note x64 e
 arm64 della stessa versione hanno lo stesso testo, e qui compaiono una volta sola.
 
 Note e firme di ogni versione sono allegate alla sua
@@ -18,6 +18,18 @@ e la versione attuale può comportarsi in modo diverso.
 
 Come si aggiunge una versione nuova è in
 [docs/INSTALLAZIONE.md](docs/INSTALLAZIONE.md#10-firma-digitale).
+
+## 1.0.29.2 — 21 dicembre 2026
+
+- Esporta la rubrica puo' portare anche l'elenco dei colleghi della scheda Colleghi, per dare lo stesso elenco a un'altra postazione senza ricopiarlo. La casella Includi l'elenco dei colleghi, Alt I, compare quando l'elenco c'e', e' gia' spuntata e dice quanti interni contiene
+- L'elenco viaggia solo nel file cifrato: scegliendo il CSV in chiaro la casella si spegne, e torna com'era se torni al file cifrato
+- Importando un file che porta l'elenco compare la casella Importa anche l'elenco dei colleghi. L'elenco del file prende il posto di quello della postazione, non si aggiunge: per questo la casella si spunta da sola solo dove l'elenco manca, e il testo sotto dice quanti interni hai adesso. La sezione dei colleghi si aggiorna senza riavviare
+- Un file con l'elenco dei colleghi si apre dalla 1.0.29.2 in poi: le versioni precedenti dicono di aggiornare BlindPhone. Senza elenco il file e' quello di sempre, e lo apre anche una postazione non aggiornata
+- In Impostazioni, scheda Audio, i volumi della conversazione, della suoneria e della voce degli annunci cambiano mentre sposti il cursore, anche sulla chiamata in corso e senza salvare. Salva per tenerli: se chiudi senza salvare tornano quelli di prima
+- Fuori dalle chiamate, mezzo secondo dopo l'ultima freccia, un segnale breve fa sentire il nuovo volume della conversazione o della suoneria, sul dispositivo scelto
+- Ogni freccia cambia il volume della stessa quantita', e a 50 si sente circa la meta': prima, scendendo da 100, le prime frecce quasi non si sentivano. 100 resta il volume pieno e 10 il minimo. La postazione suona come prima, ma il numero accanto al cursore puo' cambiare: il 40 per cento di prima ora si legge 65
+- Il riepilogo di CONTROL+F5 dice anche il numero di chi e' in linea, dopo il nome, letto come hai scelto in Impostazioni, scheda Accessibilita', Come leggere i numeri. Se la persona non ha un nome il numero si dice una volta sola
+- Nella guida, F1, gli argomenti La rubrica e Sapere chi e' in turno spiegano come portare l'elenco dei colleghi su un'altra postazione, e l'argomento Quando qualcosa non funziona i nuovi cursori del volume
 
 ## 1.0.29.1 — 16 dicembre 2026
 
